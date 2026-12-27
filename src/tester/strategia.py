@@ -90,7 +90,7 @@ def _scal(okna: list[tuple[int, int]]) -> tuple[tuple[str, str], ...]:
     def g(x: int) -> str:
         return f"{x // 60 % 24:02d}:{x % 60:02d}"
 
-    return tuple((g(a), g(b)) for a, b in pary)
+    return tuple((g(int(a)), g(int(b))) for a, b in pary)
 
 
 def _poziom(x: object, typy: dict[str, bool], nazwa: str) -> dict:
