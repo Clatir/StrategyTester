@@ -437,6 +437,7 @@ def _strategia(
             for k, (j, v) in enumerate(gdzie) if j == i
         ],
         "podzial": ocena.podzial(x) if len(r) else {},
+        "odpornosc": ocena.odpornosc(x, niep),
         "serie": ocena.serie(x, u.okna[0][0], u.okna[-1][1]),
         "transakcje": _transakcje(x, {v: dod[i, "losowe", v] for v in uzyte}),
         "wklad": [],

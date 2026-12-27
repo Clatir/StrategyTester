@@ -78,7 +78,8 @@ def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) ->
     zlec = plan.zlecenia.wybierz(x.zlecenie)
     r = losowe(
         tasma, x, zlec.udzial1, ~np.isnan(zlec.limit), p.koszty, plan.wyjscia, s.okna, od=z.test_od, do=z.do,
-        ile=z.ile, ziarno=p.ziarno, maski=maski_kontekstu(plan, rynek.m1) if p.rodzaj == "kontekst" else None,
+        ile=z.ile, ziarno=p.ziarno, zegar=bool(s.sygnal.klocek.zegar and s.sygnal.klocek.zegar(s.sygnal.ustawienia)),
+        maski=maski_kontekstu(plan, rynek.m1) if p.rodzaj == "kontekst" else None,
         **wspolne,
     )  # fmt: skip
     jest = ~np.isnan(r)

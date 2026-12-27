@@ -5,15 +5,13 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
-from .. import licznik, sejf
+from .. import czas, licznik, sejf
 from ..czas import lokalny
 from ..swiece import DaneM1
 from .koszty import Koszty
 from .realizacja import EPS, MAKS_CZAS, Transakcje, _prowadz
 from .tasma import Tasma
 from .zlecenia import Wyjscia
-
-TYDZIEN = 7 * 86400
 
 
 def _wolno_wejsc(d: DaneM1, wy: Wyjscia, d_bid: np.ndarray, d_ask: np.ndarray, kier: int) -> np.ndarray:
@@ -32,7 +30,7 @@ def _wolno_wejsc(d: DaneM1, wy: Wyjscia, d_bid: np.ndarray, d_ask: np.ndarray, k
 
 @njit(cache=True)
 def _policz(
-    minuty, k, sl, tp1, tp2, udzial, limit,
+    minuty, k, sl, tp1, tp2, udzial, limit, maks,
     t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, w_znane, w_long, w_short, w_sl_l, w_sl_s,
 ):  # fmt: skip
     """`minuty`: entry minute, trades x repeats. Returns results in R; NaN when data ended first."""
@@ -45,7 +43,7 @@ def _policz(
             w = _prowadz(
                 i, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
                 k[a], cena, cena - k[a] * sl[a], cena + k[a] * tp1[a], cena + k[a] * tp2[a], udzial[a], limit[a],
-                False, MAKS_CZAS, w_znane, w_long if k[a] > 0 else w_short, w_sl_l if k[a] > 0 else w_sl_s,
+                False, maks[a], w_znane, w_long if k[a] > 0 else w_short, w_sl_l if k[a] > 0 else w_sl_s,
             )  # fmt: skip
             if w[0] >= 0:
                 r[a, b] = (w[4] - w[7]) / sl[a]
@@ -60,10 +58,36 @@ def _inne_tygodnie(t: np.ndarray, od: int, do: int, ile: int, ziarno: int) -> np
     little: a strategy that opens one idea on three pairs would look better than 95% of them too often.
     """
     pocz, lok = int(lokalny(np.array([od]))[0]), lokalny(t)
-    tygodni = max(1, (do - od) // TYDZIEN)
-    skad = (lok - pocz) // TYDZIEN
+    tygodni = max(1, (do - od) // czas.TYDZIEN)
+    skad = (lok - pocz) // czas.TYDZIEN
     dokad = np.random.default_rng(ziarno).integers(0, tygodni, (tygodni + 2, ile))
-    return (lok - skad * TYDZIEN)[:, None] + dokad[skad] * TYDZIEN
+    return (lok - skad * czas.TYDZIEN)[:, None] + dokad[skad] * czas.TYDZIEN
+
+
+# Minutes of the FX day in which a position may live without touching 17:00 or the close on Friday.
+DOBA_OD, DOBA_DO = 60, 1380
+
+
+def _inna_godzina(cel: np.ndarray, plan: np.ndarray, ziarno: int) -> np.ndarray:
+    """The same days, but every random strategy has its own hour, common to all its trades and pairs."""
+    ostatnia = DOBA_DO - int(plan.max()) // 60
+    if ostatnia <= DOBA_OD:
+        return cel  # held for a whole day: there is no other hour to compare with
+    minuta = np.random.default_rng([ziarno, 1]).integers(DOBA_OD, ostatnia, cel.shape[1])
+    doba = (cel + czas.PRZESUNIECIE_DOBY) // czas.DOBA
+    return doba * czas.DOBA - czas.PRZESUNIECIE_DOBY + minuta * 60
+
+
+def _planowany_czas(x: Transakcje, wy: Wyjscia) -> np.ndarray:
+    """Seconds from each entry to the hour at which its strategy closes the position anyway."""
+    w = np.full(len(x), MAKS_CZAS)
+    for k, stan in ((1, wy.long), (-1, wy.short)):
+        chwile = wy.znane[stan]
+        m = np.flatnonzero(x.kier == k)
+        j = np.searchsorted(chwile, x.wejscie_t[m], side="right")
+        jest = j < len(chwile)
+        w[m[jest]] = np.minimum(MAKS_CZAS, chwile[j[jest]] - x.wejscie_t[m[jest]])
+    return w
 
 
 def losowe(
@@ -80,6 +104,7 @@ def losowe(
     ile: int = 1000,
     ziarno: int = 0,
     maski: dict[int, np.ndarray] | None = None,
+    zegar: bool = False,
     przepustka: sejf.Przepustka | None = None,
     skrot: str | None = None,
     proba: licznik.Proba | None = None,
@@ -93,6 +118,9 @@ def losowe(
 
     `maski`: per direction, minutes in which a random entry is allowed (for a version that keeps the
     context). Then a minute is drawn evenly from all allowed ones of the same hour.
+
+    `zegar`: the strategy is nothing but an hour. It is compared with the same rule at other hours, held
+    for the same time, because at the same hour of another week it would be compared with itself.
     """
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
@@ -104,13 +132,21 @@ def losowe(
     d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
     # Close to the end of the data a random trade could not be followed to its exit.
     do = min(do, d.wiedza_do - MAKS_CZAS - 86400)
-    wolno = tasma.dozwolone(godziny) & (d.t >= od) & (d.t < do)
-    godz = tasma.minuta // 60
+    wolno = tasma.dozwolone([] if zegar else godziny) & (d.t >= od) & (d.t < do)
+    godz = np.zeros(len(d), np.int64) if zegar else tasma.minuta // 60
+    maks = np.full(len(x), MAKS_CZAS)
+    if zegar:
+        maks, wyjscia = _planowany_czas(x, wyjscia), Wyjscia.brak()
+        if maski is not None:
+            w_dobie = (tasma.minuta - 17 * 60) % 1440
+            wolno &= (w_dobie >= DOBA_OD) & (w_dobie < DOBA_DO - int(maks.max()) // 60)
     we = np.searchsorted(d.t, x.wejscie_t)
     minuty = np.empty((len(x), ile), np.int64)
-    czas = lokalny(d.t)
+    lok = lokalny(d.t)
     if maski is None:
         cel = _inne_tygodnie(x.wejscie_t, od, do, ile, ziarno)
+        if zegar:
+            cel = _inna_godzina(cel, maks, ziarno)
     else:
         los = np.random.default_rng(ziarno).random((len(x), ile))
     for kier in (1, -1):
@@ -126,12 +162,12 @@ def losowe(
             elif maski is None:
                 # The first one after, never the nearest: the last minute before a condition ends is known
                 # only from the future.
-                minuty[w] = c[np.searchsorted(czas[c], cel[w]) % len(c)]
+                minuty[w] = c[np.searchsorted(lok[c], cel[w]) % len(c)]
             else:
                 minuty[w] = c[(los[w] * len(c)).astype(np.int64)]
     return _policz(
         minuty, x.kier.astype(np.int64), x.kier * (x.wejscie - x.sl), x.kier * (x.tp1 - x.wejscie),
-        x.kier * (x.tp2 - x.wejscie), udzial1, limit, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek,
+        x.kier * (x.tp2 - x.wejscie), udzial1, limit, maks, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek,
         tasma.luka, koszty.poslizg * d.pip, koszty.swap * d.pip, wyjscia.znane, wyjscia.long, wyjscia.short,
         wyjscia.sl_long, wyjscia.sl_short,
     )  # fmt: skip

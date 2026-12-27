@@ -276,6 +276,21 @@ def test_serie_strat_i_czas_bez_szczytu():
     )
 
 
+def test_skad_pochodzi_wynik():
+    t = {
+        "wejscie_t": np.array(
+            [z_ny(f"{r}-03-03 10:00") + d * 86400 for r in (2015, 2016, 2017) for d in (0, 1, 7)]
+        )
+    }
+    t["r"] = np.array([1.0, 1, 1, 9, 9, 0, -1, -1, 0])
+    w = ocena.odpornosc(t, st.Niepewnosc(0.0, -0.98, 0.98, 1.0))
+    assert w["polowy"] == [{"n": 5, "srednia": 4.2}, {"n": 4, "srednia": -0.5}]
+    assert w["bez_roku"] == {"grupa": 2016, "srednia": pytest.approx(1 / 6)}
+    assert w["bez_tygodnia"]["srednia"] == pytest.approx(1 / 7)
+    assert w["bez_pieciu"] == pytest.approx(-0.5) and w["dni"] == 9 and w["tygodnie"] == 6
+    assert w["wykrywalna"] == pytest.approx(1.4, abs=1e-3)  # half the interval is 1.96 standard errors
+
+
 def test_podzial_wedlug_sesji_dnia_powodu_i_wielkosci_sl():
     wejscia = [
         "2020-03-01 18:00",

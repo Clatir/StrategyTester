@@ -7,11 +7,12 @@ import pytest
 from pomoc import bladzenie
 from test_droga import strategia
 
-from tester.czas import dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx, z_ny
+from tester.czas import dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx, z_lokalnego, z_ny
 from tester.przebieg import policz_pare
-from tester.silnik import Koszty, Tasma
+from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
 from tester.silnik import losowe as modul
 from tester.silnik.losowe import _wolno_wejsc, losowe
+from tester.silnik.stale import DYSTANS
 
 OD = z_ny("2020-01-05 17:00")
 
@@ -148,3 +149,36 @@ def test_kontekst_ogranicza_losowe_wejscia(dane, przebieg, monkeypatch):
     m = minuty(dane, s, w, monkeypatch, maski=maski)
     for i, k in enumerate(w.transakcje.kier):
         assert maski[int(k)][m[i]].all() and len(np.unique(m[i])) > 100
+
+
+def test_strategia_zegarowa_jest_porownywana_z_innymi_godzinami():
+    """At the same hour of another week it would be compared with itself and land in the middle."""
+    d = bladzenie(OD, 700, 5, krok=0.00005)
+    lok = lokalny(d.t)
+    m = (lok % 86400) // 60
+    dryf = np.cumsum(np.where((m >= 120) & (m < 490), -2e-6, 0.0))  # falls every day from 2:00 to 8:10
+    d = type(d)(**{**d.__dict__, **{k: getattr(d, k) + dryf for k in "ohlc"}})
+    robocze = np.unique(lok // 86400)
+    robocze = robocze[(robocze + 3) % 7 < 5]
+    we = z_lokalnego(robocze * 86400 + 120 * 60)
+    we = we[np.isin(we, d.t)]
+    wy = Wyjscia.stany(
+        np.sort(np.r_[we, we + 370 * 60]), np.tile([False, True], len(we)), np.tile([False, True], len(we))
+    )
+    zl = Zlecenia.z_listy([
+        {"sygnal": int(t), "wazne_do": int(t) + 300, "kier": -1, "sl_typ": DYSTANS, "sl": 0.02} for t in we
+    ])  # fmt: skip
+    k = Koszty()
+    tasma = Tasma.z(d)
+    x = symuluj(tasma, zl, k, wy, [])
+    assert len(x) > 400
+    dane = dict(od=OD, do=OD + 700 * 86400, ile=300, ziarno=3)
+    zwykle, inne = (
+        np.nanmean(
+            losowe(tasma, x, np.ones(len(x)), np.zeros(len(x), bool), k, wy, [], zegar=z, **dane), axis=0
+        )
+        for z in (False, True)
+    )
+    ja = x.r.mean()
+    assert 0.2 < (zwykle < ja).mean() < 0.8
+    assert (inne < ja).mean() > 0.95

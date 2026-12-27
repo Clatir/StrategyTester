@@ -71,6 +71,11 @@ export function rozbijNY(t) {
     dzien: (Date.UTC(c.year, c.month - 1, c.day) / 86400000 + 3) % 7,
   };
 }
+/** Number of the FX day: it starts at 17:00 in New York. */
+export function dobaNY(t) {
+  const c = czesci(t);
+  return Math.floor((Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute) / 3600000 + 7) / 24);
+}
 export function dzienNY(t) {
   const c = czesci(t);
   return `${c.day}.${c.month}.${c.year}`;

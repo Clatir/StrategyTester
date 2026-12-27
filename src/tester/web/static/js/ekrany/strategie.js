@@ -1,6 +1,8 @@
-import { pobierz, wyslij, wyslijPlik, usun } from '../api.js';
-import { el, pole, wybor, wymien, nowyId, potwierdz, ogloś, laduje } from '../dom.js';
-import { naLiczbe, doPola } from '../format.js';
+import { pobierz, wyslij, usun } from '../api.js';
+import { el, pole, wybor, wymien, ogloś, raz, bladPola } from '../dom.js';
+import { naLiczbe, doPola, wariantow, odmien, liczba } from '../format.js';
+import { wspomnij, zapamietaj } from '../pamiec.js';
+import { nieczytelne } from '../bledy.js';
 import { edytorWariantow, poUsunieciuWarunku, poZmianieKlocka } from './warianty.js';
 
 const ROLE = [
@@ -9,17 +11,38 @@ const ROLE = [
   ['potwierdzenie', 'Potwierdzenie', 'Co musi przyjść po sygnale. Zero lub więcej warunków.', 'Dodaj potwierdzenie'],
 ];
 export const GODZINY = [['Londyn 02:00–04:40', ['02:00', '04:40']], ['Nowy Jork 07:00–10:00', ['07:00', '10:00']]];
+const ZLA_GODZINA = 'Wpisz godzinę w postaci 07:00.';
+const dobraGodzina = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+
+let usunieta = null; // the strategy deleted last, for „Cofnij”
+let zInnegoEkranu = null; // a definition sent here from a result
+
+/** Opens a definition as a new strategy; nothing is stored until „Zapisz”. */
+export function otworzWEdytorze(definicja, skad) {
+  zInnegoEkranu = { definicja, skad };
+  location.hash = '#/strategie/nowa';
+}
+
+/** „Nazwa (2)”, „Nazwa (3)”: the first one that is free. */
+export function wolnaNazwa(nazwa, zajete) {
+  if (!zajete.has(nazwa)) return nazwa;
+  const podstawa = nazwa.replace(/ \(\d+\)$/, '');
+  let i = 2;
+  while (zajete.has(`${podstawa} (${i})`)) i++;
+  return `${podstawa} (${i})`;
+}
 
 export async function pokaz(miejsce, [wybrana], ctx) {
-  wymien(miejsce, laduje('strategie'));
-  const [katalog, lista, naglowki] = await Promise.all([pobierz('/api/klocki'), pobierz('/api/strategie'), pobierz('/api/wyniki')]);
+  const [katalog, lista, zlePliki] = await Promise.all([
+    pobierz('/api/klocki'), pobierz('/api/strategie'), pobierz('/api/strategie/nieczytelne')]);
+  ctx.wstaw();
   const klocki = new Map(katalog.klocki.map((k) => [k.id, k]));
-  let strategie = lista;
+  let strategie = lista.filter((s) => s.definicja);
 
   const domyslne = (id) => Object.fromEntries(klocki.get(id).parametry.map((p) => [p.klucz, structuredClone(p.domyslna)]));
   const warunek = (id, interwal) => ({ klocek: id, interwal, ustawienia: domyslne(id) });
   const pelna = (d) => {
-    const w = (x) => ({ klocek: x?.klocek, interwal: x?.interwal, ustawienia: { ...(klocki.has(x?.klocek) ? domyslne(x.klocek) : {}), ...(x?.ustawienia || {}) } });
+    const w = (x) => ({ klocek: x?.klocek, interwal: x?.interwal, ustawienia: { ...(klocki.has(x?.klocek) ? domyslne(x.klocek) : {}), ...structuredClone(x?.ustawienia || {}) } });
     return {
       format: 1, nazwa: d.nazwa || '', uzasadnienie: d.uzasadnienie || '',
       kontekst: (d.kontekst || []).map(w), sygnal: w(d.sygnal), potwierdzenie: (d.potwierdzenie || []).map(w),
@@ -28,59 +51,121 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     };
   };
   const nowa = () => pelna({ sygnal: { klocek: 'harmoniczne', interwal: 'H4' } });
+  const nazwaKlocka = (id) => klocki.get(id)?.nazwa || id;
 
   let id = null;
   let d = nowa();
-  let zapisane = JSON.stringify(d);
+  let zapisane = JSON.stringify(d); // what is on the disk
+  let ostatnie = zapisane; // what the last step of the history led to
+  let historia = [];
+  let klocekPrzedtem = new Map(); // settings of blocks that were exchanged for another one
+  let wrociloZeSzkicu = false;
+  let otwarta = false;
   const brudny = () => JSON.stringify(d) !== zapisane;
+  const kluczSzkicu = (x = id) => `szkic:${x || 'nowa'}`;
+
+  // --- the editor's own frame: built once, so the focus and the texts do not jump
 
   const listaMiejsce = el('ul', { class: 'lista-strategii' });
   const edytor = el('div', {});
-  const opisMiejsce = el('div', { 'aria-live': 'polite' });
+  const opisMiejsce = el('div', { class: 'opis-tekst', 'aria-live': 'polite', tabindex: 0, role: 'region', 'aria-label': 'Opis całej strategii' });
   const bladZapisu = el('p', { class: 'blad', role: 'alert' });
-  const stanZapisu = el('span', { class: 'maly cichy' });
+  const stanZapisu = el('span', { class: 'maly cichy', id: 'stan-zapisu' });
+  const opisZmiany = el('span', { class: 'maly cichy', id: 'ostatnia-zmiana' });
+  const cofnijG = el('button', { type: 'button', class: 'maly', id: 'cofnij', title: 'Ctrl+Z', 'aria-describedby': 'ostatnia-zmiana', onclick: () => cofnij() }, 'Cofnij');
+  const odrzucG = el('button', { type: 'button', class: 'maly', id: 'odrzuc', onclick: () => odrzuc() }, 'Odrzuć zmiany');
+  const zapiszG = el('button', { type: 'button', class: 'glowny', id: 'zapisz', title: 'Ctrl+S', onclick: () => zapisz() }, 'Zapisz');
+  // the second half of a double click would make one more copy
+  const nowaG = el('button', { type: 'button', id: 'zapisz-nowa', onclick: (e) => { if (e.detail < 2) zapisz(true); } }, 'Zapisz jako nową');
+  const testG = el('button', { type: 'button', id: 'przetestuj', onclick: () => przetestuj() }, 'Przetestuj');
+  const plikG = el('button', { type: 'button', id: 'pobierz-plik', onclick: () => { location.href = `/api/strategie/${id}/plik`; } }, 'Pobierz plik');
+  const usunG = el('button', { type: 'button', id: 'usun', class: 'grozny', onclick: () => kasuj() }, 'Usuń strategię');
+  const przyciski = [zapiszG, nowaG, testG, usunG];
+  const panel = el('div', { class: 'opis-calosci' },
+    el('h2', {}, 'Cała strategia w jednym opisie'), opisMiejsce,
+    el('div', { class: 'przyciski' }, zapiszG, nowaG, testG, plikG, stanZapisu, odrzucG, usunG),
+    el('div', { class: 'przyciski ostatnia-zmiana' }, cofnijG, opisZmiany),
+    bladZapisu);
+
   let opisy = [];
   let zegar = 0;
   let pytanie = 0;
+  let trwaZapis = null;
 
-  function zmiana() {
-    bladZapisu.textContent = '';
-    stanZapisu.textContent = brudny() ? 'Niezapisane zmiany' : id ? 'Zapisane' : '';
-    const test = document.getElementById('przetestuj');
-    if (test) test.textContent = brudny() || !id ? 'Zapisz i przetestuj' : 'Przetestuj';
-    const pl = document.getElementById('pobierz-plik');
-    if (pl) pl.disabled = brudny() || !id;
+  function stanPanelu() {
+    const zmieniona = brudny();
+    stanZapisu.textContent = zmieniona ? (wrociloZeSzkicu ? 'Przywrócono niezapisane zmiany' : 'Niezapisane zmiany') : id ? 'Zapisane' : 'Jeszcze niezapisana';
+    if (zmieniona && id) stanZapisu.append(' · plik na dysku jest sprzed zmian');
+    testG.textContent = zmieniona || !id ? 'Zapisz i przetestuj' : 'Przetestuj';
+    for (const g of [nowaG, plikG, usunG]) g.hidden = !id;
+    odrzucG.hidden = !zmieniona;
+    const krok = historia.at(-1);
+    if (krok) cofnijG.removeAttribute('aria-disabled'); else cofnijG.setAttribute('aria-disabled', 'true');
+    opisZmiany.textContent = krok ? `Ostatnia zmiana: ${krok.opis}.` : 'Nie ma czego cofnąć.';
+  }
+
+  /**
+   * After every change of `d`. Changes with the same `klucz` in a row, such as typing in one field, make
+   * one step back.
+   */
+  function zmiana({ opis = 'zmieniono ustawienie', klucz } = {}) {
+    const teraz = JSON.stringify(d);
+    if (teraz !== ostatnie) {
+      const krok = historia.at(-1);
+      if (!krok || !klucz || krok.klucz !== klucz) historia.push({ d: ostatnie, opis, klucz });
+      if (historia.length > 200) historia.shift();
+      ostatnie = teraz;
+      wrociloZeSzkicu = false;
+      bladZapisu.textContent = '';
+      zapamietaj(kluczSzkicu(), brudny() ? { d } : null);
+      zaznaczSzkic();
+    }
+    stanPanelu();
     clearTimeout(zegar);
     zegar = setTimeout(opisz, 300);
   }
 
   async function opisz() {
     const moje = ++pytanie;
+    const bezNazwy = !d.nazwa.trim();
     let o;
-    try { o = await wyslij('/api/opis', d); } catch (e) { o = { blad: e.message }; }
-    if (moje !== pytanie) return;
-    opisy = o.warianty || [];
-    wymien(opisMiejsce, o.blad ? el('p', { class: 'blad' }, o.blad) : el('p', {}, o.opis));
+    // the name is not a part of the description, so its lack is no reason to hide it
+    try { o = await wyslij('/api/opis', bezNazwy ? { ...d, nazwa: 'Nowa strategia' } : d); } catch (e) { o = { blad: e.message }; }
+    if (moje !== pytanie || !ctx.zywy()) return;
+    if (o.warianty) opisy = o.warianty;
+    wymien(opisMiejsce,
+      o.blad ? el('p', {}, el('strong', {}, 'Do poprawienia: '), o.blad) : el('p', {}, o.opis),
+      bezNazwy ? el('p', { class: 'cichy' }, 'Brakuje jeszcze nazwy strategii.') : null);
     for (const x of edytor.querySelectorAll('[data-opis-wariantu]')) x.textContent = opisy[Number(x.dataset.opisWariantu) + 1] || '';
   }
 
   // Redraws after a change of structure and puts the focus back where it was.
-  function rysuj(fokus) {
-    const byl = fokus || document.activeElement?.id;
-    wymien(edytor, formularz());
+  function rysuj(fokus, krok) {
+    const byl = fokus || (edytor.contains(document.activeElement) ? document.activeElement.id : null);
+    wymien(edytor, formularz(), panel);
     if (byl) document.getElementById(byl)?.focus();
-    zmiana();
+    zmiana(krok);
   }
 
-  function liczbaPole(p, wartosc, ustaw, atrybuty = {}) {
-    const i = el('input', { type: 'text', inputmode: 'decimal', class: 'liczba', value: doPola(wartosc), title: p.min !== undefined && p.maks < 1e8 ? `od ${doPola(p.min)} do ${doPola(p.maks)}` : null, ...atrybuty });
+  // --- fields
+
+  const zakres = (p) => (p.min !== undefined && p.maks < 1e8 ? `od ${doPola(p.min)} do ${doPola(p.maks)}` : '');
+
+  function liczbaPole(p, wartosc, ustaw, { nazwa = 'liczbę', droga, ...atrybuty } = {}) {
+    const i = el('input', { type: 'text', inputmode: 'decimal', class: 'liczba', value: doPola(wartosc), 'data-droga': droga, title: zakres(p) || null, ...atrybuty });
+    const powod = () => {
+      const v = naLiczbe(i.value);
+      return Number.isNaN(v) || v < (p.min ?? -Infinity) || v > (p.maks ?? Infinity) ? `Wpisz liczbę${zakres(p) ? ` ${zakres(p)}` : ''}.` : '';
+    };
     const przyjmij = () => {
       const v = naLiczbe(i.value);
-      // a wrong entry goes to the server as text, which answers with the reason
+      // a wrong entry stays as text, so that nothing counts it as a number
       ustaw(Number.isNaN(v) ? i.value : v);
-      zmiana();
+      if (i.getAttribute('aria-invalid')) bladPola(i, powod());
+      zmiana({ opis: `zmieniono „${nazwa}”`, klucz: droga });
     };
     i.addEventListener('input', przyjmij);
+    i.addEventListener('change', () => bladPola(i, powod()));
     i.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
@@ -90,190 +175,425 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       i.value = doPola(n);
       przyjmij();
     });
+    i.sprawdz = () => { const t = powod(); bladPola(i, t); return !t; };
     return i;
   }
 
-  function parametr(p, w, baza) {
+  function parametr(p, w, baza, droga) {
     const idp = `${baza}-${p.klucz}`;
     const v = w.ustawienia[p.klucz];
+    const dr = `${droga}.ustawienia.${p.klucz}`;
+    const krok = { opis: `zmieniono „${p.nazwa}”`, klucz: dr };
+    const pomoc = p.opis ? el('p', { class: 'pomoc', id: `${idp}-pomoc` }, p.opis) : null;
+    const opisany = p.opis ? `${idp}-pomoc` : null;
     if (p.opcje.length && Array.isArray(p.domyslna)) {
-      return el('fieldset', { class: 'formacje-pole' }, el('legend', { class: 'etykieta' }, p.nazwa),
+      return el('fieldset', { class: 'formacje-pole', 'data-droga': dr, 'aria-describedby': opisany }, el('legend', { class: 'etykieta' }, p.nazwa),
         el('div', { class: 'formacje' }, p.opcje.map(([o, nazwa], i) => wybor(nazwa, {
           id: `${idp}-${i}`, checked: v.includes(o),
           onchange: (e) => {
             const s = new Set(w.ustawienia[p.klucz]);
             if (e.target.checked) s.add(o); else s.delete(o);
             w.ustawienia[p.klucz] = p.opcje.map((x) => x[0]).filter((x) => s.has(x));
-            zmiana();
+            zmiana(krok);
           },
-        }))));
+        }))), pomoc);
     }
-    if (p.opcje.length) {
-      return pole(p.nazwa, el('select', { id: idp, value: v, onchange: (e) => { w.ustawienia[p.klucz] = e.target.value; zmiana(); } },
-        p.opcje.map(([o, nazwa]) => el('option', { value: o }, nazwa))));
-    }
-    return pole(p.nazwa, liczbaPole(p, v, (x) => { w.ustawienia[p.klucz] = x; }, { id: idp }),
-      p.jednostka ? el('span', { class: 'cichy' }, p.jednostka) : null);
+    const kontrolka = p.opcje.length
+      ? pole(p.nazwa, el('select', { id: idp, value: v, 'data-droga': dr, 'aria-describedby': opisany, onchange: (e) => { w.ustawienia[p.klucz] = e.target.value; zmiana(krok); } },
+        p.opcje.map(([o, nazwa]) => el('option', { value: o }, nazwa))))
+      : pole(p.nazwa, liczbaPole(p, v, (x) => { w.ustawienia[p.klucz] = x; }, { id: idp, nazwa: p.nazwa, droga: dr, 'aria-describedby': opisany }),
+        p.jednostka ? el('span', { class: 'cichy' }, p.jednostka) : null);
+    if (pomoc) kontrolka.append(pomoc);
+    return kontrolka;
   }
 
-  const interwaly = (idp, v, ustaw) => el('select', { id: idp, value: v, onchange: (e) => { ustaw(e.target.value); zmiana(); } },
+  const interwaly = (idp, v, ustaw, droga) => el('select', { id: idp, value: v, 'data-droga': droga, onchange: (e) => { ustaw(e.target.value); zmiana({ opis: 'zmieniono interwał', klucz: droga }); } },
     katalog.interwaly.map((x) => el('option', { value: x }, x)));
+
+  /** „i 2 warianty”: what disappears from the variants together with a condition. */
+  function straty(przed) {
+    const ile = przed.length - d.warianty.length;
+    const bylo = przed.reduce((a, v) => a + Object.keys(v).length, 0);
+    const jest = d.warianty.reduce((a, v) => a + Object.keys(v).length, 0);
+    if (ile > 0) return ` i ${liczba(ile)} ${odmien(ile, 'wariant', 'warianty', 'wariantów')}`;
+    return bylo > jest ? ' i jego zmiany w wariantach' : '';
+  }
 
   function klocekWybor(idp, rola, w, nr) {
     const nurty = [...new Set(katalog.klocki.filter((k) => k.role.includes(rola)).map((k) => k.nurt))];
+    const droga = rola === 'sygnal' ? 'sygnal' : `${rola}.${nr}`;
     return el('select', {
-      id: idp, value: w.klocek,
+      id: idp, value: w.klocek, 'data-droga': `${droga}.klocek`,
       onchange: (e) => {
-        w.klocek = e.target.value;
-        w.ustawienia = domyslne(w.klocek);
+        const [stary, nowy] = [w.klocek, e.target.value];
+        const przed = structuredClone(d.warianty);
+        const dawniej = klocekPrzedtem.get(`${droga}/${nowy}`);
+        klocekPrzedtem.set(`${droga}/${stary}`, { ustawienia: structuredClone(w.ustawienia), warianty: przed });
+        w.klocek = nowy;
         poZmianieKlocka(d, rola, nr);
-        rysuj();
+        const po = JSON.stringify(d.warianty);
+        klocekPrzedtem.get(`${droga}/${stary}`).po = po;
+        let strata = straty(przed);
+        // going back to a block gives back its settings, and its variants when nothing else changed them
+        w.ustawienia = dawniej ? structuredClone(dawniej.ustawienia) : domyslne(nowy);
+        if (dawniej?.po === po) { d.warianty = structuredClone(dawniej.warianty); strata = ''; }
+        rysuj(null, { opis: `klocek „${nazwaKlocka(stary)}” zmieniono na „${nazwaKlocka(nowy)}”${strata ? `, zniknęły jego ustawienia${strata}` : ''}` });
       },
     }, nurty.map((n) => el('optgroup', { label: n }, katalog.klocki.filter((k) => k.nurt === n && k.role.includes(rola)).map((k) => el('option', { value: k.id }, k.nazwa)))));
   }
 
   function kartaWarunku(rola, nazwaRoli, w, nr) {
     const baza = `w-${rola}-${nr}`;
+    const droga = rola === 'sygnal' ? 'sygnal' : `${rola}.${nr}`;
     const k = klocki.get(w.klocek);
     return el('div', { class: 'warunek', 'data-warunek': `${rola}-${nr}` },
       el('div', { class: 'warunek-gora' },
         el('div', { class: 'pole' }, el('span', { class: 'etykieta' }, 'Rola'), el('strong', {}, nazwaRoli)),
         el('div', { class: 'pole' }, el('span', { class: 'etykieta' }, 'Nurt'), el('span', {}, k?.nurt || '–')),
         pole('Klocek', klocekWybor(`${baza}-klocek`, rola, w, nr)),
-        pole('Interwał', interwaly(`${baza}-interwal`, w.interwal, (x) => { w.interwal = x; })),
+        pole('Interwał', interwaly(`${baza}-interwal`, w.interwal, (x) => { w.interwal = x; }, `${droga}.interwal`)),
         rola === 'sygnal' ? null : el('button', {
           type: 'button', class: 'usun maly', 'aria-label': `Usuń: ${nazwaRoli} ${k?.nazwa || ''}`,
-          onclick: () => { d[rola].splice(nr, 1); poUsunieciuWarunku(d, rola, nr); rysuj(`dodaj-${rola}`); },
+          onclick: () => {
+            const przed = structuredClone(d.warianty);
+            d[rola].splice(nr, 1);
+            poUsunieciuWarunku(d, rola, nr);
+            klocekPrzedtem = new Map(); // the numbers of conditions have moved
+            rysuj(`dodaj-${rola}`, { opis: `usunięto warunek „${nazwaKlocka(w.klocek)}”${straty(przed)}` });
+            ogloś(`Usunięto warunek ${nazwaKlocka(w.klocek)}. Ctrl+Z cofa.`);
+          },
         }, 'Usuń warunek')),
-      el('div', { class: 'rzad' }, (k?.parametry || []).map((p) => parametr(p, w, baza))));
+      el('div', { class: 'rzad od-gory' }, (k?.parametry || []).map((p) => parametr(p, w, baza, droga))));
   }
 
   function godziny() {
     const ma = (g) => d.godziny.findIndex((x) => x[0] === g[0] && x[1] === g[1]);
-    return el('fieldset', {}, el('legend', {}, 'Godziny wejścia (czas nowojorski)'),
+    return el('fieldset', { 'data-droga': 'godziny' }, el('legend', {}, 'Godziny wejścia (czas nowojorski)'),
       el('div', { class: 'przyciski' },
-        el('button', { type: 'button', id: 'g-doba', 'aria-pressed': String(!d.godziny.length), onclick: () => { d.godziny = []; rysuj('g-doba'); } }, 'Cała doba'),
+        el('button', { type: 'button', id: 'g-doba', 'aria-pressed': String(!d.godziny.length), onclick: () => { d.godziny = []; rysuj('g-doba', { opis: 'usunięto godziny wejścia, zostaje cała doba' }); } }, 'Cała doba'),
         GODZINY.map(([nazwa, g], i) => el('button', {
           type: 'button', id: `g-${i}`, 'aria-pressed': String(ma(g) >= 0),
-          onclick: () => { if (ma(g) >= 0) d.godziny.splice(ma(g), 1); else d.godziny.push([...g]); rysuj(`g-${i}`); },
+          onclick: () => {
+            const byla = ma(g);
+            if (byla >= 0) d.godziny.splice(byla, 1); else d.godziny.push([...g]);
+            rysuj(`g-${i}`, { opis: `${byla >= 0 ? 'usunięto' : 'dodano'} godziny „${nazwa}”` });
+          },
         }, nazwa)),
-        el('button', { type: 'button', id: 'g-dodaj', onclick: () => { d.godziny.push(['12:00', '14:00']); rysuj(`g-od-${d.godziny.length - 1}`); } }, 'Dodaj przedział')),
+        el('button', { type: 'button', id: 'g-dodaj', onclick: () => { d.godziny.push(['12:00', '14:00']); rysuj(`g-od-${d.godziny.length - 1}`, { opis: 'dodano przedział godzin' }); } }, 'Dodaj przedział')),
       d.godziny.map((g, i) => el('div', { class: 'zmiana' },
         ['od', 'do'].map((co, j) => [
           el('label', { for: `g-${co}-${i}` }, co),
-          el('input', { id: `g-${co}-${i}`, class: 'godzina', value: g[j], placeholder: '07:00', maxlength: 5, oninput: (e) => { g[j] = e.target.value.trim(); zmiana(); } }),
+          el('input', {
+            id: `g-${co}-${i}`, class: 'godzina', value: g[j], placeholder: '07:00', maxlength: 5, 'data-droga': `godziny.${i}.${j}`,
+            oninput: (e) => { g[j] = e.target.value.trim(); if (dobraGodzina(g[j])) bladPola(e.target, ''); zmiana({ opis: 'zmieniono godziny wejścia', klucz: `godziny.${i}` }); },
+            onchange: (e) => bladPola(e.target, dobraGodzina(g[j]) ? '' : ZLA_GODZINA),
+          }),
         ]),
-        el('button', { type: 'button', class: 'maly', 'aria-label': `Usuń przedział ${g[0]}–${g[1]}`, onclick: () => { d.godziny.splice(i, 1); rysuj('g-dodaj'); } }, 'Usuń'))));
+        el('button', { type: 'button', class: 'maly', 'aria-label': `Usuń przedział ${g[0]}–${g[1]}`, onclick: () => { d.godziny.splice(i, 1); rysuj('g-dodaj', { opis: `usunięto godziny ${g[0]}–${g[1]}` }); } }, 'Usuń'))));
   }
 
   function poziom(co, etykieta, typ, mnoznik) {
     const x = d[co];
     return el('div', { class: 'rzad' },
       pole(etykieta, el('select', {
-        id: `${co}-typ`, value: x.typ,
-        onchange: (e) => { d[co] = e.target.value === 'sygnal' ? { typ: 'sygnal' } : { typ: typ, razy: 2 }; rysuj(); },
+        id: `${co}-typ`, value: x.typ, 'data-droga': `${co}.typ`,
+        onchange: (e) => { d[co] = e.target.value === 'sygnal' ? { typ: 'sygnal' } : { typ, razy: 2 }; rysuj(null, { opis: `zmieniono ${etykieta}` }); },
       }, el('option', { value: 'sygnal' }, 'według sygnału'), el('option', { value: typ }, mnoznik))),
-      x.typ === 'sygnal' ? null : pole('k', liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, x.razy, (v) => { x.razy = v; }, { id: `${co}-razy` })));
+      x.typ === 'sygnal' ? null : pole('Mnożnik', liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, x.razy, (v) => { x.razy = v; }, { id: `${co}-razy`, nazwa: `mnożnik ${etykieta}`, droga: `${co}.razy` })));
   }
+
+  function wersje() {
+    const s = strategie.find((x) => x.id === id);
+    if (!s?.ma_poprzednia && !(s?.wbudowana && s.zmieniona)) return null;
+    return el('div', { class: 'przyciski wersje' }, el('span', { class: 'maly cichy' }, 'Wersje w pliku:'),
+      s.ma_poprzednia ? el('button', { type: 'button', class: 'maly', id: 'poprzednia-wersja', onclick: raz(() => zmienWersje('poprzednia', 'wczytano poprzednią wersję')) }, 'Poprzednia wersja') : null,
+      s.wbudowana && s.zmieniona ? el('button', { type: 'button', class: 'maly', id: 'oryginal', onclick: raz(() => zmienWersje('oryginal', 'przywrócono oryginał z programu')) }, 'Przywróć oryginał') : null);
+  }
+
+  const zmianaTekstu = (co, nazwa) => (e) => { d[co] = e.target.value; zmiana({ opis: `zmieniono ${nazwa}`, klucz: co }); };
 
   function formularz() {
     return [
       el('div', { class: 'blok' },
         el('div', { class: 'pole' }, el('label', { for: 'nazwa' }, 'Nazwa strategii'),
-          el('input', { id: 'nazwa', value: d.nazwa, maxlength: 120, style: 'width:100%', oninput: (e) => { d.nazwa = e.target.value; zmiana(); } })),
+          el('input', { id: 'nazwa', value: d.nazwa, maxlength: 120, 'data-droga': 'nazwa', style: 'width:100%', oninput: (e) => { bladPola(e.target, ''); zmianaTekstu('nazwa', 'nazwę')(e); } })),
         el('div', { class: 'pole', style: 'margin-top:.6rem' }, el('label', { for: 'uzasadnienie' }, 'Dlaczego to ma działać? Jedno zdanie, zapisane przed testem'),
-          el('textarea', { id: 'uzasadnienie', rows: 2, value: d.uzasadnienie, oninput: (e) => { d.uzasadnienie = e.target.value; zmiana(); } }))),
+          el('textarea', { id: 'uzasadnienie', rows: 2, value: d.uzasadnienie, 'data-droga': 'uzasadnienie', oninput: zmianaTekstu('uzasadnienie', 'uzasadnienie') })),
+        wersje()),
       el('div', { class: 'blok' },
-        ROLE.map(([rola, nazwa, pomoc, dodaj]) => el('fieldset', {}, el('legend', {}, nazwa), el('p', { class: 'maly cichy' }, pomoc),
+        ROLE.map(([rola, nazwa, pomoc, dodaj]) => el('fieldset', { 'data-droga': rola }, el('legend', {}, nazwa), el('p', { class: 'maly cichy' }, pomoc),
           (rola === 'sygnal' ? [d.sygnal] : d[rola]).map((w, i) => kartaWarunku(rola, nazwa, w, i)),
           dodaj ? el('button', {
             type: 'button', id: `dodaj-${rola}`,
             onclick: () => {
               d[rola].push(rola === 'kontekst' ? warunek('trend', 'D') : warunek('pin_bar', 'H1'));
-              rysuj(`w-${rola}-${d[rola].length - 1}-klocek`);
+              rysuj(`w-${rola}-${d[rola].length - 1}-klocek`, { opis: `dodano ${nazwa.toLowerCase()}` });
             },
           }, dodaj) : null)),
-        el('fieldset', {}, el('legend', {}, 'Ważność po sygnale'),
+        el('fieldset', { 'data-droga': 'waznosc' }, el('legend', {}, 'Ważność po sygnale'),
           el('p', { class: 'maly cichy' }, 'Tyle czasu (przy otwartym rynku) jest na potwierdzenie i wejście.'),
-          el('div', { class: 'rzad' },
-            pole('Liczba świec', liczbaPole({ min: 1, maks: 500, krok: 1 }, d.waznosc.swiece, (x) => { d.waznosc.swiece = x; }, { id: 'waznosc-swiece' })),
-            pole('Interwał świec', interwaly('waznosc-interwal', d.waznosc.interwal, (x) => { d.waznosc.interwal = x; })))),
+          el('div', { class: 'rzad od-gory' },
+            pole('Liczba świec', liczbaPole({ min: 1, maks: 500, krok: 1 }, d.waznosc.swiece, (x) => { d.waznosc.swiece = x; }, { id: 'waznosc-swiece', nazwa: 'liczba świec ważności', droga: 'waznosc.swiece' })),
+            pole('Interwał świec', interwaly('waznosc-interwal', d.waznosc.interwal, (x) => { d.waznosc.interwal = x; }, 'waznosc.interwal')))),
         godziny(),
         el('fieldset', {}, el('legend', {}, 'Stop loss i take profit'),
-          el('div', { class: 'rzad' }, poziom('sl', 'SL', 'atr', 'k × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'k × ryzyko')))),
-      el('div', { class: 'blok' }, edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy })),
-      el('div', { class: 'opis-calosci' },
-        el('h2', {}, 'Cała strategia w jednym opisie'),
-        opisMiejsce,
-        el('div', { class: 'przyciski' },
-          el('button', { type: 'button', class: 'glowny', id: 'zapisz', onclick: () => zapisz(id) }, 'Zapisz'),
-          el('button', { type: 'button', id: 'zapisz-nowa', disabled: !id, onclick: () => zapisz(null) }, 'Zapisz jako nową'),
-          el('button', { type: 'button', id: 'przetestuj', onclick: przetestuj }, 'Przetestuj'),
-          el('button', { type: 'button', id: 'pobierz-plik', onclick: () => { location.href = `/api/strategie/${id}/plik`; } }, 'Pobierz plik'),
-          el('button', { type: 'button', id: 'usun', disabled: !id, onclick: kasuj }, 'Usuń'),
-          stanZapisu),
-        bladZapisu),
+          el('div', { class: 'rzad od-gory' }, poziom('sl', 'SL', 'atr', 'mnożnik × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'mnożnik × ryzyko')))),
+      el('div', { class: 'blok' }, edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, maks: katalog.limity?.warianty ?? 19 })),
     ];
   }
 
-  async function zapisz(stare) {
+  // --- „Cofnij”
+
+  function wroc(json) {
+    d = JSON.parse(json);
+    ostatnie = json;
+    wrociloZeSzkicu = false;
+    zapamietaj(kluczSzkicu(), brudny() ? { d } : null);
+    zaznaczSzkic();
+  }
+
+  let cofa = false;
+  async function cofnij() {
+    const krok = historia.at(-1);
+    if (!krok || cofa) return;
+    cofa = true;
     try {
-      const o = await wyslij('/api/strategie', { id: stare, definicja: d });
-      id = o.id;
+      if (krok.f) await krok.f();
+      else { historia.pop(); wroc(krok.d); rysuj(document.activeElement === cofnijG ? 'cofnij' : null); }
+      ogloś(`Cofnięto: ${krok.opis}.`);
+    } catch (e) { bladZapisu.textContent = `Nie udało się cofnąć. ${e.message}`; }
+    cofa = false;
+  }
+
+  function odrzuc() {
+    const przed = JSON.stringify(d);
+    wroc(zapisane);
+    historia.push({ d: przed, opis: 'odrzucono niezapisane zmiany' });
+    ogloś('Odrzucono niezapisane zmiany. Ctrl+Z cofa.');
+    rysuj('cofnij');
+  }
+
+  async function odswiezListe() {
+    strategie = (await pobierz('/api/strategie')).filter((s) => s.definicja);
+    if (ctx.zywy()) rysujListe();
+  }
+
+  // The file changes at once, so the step back is the server's step back, with the draft put on top of it.
+  async function zmienWersje(dokad, opis) {
+    const przed = JSON.stringify(d);
+    const moje = id;
+    const wczytaj = async (adres) => {
+      await wyslij(`/api/strategie/${moje}/${adres}`);
+      await odswiezListe();
+      if (!ctx.zywy() || id !== moje) return false;
+      d = pelna(strategie.find((s) => s.id === moje).definicja);
       zapisane = JSON.stringify(d);
+      return true;
+    };
+    try {
+      if (!await wczytaj(dokad)) return;
+      const starsze = historia;
+      historia = [{ opis, f: async () => {
+        if (!await wczytaj('poprzednia')) return;
+        historia = starsze;
+        wroc(przed);
+        rysuj('cofnij');
+      } }];
+      wroc(zapisane);
+      rysuj('nazwa');
+      ogloś(`Gotowe: ${opis}. Ctrl+Z cofa.`);
+    } catch (e) { bladZapisu.textContent = e.message; }
+  }
+
+  // --- saving
+
+  function pokazPowod(e) {
+    let droga = String(e.pole || '').replace(/^definicja\./, '');
+    let k = null;
+    while (droga && !k) {
+      k = edytor.querySelector(`[data-droga="${CSS.escape(droga)}"]`);
+      droga = droga.split('.').slice(0, -1).join('.');
+    }
+    bladZapisu.textContent = k ? 'Nie zapisano. Powód stoi przy zaznaczonym polu.' : e.message;
+    if (!k) return;
+    if (!k.id) k.id = `pole-${k.dataset.droga}`;
+    bladPola(k, e.message);
+    (k.matches('input, select, textarea') ? k : k.querySelector('input, select, textarea, button') || k).focus();
+  }
+
+  function poprawne() {
+    const zle = [...edytor.querySelectorAll('input.liczba')].filter((i) => i.sprawdz && !i.sprawdz());
+    for (const i of edytor.querySelectorAll('input.godzina')) if (!dobraGodzina(i.value.trim())) { bladPola(i, ZLA_GODZINA); zle.push(i); }
+    const nazwa = document.getElementById('nazwa');
+    if (!d.nazwa.trim()) { bladPola(nazwa, 'Podaj nazwę strategii.'); zle.unshift(nazwa); }
+    if (!zle.length) return true;
+    bladZapisu.textContent = `Nie zapisano. Popraw ${zle.length === 1 ? 'zaznaczone pole' : 'zaznaczone pola'}.`;
+    zle[0].focus();
+    return false;
+  }
+
+  const zajete = (tak) => { for (const g of przyciski) if (tak) g.setAttribute('aria-disabled', 'true'); else g.removeAttribute('aria-disabled'); };
+
+  function zapisz(jakoNowa = false) {
+    trwaZapis ??= zapisuj(jakoNowa).finally(() => { trwaZapis = null; zajete(false); stanPanelu(); });
+    return trwaZapis;
+  }
+
+  async function zapisuj(jakoNowa) {
+    if (!otwarta || !poprawne()) return false;
+    zajete(true);
+    bladZapisu.textContent = '';
+    const stare = jakoNowa ? null : id;
+    if (jakoNowa) {
+      d.nazwa = wolnaNazwa(d.nazwa.trim(), new Set(strategie.map((s) => s.definicja.nazwa)));
+      document.getElementById('nazwa').value = d.nazwa;
+      zmiana({ opis: 'zmieniono nazwę', klucz: 'nazwa' });
+    }
+    // What is typed from here on is not in the file yet, whatever the answer is.
+    const wyslane = JSON.stringify(d);
+    const szkic = kluczSzkicu();
+    try {
+      const o = await wyslij('/api/strategie', { id: stare, definicja: JSON.parse(wyslane) });
+      zapamietaj(szkic, null);
+      if (!ctx.zywy()) return false;
+      id = o.id;
+      zapisane = wyslane;
+      wrociloZeSzkicu = false;
       ctx.zastap(`#/strategie/${id}`);
-      strategie = await pobierz('/api/strategie');
-      rysujListe();
-      rysuj('zapisz');
-      ogloś('Strategia zapisana.');
+      zapamietaj('ostatnia_strategia', id);
+      zapamietaj(kluczSzkicu(), brudny() ? { d } : null);
+      stanPanelu();
+      await odswiezListe();
+      if (!ctx.zywy()) return false;
+      const naDysku = JSON.stringify(pelna(strategie.find((s) => s.id === id)?.definicja || d));
+      // The program can write the same rules more simply, e.g. join touching hours. Not under someone's hands.
+      if (naDysku !== wyslane && JSON.stringify(d) === wyslane) { zapisane = naDysku; wroc(naDysku); rysuj(); }
+      else { const w = edytor.querySelector('.wersje'); const n = wersje(); if (w) w.replaceWith(n || ''); else if (n) edytor.querySelector('.blok').append(n); }
+      if (jakoNowa) { const n = document.getElementById('nazwa'); n.focus(); n.select(); }
+      ogloś(`Zapisano strategię ${d.nazwa}.`);
       return true;
     } catch (e) {
-      // the same reason may already stand in the description right above
-      bladZapisu.textContent = opisMiejsce.textContent === e.message ? 'Nie zapisano. Powód jest wyżej.' : e.message;
+      if (ctx.zywy()) pokazPowod(e);
       return false;
     }
   }
 
   async function przetestuj() {
-    if ((brudny() || !id) && !await zapisz(id)) return;
-    location.hash = `#/test/${id}`;
+    if ((brudny() || !id) && !await zapisz()) return;
+    if (brudny()) return; // something was typed during the save: it has to be seen before the test
+    ctx.idz(`#/test/${id}`);
   }
 
   async function kasuj() {
-    if (!await potwierdz('Usunąć strategię?', `„${d.nazwa}” zniknie z listy. Wyniki testów i licznik prób zostają.`, 'Usuń strategię')) return;
-    try {
-      await usun(`/api/strategie/${id}`);
-      zapisane = JSON.stringify(d);
-      location.hash = '#/strategie';
-      if (!wybrana) { strategie = await pobierz('/api/strategie'); wczytajDo(strategie.find((s) => !s.blad)?.id); }
-    } catch (e) { bladZapisu.textContent = e.message; }
+    if (trwaZapis) return;
+    const moje = { id, nazwa: strategie.find((s) => s.id === id)?.definicja.nazwa || d.nazwa, szkic: brudny() ? { d } : null };
+    trwaZapis = (async () => {
+      zajete(true);
+      try {
+        await usun(`/api/strategie/${moje.id}`);
+        zapamietaj(`szkic:${moje.id}`, null);
+        if (wspomnij('ostatnia_strategia') === moje.id) zapamietaj('ostatnia_strategia', null);
+        usunieta = moje;
+        if (!ctx.zywy()) return;
+        ctx.zastap('#/strategie');
+        await odswiezListe();
+        if (ctx.zywy()) poUsunieciu();
+      } catch (e) { bladZapisu.textContent = e.message; }
+    })().finally(() => { trwaZapis = null; zajete(false); });
+    await trwaZapis;
   }
+
+  /** Nothing is opened in place of the deleted one: a second click must not hit the next strategy. */
+  function poUsunieciu() {
+    otwarta = false;
+    id = null;
+    clearTimeout(zegar);
+    pytanie++;
+    const blad = el('p', { class: 'blad', role: 'alert' });
+    const wracam = el('button', { type: 'button', id: 'cofnij-usuniecie', onclick: raz(async () => {
+      blad.textContent = '';
+      try {
+        await wyslij(`/api/strategie/${usunieta.id}/cofnij-usuniecie`);
+        const { id: stare, szkic } = usunieta;
+        if (szkic) zapamietaj(`szkic:${stare}`, szkic);
+        usunieta = null;
+        await odswiezListe();
+        if (!ctx.zywy()) return;
+        ctx.zastap(`#/strategie/${stare}`);
+        wczytajDo(stare);
+        document.getElementById('nazwa').focus();
+        ogloś('Strategia wróciła na listę.');
+      } catch (e) { blad.textContent = e.message; }
+    }) }, 'Cofnij');
+    wymien(edytor, el('div', { class: 'pusto', id: 'po-usunieciu' },
+      el('p', { role: 'status' }, el('strong', {}, `Usunięto „${usunieta.nazwa}”. `), 'Wyniki testów i licznik prób zostają.'),
+      el('div', { class: 'przyciski' }, wracam), blad,
+      el('p', { class: 'cichy' }, strategie.length ? 'Wybierz strategię z listy albo ułóż nową.' : 'Nie ma już żadnej strategii. Ułóż nową albo wczytaj ją z pliku.')));
+    rysujListe();
+    wracam.focus();
+  }
+
+  // --- the list
 
   function ostatni(s) {
     if (!s.ostatni) return el('div', { class: 'maly cichy' }, 'Jeszcze nie testowana.');
-    const n = naglowki.find((w) => w.id === s.ostatni.wynik)?.strategie.findIndex((x) => x.nazwa === s.definicja.nazwa) ?? 0;
-    return el('div', { class: 'maly' }, 'Ostatni werdykt: ', el('a', { href: `#/wynik/${s.ostatni.wynik}/${Math.max(0, n)}` }, s.ostatni.werdykt));
+    return el('div', { class: 'maly' }, 'Ostatni werdykt: ', el('a', { href: `#/wynik/${s.ostatni.wynik}/${s.ostatni.nr ?? 0}` }, s.ostatni.werdykt));
+  }
+
+  const maSzkic = (x) => (otwarta && (id || 'nowa') === (x || 'nowa') ? brudny() : wspomnij(`szkic:${x || 'nowa'}`) !== null);
+
+  function zaznaczSzkic() {
+    for (const x of listaMiejsce.querySelectorAll('[data-szkic]')) x.hidden = !maSzkic(x.dataset.szkic);
   }
 
   function rysujListe() {
-    wymien(listaMiejsce, strategie.map((s) => el('li', { class: s.id === id ? 'wybrana' : null },
-      s.blad ? el('p', { class: 'blad' }, s.blad) : [
-        el('a', { class: 'nazwa', href: `#/strategie/${s.id}`, 'aria-current': s.id === id ? 'true' : null }, s.definicja.nazwa),
+    const wiersz = (x, nazwa, ...reszta) => el('li', { class: otwarta && x === id ? 'wybrana' : null },
+      el('a', { class: 'nazwa', id: `lista-${x || 'nowa'}`, href: `#/strategie/${x || 'nowa'}`, 'aria-current': otwarta && x === id ? 'true' : null }, nazwa),
+      el('span', { class: 'maly szkic', 'data-szkic': x || '', hidden: !maSzkic(x) }, ' niezapisane zmiany'), reszta);
+    wymien(listaMiejsce,
+      (otwarta && !id) || wspomnij('szkic:nowa') ? wiersz(null, 'Nowa strategia', el('div', { class: 'maly cichy' }, 'Jeszcze nie ma jej na dysku.')) : null,
+      strategie.map((s) => wiersz(s.id, s.definicja.nazwa,
         el('div', { class: 'maly cichy skrot-opisu', title: s.opis }, s.opis),
-        ostatni(s),
-      ])));
+        el('div', { class: 'maly cichy' }, wariantow(s.definicja.warianty.length)),
+        ostatni(s))));
+    brakStrategii.hidden = Boolean(listaMiejsce.firstChild);
   }
 
   function wczytajDo(ktora) {
-    const s = strategie.find((x) => x.id === ktora && !x.blad);
+    const s = strategie.find((x) => x.id === ktora);
+    otwarta = true;
     id = s?.id ?? null;
     d = s ? pelna(s.definicja) : nowa();
     zapisane = JSON.stringify(d);
+    const szkic = wspomnij(kluczSzkicu());
+    if (szkic?.d) {
+      try { d = pelna(szkic.d); } catch { /* a draft from another version: the file is still whole */ }
+    }
+    wrociloZeSzkicu = brudny();
+    if (!wrociloZeSzkicu && szkic) zapamietaj(kluczSzkicu(), null);
+    ostatnie = JSON.stringify(d);
+    historia = [];
+    klocekPrzedtem = new Map();
     opisy = s?.warianty || [];
+    bladZapisu.textContent = '';
+    wymien(opisMiejsce, el('p', {}, s && !wrociloZeSzkicu ? s.opis : ''));
+    if (id) zapamietaj('ostatnia_strategia', id);
     rysujListe();
     rysuj();
   }
 
+  /** A definition from a file or from a result: it becomes a draft and „Cofnij” takes it away. */
+  function przyjmij(definicja, opis) {
+    wczytajDo(null);
+    const przed = JSON.stringify(d);
+    d = pelna({ ...definicja, nazwa: wolnaNazwa(definicja.nazwa || '', new Set(strategie.map((s) => s.definicja.nazwa))) });
+    ostatnie = przed;
+    ctx.zastap('#/strategie/nowa');
+    rysuj('nazwa', { opis });
+    rysujListe();
+  }
+
+  const brakStrategii = el('p', { class: 'pusto', hidden: true }, 'Nie ma jeszcze żadnej strategii. Ułóż ją obok i zapisz.');
   const bladPliku = el('p', { class: 'blad', role: 'alert' });
   const plik = el('input', { type: 'file', accept: '.json,application/json', class: 'sr', tabindex: -1, id: 'plik-strategii', 'aria-label': 'Plik strategii' });
   plik.addEventListener('change', async () => {
@@ -284,32 +604,50 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     try {
       const x = JSON.parse(await f.text());
       const o = await wyslij('/api/opis', x);
-      if (o.blad) throw new Error(o.blad);
-      if (brudny() && !await potwierdz('Porzucić niezapisane zmiany?', 'Wczytanie pliku zastąpi to, co jest w edytorze.', 'Wczytaj plik')) return;
-      id = null;
-      d = pelna(x);
-      zapisane = '';
-      rysujListe();
-      rysuj('nazwa');
+      if (o.blad) throw new Error(`Plik ${f.name}: ${o.blad}`);
+      if (!ctx.zywy()) return;
+      przyjmij(x, `wczytano plik ${f.name}`);
       ogloś('Wczytano plik. Zapisz, żeby trafił na listę.');
     } catch (e) {
-      bladPliku.textContent = e instanceof SyntaxError ? 'To nie jest plik strategii z tego programu.' : e.message;
+      bladPliku.textContent = e instanceof SyntaxError ? `Plik ${f.name} nie jest plikiem strategii z tego programu.` : e.message;
     }
   });
 
+  // the focused field must not hide under the panel at the bottom
+  const pilnuj = new ResizeObserver(() => {
+    const przyklejony = panel.isConnected && getComputedStyle(panel).position === 'sticky';
+    document.documentElement.style.setProperty('--panel', przyklejony ? `${panel.offsetHeight}px` : '0px');
+  });
+  pilnuj.observe(panel);
+
+  const nieMa = wybrana && wybrana !== 'nowa' && !strategie.some((s) => s.id === wybrana);
   wymien(miejsce,
-    el('h1', {}, 'Strategie'),
+    el('h1', { tabindex: -1 }, 'Strategie'),
+    nieMa ? el('p', { class: 'uwaga', role: 'status' }, 'Nie ma już tej strategii na liście. Pokazuję inną.') : null,
+    nieczytelne(zlePliki, { co: 'strategie', jeden: 'Nie wczytano 1 pliku strategii.', wiele: 'Nie wczytano plików strategii', uwaga: 'Pozostałe działają. Popraw plik albo wyjmij go z folderu.' }),
     el('div', { class: 'strategie' },
       el('div', { class: 'blok lista-kolumna' },
         el('div', { class: 'przyciski' },
           el('a', { class: 'przycisk', href: '#/strategie/nowa', id: 'nowa' }, 'Nowa strategia'),
           el('button', { type: 'button', onclick: () => plik.click() }, 'Wczytaj z pliku'), plik),
-        bladPliku,
-        strategie.length ? listaMiejsce : el('p', { class: 'pusto' }, 'Nie ma jeszcze żadnej strategii. Ułóż ją obok i zapisz.')),
+        bladPliku, listaMiejsce, brakStrategii),
       edytor));
 
-  if (wybrana === 'nowa') { rysujListe(); rysuj('nazwa'); zapisane = JSON.stringify(d); zmiana(); }
-  else wczytajDo(wybrana || strategie.find((s) => !s.blad)?.id);
+  if (zInnegoEkranu) {
+    const { definicja, skad } = zInnegoEkranu;
+    zInnegoEkranu = null;
+    przyjmij(definicja, skad);
+  } else if (wybrana === 'nowa') {
+    wczytajDo(null);
+    document.getElementById('nazwa').focus({ preventScroll: true });
+  } else {
+    const ost = wspomnij('ostatnia_strategia');
+    wczytajDo(!nieMa && wybrana ? wybrana : (strategie.find((s) => s.id === ost) || strategie[0])?.id);
+    if (nieMa) ctx.zastap(id ? `#/strategie/${id}` : '#/strategie/nowa');
+  }
 
-  return { brudny, zamknij: () => clearTimeout(zegar) };
+  return {
+    zapisz, cofnij,
+    zamknij() { clearTimeout(zegar); pilnuj.disconnect(); document.documentElement.style.removeProperty('--panel'); },
+  };
 }

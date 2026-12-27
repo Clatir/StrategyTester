@@ -8,7 +8,7 @@ import math
 import numpy as np
 
 from . import statystyka as st
-from .czas import dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx
+from .czas import dzien_tygodnia, lokalny, minuta_doby, numer_doby_fx, numer_tygodnia_fx
 from .silnik.realizacja import POWODY
 
 PROG_TRANSAKCJI = 100
@@ -79,6 +79,7 @@ def prog_spreadu(srednie: dict[float, float | None]) -> dict | None:
     return {"razy": x[-1][0], "wiecej": True}
 
 
+Z95, Z80 = 1.959964, 0.841621
 DNI = np.array(["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"])
 # New York time. The day starts with the first session, at 17:00.
 SESJE = ((0, "Azja (17–3)"), (10, "Londyn (3–8)"), (15, "Nowy Jork (8–12)"), (19, "popołudnie NY (12–17)"))
@@ -129,6 +130,35 @@ def serie(t: dict[str, np.ndarray], od: int, do: int) -> dict:
     return {
         "straty": straty, "na_miesiac": len(t["r"]) / ((do - od) / (365.25 * 86400 / 12)),
         "bez_szczytu_dni": int(np.diff(np.r_[od, szczyty, do]).max() // 86400),
+    }  # fmt: skip
+
+
+def odpornosc(t: dict[str, np.ndarray], niep: st.Niepewnosc) -> dict:
+    """Where the result comes from. Shown next to the verdict, never part of it."""
+    r = t["r"]
+    if len(r) < 2:
+        return {}
+    rok = lokalny(t["wejscie_t"]).astype("datetime64[s]").astype("datetime64[Y]").astype(int) + 1970
+
+    def bez(grupy: np.ndarray) -> dict:
+        """Mean without the one group that earned the most."""
+        nazwy, ktora = np.unique(grupy, return_inverse=True)
+        g = int(np.bincount(ktora, r).argmax())
+        reszta = r[ktora != g]
+        return {"grupa": nazwy[g].item(), "srednia": float(reszta.mean()) if len(reszta) else None}
+
+    def czesc(m: np.ndarray) -> dict:
+        return {"n": int(m.sum()), "srednia": float(r[m].mean()) if m.any() else None}
+
+    pol = (t["wejscie_t"][0] + t["wejscie_t"][-1]) / 2
+    najlepsze = np.sort(r)[:-5]
+    return {
+        "polowy": [czesc(t["wejscie_t"] < pol), czesc(t["wejscie_t"] >= pol)],
+        "bez_roku": bez(rok), "bez_tygodnia": {"srednia": bez(tygodnie(t["wejscie_t"]))["srednia"]},
+        "bez_pieciu": float(najlepsze.mean()) if len(najlepsze) else None,
+        "dni": len(np.unique(numer_doby_fx(t["wejscie_t"]))), "tygodnie": len(np.unique(tygodnie(t["wejscie_t"]))),
+        # Two-sided 5% and 80% power: a smaller true edge would most likely stay unnoticed here.
+        "wykrywalna": None if niep.od is None or niep.do is None else (niep.do - niep.od) / (2 * Z95) * (Z95 + Z80),
     }  # fmt: skip
 
 

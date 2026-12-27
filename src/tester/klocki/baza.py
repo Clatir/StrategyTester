@@ -113,6 +113,7 @@ class Parametr:
     krok: float = 1
     opcje: tuple[tuple[str, str], ...] = ()  # value, label
     jednostka: str = ""
+    podpowiedz: str = ""  # one sentence for the editor: what a bigger or smaller value does
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,9 @@ class Klocek:
     # Id of the only signal block these settings make sense with, or None.
     wymaga_sygnalu: Callable[[dict], str | None] | None = None
     bez_sygnalu: Callable[[dict], dict] | None = None  # settings of the same block when that signal is gone
+    # True: the signal is only an hour that comes every working day. Random strategies then draw other
+    # hours, because the same hour in another week would be the same strategy.
+    zegar: Callable[[dict], bool] | None = None
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
     opis_sl: str = ""
     opis_tp: str = ""
