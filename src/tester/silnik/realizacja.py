@@ -1,0 +1,268 @@
+"""The engine: turns orders into trades on M1 candles. Rules: docs/moduly/silnik.md."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, fields
+
+import numpy as np
+from numba import njit
+
+from .. import sejf
+from .koszty import Koszty
+from .tasma import Tasma
+from .zlecenia import CENA, DYSTANS, R, Wyjscia, Zlecenia
+
+EPS = 1e-9
+MAKS_CZAS = 5 * 86400
+SWAP_DNI = np.array([1.0, 1.0, 3.0, 1.0, 1.0, 0.0, 0.0])  # by weekday of the FX day that ends
+
+SL, SL_KROCZACY, TP, WEEKEND, CZAS, SYGNAL = range(6)
+POWODY = ("SL", "SL kroczący", "TP", "weekend", "czas", "sygnał wyjścia")
+
+# Why an order did not become a trade.
+WYGASLO, NIEWAZNE, SL_PRZED, TP_PRZED, ZLE_CENY, WYJSCIE_JUZ, ZAJETE = range(7)
+ODRZUCENIA = (
+    "wygasło", "unieważnione", "SL przed wejściem", "TP przed wejściem", "cena za SL lub TP",
+    "warunek wyjścia już spełniony", "pozycja już otwarta",
+)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Transakcje:
+    """Closed trades. Times are UTC; prices are what the account would really get."""
+
+    zlecenie: np.ndarray  # index of the order
+    kier: np.ndarray
+    sygnal_t: np.ndarray
+    wejscie_t: np.ndarray
+    wejscie: np.ndarray
+    sl: np.ndarray
+    tp1: np.ndarray
+    tp2: np.ndarray
+    wyjscie1_t: np.ndarray  # partial exit at TP1; 0 when there was none
+    wyjscie1: np.ndarray
+    wyjscie_t: np.ndarray
+    wyjscie: np.ndarray
+    powod: np.ndarray
+    r: np.ndarray
+    koszt_spread: np.ndarray  # costs in R
+    koszt_poslizg: np.ndarray
+    koszt_swap: np.ndarray
+    przez_luke: np.ndarray
+    odrzucone: dict[str, int]
+    otwarta_od: int | None  # entry of a position still open when the data end
+
+    def __len__(self) -> int:
+        return len(self.r)
+
+    @property
+    def koszt(self) -> np.ndarray:
+        return self.koszt_spread + self.koszt_poslizg + self.koszt_swap
+
+    def powod_tekst(self, i: int) -> str:
+        return POWODY[int(self.powod[i])]
+
+    def kolumny(self) -> dict[str, np.ndarray]:
+        return {
+            p.name: getattr(self, p.name) for p in fields(self) if p.name not in ("odrzucone", "otwarta_od")
+        }
+
+
+@njit(cache=True)
+def _wejscie(
+    t, o, h, l, d_bid, d_ask, wolno, posl, n,
+    sygnal, gotowe, wazne_do, niewazne_od, k, limit, sl_typ, sl, tp_typ, tp1, tp2,
+    w_znane, w_stan, w_sl,
+):  # fmt: skip
+    """Finds the entry minute of one order. Returns (minute or -1, reason, price, sl, tp1, tp2)."""
+    nan = np.nan
+    i = np.searchsorted(t, sygnal)
+    while True:
+        if i >= n or t[i] > wazne_do or t[i] >= niewazne_od:
+            pierwsze = i < n and niewazne_od <= wazne_do
+            return -1, NIEWAZNE if pierwsze else WYGASLO, nan, nan, nan, nan
+        # Side on which a long (short) position is opened and closed.
+        d_we, d_wy = (d_ask[i], -d_bid[i]) if k > 0 else (-d_bid[i], d_ask[i])
+        if t[i] >= gotowe and wolno[i]:
+            cena = nan
+            if np.isnan(limit):
+                cena = o[i] + d_we + k * posl
+            elif k * ((l[i] if k > 0 else h[i]) + d_we - limit) <= EPS:
+                cena = min(limit, o[i] + d_we) if k > 0 else max(limit, o[i] + d_we)
+            if not np.isnan(cena):
+                break
+        if sl_typ == CENA and k * ((l[i] if k > 0 else h[i]) + d_wy - sl) <= EPS:
+            return -1, SL_PRZED, nan, nan, nan, nan
+        if tp_typ == CENA and not np.isnan(tp1) and k * ((h[i] if k > 0 else l[i]) + d_wy - tp1) >= -EPS:
+            return -1, TP_PRZED, nan, nan, nan, nan
+        i += 1
+    if sl_typ == DYSTANS:
+        sl = cena - k * sl
+    ryzyko = k * (cena - sl)
+    if tp_typ == DYSTANS:
+        tp1, tp2 = cena + k * tp1, cena + k * tp2
+    elif tp_typ == R:
+        tp1, tp2 = cena + k * tp1 * ryzyko, cena + k * tp2 * ryzyko
+    zamkniecie = o[i] + d_wy
+    if ryzyko <= EPS or k * (zamkniecie - sl) <= EPS or k * (tp1 - cena) <= EPS or k * (tp2 - tp1) <= EPS:
+        return -1, ZLE_CENY, nan, nan, nan, nan  # comparisons with a missing target are false
+    j = np.searchsorted(w_znane, t[i], side="right") - 1
+    if j >= 0 and (w_stan[j] or min(k * (zamkniecie - w_sl[j]), k * (cena - w_sl[j])) <= EPS):
+        return -1, WYJSCIE_JUZ, nan, nan, nan, nan
+    return i, -1, cena, sl, tp1, tp2
+
+
+@njit(cache=True)
+def _prowadz(
+    i0, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, n,
+    k, cena, sl, tp1, tp2, udzial1, limit, moneta, w_znane, w_stan, w_sl,
+):  # fmt: skip
+    """Follows one position to its end. Returns (minute or -1, price, reason, tp1 minute, r, costs, gap)."""
+    reszta, wynik, i1 = 1.0, 0.0, -1
+    k_spread = (d_bid[i0] + d_ask[i0]) / 2
+    k_posl = 0.0 if limit else posl
+    k_swap, przez = 0.0, False
+    if np.isnan(tp2):
+        udzial1 = 1.0
+    j = np.searchsorted(w_znane, t[i0], side="right") - 1
+    for i in range(i0, n):
+        while j + 1 < len(w_znane) and w_znane[j + 1] <= t[i]:
+            j += 1
+        d_wy = -d_bid[i] if k > 0 else d_ask[i]
+        stop, powod_sl = sl, SL
+        if j >= 0 and k * (w_sl[j] - sl) > 0:
+            stop, powod_sl = w_sl[j], SL_KROCZACY
+        otw = o[i] + d_wy
+        cena_wy, powod = np.nan, -1
+        if i > i0:
+            przez = przez or luka[i]
+            for d in range(doba[i - 1], doba[i]):
+                k_swap += reszta * swap * SWAP_DNI[(d + 3) % 7]
+            if k * (otw - stop) <= EPS:
+                cena_wy, powod = otw, powod_sl
+            elif t[i] >= piatek[i0]:
+                cena_wy, powod = otw, WEEKEND
+            elif t[i] >= t[i0] + MAKS_CZAS:
+                cena_wy, powod = otw, CZAS
+            elif j >= 0 and w_stan[j]:
+                cena_wy, powod = otw, SYGNAL
+        if powod < 0:
+            licz_tp = not (limit and i == i0)
+            dobra = (h[i] if k > 0 else l[i]) + d_wy
+            byl_sl = k * ((l[i] if k > 0 else h[i]) + d_wy - stop) <= EPS
+            byl_tp1 = licz_tp and reszta == 1.0 and k * (dobra - tp1) >= -EPS
+            if (byl_tp1 and (not byl_sl or moneta)) or (licz_tp and reszta < 1.0 and not byl_sl):
+                if reszta == 1.0:
+                    wynik += udzial1 * k * (tp1 - cena)
+                    k_spread += udzial1 * (d_bid[i] + d_ask[i]) / 2
+                    reszta, i1 = 1.0 - udzial1, i
+                    if reszta <= 0:
+                        return i, tp1, TP, -1, wynik, k_spread, k_posl, k_swap, przez
+                if not byl_sl and k * (dobra - tp2) >= -EPS:
+                    wynik += reszta * k * (tp2 - cena)
+                    k_spread += reszta * (d_bid[i] + d_ask[i]) / 2
+                    return i, tp2, TP, i1, wynik, k_spread, k_posl, k_swap, przez
+            if byl_sl:
+                cena_wy, powod = stop, powod_sl
+        if powod >= 0:
+            cena_wy -= k * posl
+            wynik += reszta * k * (cena_wy - cena)
+            k_spread += reszta * (d_bid[i] + d_ask[i]) / 2
+            k_posl += reszta * posl
+            return i, cena_wy, powod, i1, wynik, k_spread, k_posl, k_swap, przez
+    return -1, np.nan, -1, i1, wynik, k_spread, k_posl, k_swap, przez
+
+
+@njit(cache=True)
+def _wejscia(m, t, o, h, l, d_bid, d_ask, wolno, posl, z_i, z_f, w_znane, w_long, w_short, w_sl_l, w_sl_s):
+    we, powod, ceny = np.empty(m, np.int64), np.empty(m, np.int64), np.empty((m, 4))
+    for a in range(m):
+        k = z_i[4, a]
+        w = _wejscie(
+            t, o, h, l, d_bid, d_ask, wolno, posl, len(t),
+            z_i[0, a], z_i[1, a], z_i[2, a], z_i[3, a], k, z_f[0, a], z_i[5, a], z_f[1, a], z_i[6, a], z_f[2, a],
+            z_f[3, a], w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s,
+        )  # fmt: skip
+        we[a], powod[a] = w[0], w[1]
+        ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3] = w[2], w[3], w[4], w[5]
+    return we, powod, ceny
+
+
+@njit(cache=True)
+def _pozycje(
+    kolej, we, ceny, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap,
+    z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s,
+):  # fmt: skip
+    """One position at a time. Rows of the result follow the entry order."""
+    calk, ulam = np.empty((len(kolej), 5), np.int64), np.empty((len(kolej), 5))
+    ile, wolne_od, zajete, otwarta = 0, -1, 0, -1
+    for a in kolej:
+        if we[a] <= wolne_od:
+            zajete += 1
+            continue
+        k = z_i[4, a]
+        w = _prowadz(
+            we[a], t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
+            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], not np.isnan(z_f[0, a]), moneta[a],
+            w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s,
+        )  # fmt: skip
+        if w[0] < 0:
+            otwarta, wolne_od = we[a], len(t)
+            continue
+        wolne_od = w[0]
+        calk[ile, 0], calk[ile, 1], calk[ile, 2], calk[ile, 3], calk[ile, 4] = a, w[0], w[2], w[3], int(w[8])
+        ulam[ile, 0], ulam[ile, 1], ulam[ile, 2], ulam[ile, 3], ulam[ile, 4] = w[1], w[4], w[5], w[6], w[7]
+        ile += 1
+    return calk[:ile], ulam[:ile], zajete, otwarta
+
+
+def symuluj(
+    tasma: Tasma,
+    zlecenia: Zlecenia,
+    koszty: Koszty,
+    wyjscia: Wyjscia | None = None,
+    godziny: list[tuple[int, int]] | None = None,
+    *,
+    przepustka: sejf.Przepustka | None = None,
+    skrot: str | None = None,
+    konflikt: str = "strata",
+    ziarno: int = 0,
+) -> Transakcje:
+    d = tasma.dane
+    sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
+    if konflikt not in ("strata", "losowo"):
+        raise ValueError("konflikt: „strata” albo „losowo”")
+    wy = wyjscia or Wyjscia.brak()
+    if len(wy.znane) and (np.diff(wy.znane) <= 0).any():
+        raise ValueError("Wyjścia muszą być ułożone według czasu.")
+    m, z = len(zlecenia), zlecenia
+    z_i = np.stack([z.sygnal, z.gotowe, z.wazne_do, z.niewazne_od, z.kier, z.sl_typ, z.tp_typ])
+    z_f = np.stack([z.limit, z.sl, z.tp1, z.tp2, z.udzial1])
+    spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
+    d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
+    posl, swap = koszty.poslizg * d.pip, koszty.swap * d.pip
+    wspolne = (wy.znane, wy.long, wy.short, wy.sl_long, wy.sl_short)
+    we, powod, ceny = _wejscia(
+        m, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.dozwolone(godziny or []), posl, z_i, z_f, *wspolne
+    )
+    kolej = np.lexsort((np.arange(m), z.gotowe, we))
+    kolej = kolej[we[kolej] >= 0]
+    moneta = np.zeros(m, bool) if konflikt == "strata" else np.random.default_rng(ziarno).random(m) < 0.5
+    calk, ulam, zajete, otwarta = _pozycje(
+        kolej, we, ceny, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek, tasma.luka, posl, swap,
+        z_i, z_f, moneta, *wspolne,
+    )  # fmt: skip
+    a, wyj, i1 = calk[:, 0], calk[:, 1], calk[:, 3]
+    cena, sl, tp1, tp2 = ceny[a].T
+    ryzyko = z.kier[a] * (cena - sl)
+    licznik = np.bincount(powod[powod >= 0], minlength=len(ODRZUCENIA))
+    licznik[ZAJETE] = zajete
+    return Transakcje(
+        zlecenie=a, kier=z.kier[a], sygnal_t=z.sygnal[a], wejscie_t=d.t[we[a]], wejscie=cena, sl=sl, tp1=tp1, tp2=tp2,
+        wyjscie1_t=np.where(i1 >= 0, d.t[i1], 0), wyjscie1=np.where(i1 >= 0, tp1, np.nan),
+        wyjscie_t=d.t[wyj], wyjscie=ulam[:, 0], powod=calk[:, 2],
+        r=(ulam[:, 1] - ulam[:, 4]) / ryzyko, koszt_spread=ulam[:, 2] / ryzyko, koszt_poslizg=ulam[:, 3] / ryzyko,
+        koszt_swap=ulam[:, 4] / ryzyko, przez_luke=calk[:, 4].astype(bool),
+        odrzucone={n: int(x) for n, x in zip(ODRZUCENIA, licznik, strict=True)},
+        otwarta_od=int(d.t[otwarta]) if otwarta >= 0 else None,
+    )  # fmt: skip

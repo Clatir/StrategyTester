@@ -50,5 +50,6 @@ check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "-q --no-header --tb=short"
 markers = ["dymny: krotki test calosci uruchamiany przez start.sh", "wolny: test trwa dluzej niz kilka sekund"]

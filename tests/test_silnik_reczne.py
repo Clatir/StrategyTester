@@ -1,0 +1,334 @@
+"""Every number here was worked out by hand from docs/moduly/silnik.md.
+
+EURUSD: spread 1 pip, slippage 0.5 pip, chart = bid. A long bought at bid 1.1000 pays 1.10015.
+"""
+
+import numpy as np
+import pytest
+from pomoc import m1_z_cen, plasko
+
+from tester.czas import z_ny
+from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, ZlecenieBezPrzyszlosci, symuluj
+
+WTOREK = z_ny("2024-03-12 09:00")
+P = 0.0001
+
+
+def bieg(dane, *zlecenia, wyjscia=None, godziny=(), koszty=None, **kw):
+    return symuluj(
+        Tasma.z(dane), Zlecenia.z_listy(list(zlecenia)), koszty or Koszty(), wyjscia, list(godziny), **kw
+    )
+
+
+def zlec(kier=1, od=WTOREK, **pola):
+    return {"sygnal": od, "wazne_do": od + 4 * 3600, "kier": kier, **pola}
+
+
+def jedna(w):
+    assert len(w) == 1, w.odrzucone
+    return w
+
+
+def test_zwykly_tp_long():
+    # Entry 1.10015, SL 1.0990 -> risk 11.5 pips. TP 1.1020 on bid.
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1021, 1.1, 1.102), *plasko(1.102, 3)])
+    w = jedna(bieg(d, zlec(sl=1.0990, tp1=1.1020)))
+    assert w.wejscie_t[0] == WTOREK and w.wejscie[0] == pytest.approx(1.10015)
+    assert w.wyjscie_t[0] == WTOREK + 5 * 60 and w.wyjscie[0] == pytest.approx(1.1020)
+    assert w.r[0] == pytest.approx(18.5 / 11.5)
+    assert w.powod_tekst(0) == "TP"
+    assert w.koszt_spread[0] == pytest.approx(1 / 11.5) and w.koszt_poslizg[0] == pytest.approx(0.5 / 11.5)
+
+
+def test_zwykly_sl_long():
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1, 1.0989, 1.0995), *plasko(1.0995, 3)])
+    w = jedna(bieg(d, zlec(sl=1.0990, tp1=1.1020)))
+    # Filled at 1.0990 less half a pip: loss 12 pips on a risk of 11.5.
+    assert w.wyjscie[0] == pytest.approx(1.09895) and w.r[0] == pytest.approx(-12 / 11.5)
+    assert w.powod_tekst(0) == "SL"
+
+
+def test_zwykly_tp_i_sl_short():
+    # Short sells at bid 1.1000 less 0.5 pip = 1.09995 and closes at ask = bid + 1 pip.
+    ruch = (1.1, 1.1, 1.0979, 1.098)
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), ruch, *plasko(1.098, 2)])
+    w = jedna(bieg(d, zlec(-1, sl=1.1010, tp1=1.0980)))
+    assert w.wejscie[0] == pytest.approx(1.09995) and w.wyjscie[0] == pytest.approx(1.0980)
+    assert w.r[0] == pytest.approx(19.5 / 10.5)
+    # Bid high 1.1009 means ask 1.1010: the stop is hit although the chart never shows 1.1010.
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.1, 1.1009, 1.1, 1.1), *plasko(1.1, 2)])
+    w = jedna(bieg(d, zlec(-1, sl=1.1010, tp1=1.0980)))
+    assert w.r[0] == pytest.approx(-11 / 10.5) and w.powod_tekst(0) == "SL"
+    # One tenth of a pip lower and the stop holds; TP needs ask, not bid.
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.1, 1.10089, 1.09791, 1.1), *plasko(1.1, 2)])
+    assert len(bieg(d, zlec(-1, sl=1.1010, tp1=1.0980))) == 0
+
+
+def test_sl_i_tp_w_jednej_swiecy_to_strata():
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.1, 1.1030, 1.0980, 1.1), *plasko(1.1, 2)])
+    w = jedna(bieg(d, zlec(sl=1.0990, tp1=1.1020)))
+    assert w.powod_tekst(0) == "SL" and w.r[0] == pytest.approx(-12 / 11.5)
+
+
+def test_luka_przez_sl_konczy_sie_po_cenie_otwarcia():
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.0970, 1.1030, 1.0960, 1.1), *plasko(1.1, 2)])
+    w = jedna(bieg(d, zlec(sl=1.0990, tp1=1.1020)))
+    assert w.wyjscie[0] == pytest.approx(1.09695) and w.r[0] == pytest.approx(-32 / 11.5)
+
+
+def test_weekend_zamyka_w_piatek_o_16():
+    od = z_ny("2024-03-15 15:50")
+    d = m1_z_cen(od, [*plasko(1.1, 10), *plasko(1.1005, 5)])
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020)))
+    assert w.wyjscie_t[0] == z_ny("2024-03-15 16:00") and w.powod_tekst(0) == "weekend"
+    assert w.wyjscie[0] == pytest.approx(1.10045) and w.koszt_swap[0] == 0
+
+
+def test_weekend_gdy_brakuje_piatkowych_swiec():
+    # Data stop on Friday 15:54 and come back on Sunday 17:00: Friday 17:00 has passed once.
+    od = z_ny("2024-03-15 15:50")
+    przerwa = (z_ny("2024-03-17 17:00") - od) // 60
+    d = m1_z_cen(od, [*plasko(1.1, 5), *plasko(1.1005, 2)], minuty=[0, 1, 2, 3, 4, przerwa, przerwa + 1])
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020)))
+    assert w.powod_tekst(0) == "weekend" and w.przez_luke[0]
+    assert w.wyjscie[0] == pytest.approx(1.10045) and w.koszt_swap[0] == pytest.approx(0.5 / 11.5)
+    # Sunday 17:00 falls into the triple-spread window: exit at bid still costs half of 3 pips.
+    assert w.koszt_spread[0] == pytest.approx((0.5 + 1.5) / 11.5)
+
+
+def test_wejscie_o_17_ny_czeka_do_konca_okna():
+    od = z_ny("2024-03-12 17:00")
+    d = m1_z_cen(od, plasko(1.1, 60 * 24))
+    w = bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020))
+    assert len(w) == 0 and w.otwarta_od == z_ny("2024-03-12 18:00")
+    d = m1_z_cen(od, [*plasko(1.1, 62), (1.1, 1.103, 1.1, 1.103), *plasko(1.103, 5)])
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020)))
+    assert w.wejscie_t[0] == z_ny("2024-03-12 18:00")
+    # Valid only until 17:30: no entry at all.
+    w = bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020, wazne_do=od + 1800))
+    assert len(w) == 0 and w.odrzucone["wygasło"] == 1
+
+
+@pytest.mark.parametrize(
+    ("dzien", "noce"), [("2024-03-11", 1), ("2024-03-12", 1), ("2024-03-13", 3), ("2024-03-14", 1)]
+)
+def test_swap_za_noc_w_srode_potrojnie(dzien, noce):
+    od = z_ny(f"{dzien} 16:00")
+    d = m1_z_cen(od, [*plasko(1.1, 180), (1.1, 1.103, 1.1, 1.103), *plasko(1.103, 2)])
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020)))
+    assert w.koszt_swap[0] == pytest.approx(0.5 * noce / 11.5)
+    assert w.r[0] == pytest.approx((18.5 - 0.5 * noce) / 11.5)
+
+
+def test_potrojny_spread_wokol_17_uruchamia_sl_shorta():
+    # Ask is 3 pips above bid from 16:45, so bid 1.1007 already touches a stop at 1.1010.
+    od = z_ny("2024-03-12 16:30")
+    d = m1_z_cen(
+        od,
+        [*plasko(1.1, 5), (1.1, 1.1007, 1.1, 1.1), *plasko(1.1, 9), (1.1, 1.1007, 1.1, 1.1), *plasko(1.1, 9)],
+    )
+    w = jedna(bieg(d, zlec(-1, od=od, sl=1.1010, tp1=1.0980)))
+    assert w.wyjscie_t[0] == od + 15 * 60
+
+
+def test_dwa_cele_i_swap_od_polowy():
+    # Half closed at 1.1020 on Tuesday, the rest at 1.1040 after 17:00.
+    od = z_ny("2024-03-12 16:00")
+    d = m1_z_cen(
+        od,
+        [
+            *plasko(1.1, 5),
+            (1.1, 1.1021, 1.1, 1.102),
+            *plasko(1.102, 130),
+            (1.102, 1.105, 1.102, 1.104),
+            *plasko(1.104, 2),
+        ],
+    )
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020, tp2=1.1040, udzial1=0.5)))
+    assert w.r[0] == pytest.approx((0.5 * 18.5 + 0.5 * 38.5 - 0.5 * 0.5) / 11.5)
+    assert w.wyjscie1_t[0] == od + 5 * 60 and w.wyjscie1[0] == pytest.approx(1.1020)
+    # TP1, then the stop for the rest.
+    d = m1_z_cen(
+        od, [*plasko(1.1, 5), (1.1, 1.1021, 1.1, 1.102), (1.102, 1.102, 1.098, 1.099), *plasko(1.099, 2)]
+    )
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020, tp2=1.1040, udzial1=0.5)))
+    assert w.r[0] == pytest.approx((0.5 * 18.5 - 0.5 * 12) / 11.5)
+    # Both targets inside one minute.
+    d = m1_z_cen(od, [*plasko(1.1, 5), (1.1, 1.105, 1.1, 1.102), *plasko(1.099, 2)])
+    w = jedna(bieg(d, zlec(od=od, sl=1.0990, tp1=1.1020, tp2=1.1040, udzial1=0.5)))
+    assert w.r[0] == pytest.approx((0.5 * 18.5 + 0.5 * 38.5) / 11.5)
+
+
+def test_limit_wchodzi_po_ask_na_poziomie_a_tp_w_tej_swiecy_sie_nie_liczy():
+    # Bid 1.0990 = ask 1.0991: not enough for a limit at 1.0990. Bid 1.0989 fills it.
+    d = m1_z_cen(
+        WTOREK,
+        [
+            *plasko(1.1, 2),
+            (1.1, 1.1, 1.0990, 1.1),
+            (1.1, 1.1030, 1.0989, 1.1),
+            (1.1, 1.103, 1.1, 1.1),
+            *plasko(1.1, 2),
+        ],
+    )
+    w = jedna(bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)))
+    assert w.wejscie_t[0] == WTOREK + 180 and w.wejscie[0] == pytest.approx(1.0990)
+    assert w.wyjscie_t[0] == WTOREK + 240 and w.r[0] == pytest.approx(2.0)
+    assert w.koszt_poslizg[0] == 0
+    # The stop in the entry minute counts.
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.1, 1.1, 1.0979, 1.1), *plasko(1.1, 2)])
+    w = jedna(bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)))
+    assert w.r[0] == pytest.approx(-10.5 / 10) and w.wyjscie_t[0] == w.wejscie_t[0]
+    # Opening below the limit gives the better, opening price.
+    d = m1_z_cen(WTOREK, [(1.0985, 1.0985, 1.0985, 1.0985), (1.0985, 1.102, 1.0985, 1.1), *plasko(1.1, 2)])
+    assert bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)).wejscie[0] == pytest.approx(1.0986)
+
+
+def test_limit_short():
+    d = m1_z_cen(
+        WTOREK, [*plasko(1.1, 2), (1.1, 1.1010, 1.1, 1.1), (1.1, 1.1, 1.0988, 1.0988), *plasko(1.0988, 2)]
+    )
+    w = jedna(bieg(d, zlec(-1, limit=1.1010, sl=1.1020, tp_typ=2, tp1=2.0)))
+    assert w.wejscie[0] == pytest.approx(1.1010) and w.wyjscie[0] == pytest.approx(1.0990)
+    assert w.r[0] == pytest.approx(2.0)
+
+
+def test_sl_i_tp_jako_odleglosc_i_wielokrotnosc_ryzyka():
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.1, 1.1035, 1.1, 1.1), *plasko(1.1, 2)])
+    w = jedna(bieg(d, zlec(sl_typ=1, sl=0.0010, tp_typ=2, tp1=3.0)))
+    assert w.sl[0] == pytest.approx(1.09915) and w.tp1[0] == pytest.approx(1.10315)
+    assert w.r[0] == pytest.approx(3.0)
+    w = jedna(bieg(d, zlec(sl_typ=1, sl=0.0010, tp_typ=1, tp1=0.0020)))
+    assert w.r[0] == pytest.approx(2.0)
+
+
+def test_godziny_wejsc():
+    od = z_ny("2024-03-12 04:39")
+    d = m1_z_cen(od, [*plasko(1.1, 200), (1.1, 1.103, 1.1, 1.1), *plasko(1.1, 2)])
+    okna = [(120, 280), (420, 600)]
+    assert jedna(bieg(d, zlec(od=od, sl=1.099, tp1=1.102), godziny=okna)).wejscie_t[0] == od
+    # 04:40 is already outside London, so the order waits for 07:00.
+    w = jedna(bieg(d, zlec(od=od + 60, sl=1.099, tp1=1.102), godziny=okna))
+    assert w.wejscie_t[0] == z_ny("2024-03-12 07:00")
+
+
+def test_sygnal_przepada_gdy_cena_dojdzie_do_sl_lub_tp_przed_wejsciem():
+    okno = [(9 * 60 + 5, 12 * 60)]
+    for ruch, powod in (
+        ((1.1, 1.1, 1.0990, 1.1), "SL przed wejściem"),
+        ((1.1, 1.1020, 1.1, 1.1), "TP przed wejściem"),
+    ):
+        d = m1_z_cen(WTOREK, [*plasko(1.1, 2), ruch, *plasko(1.1, 10)])
+        w = bieg(d, zlec(sl=1.0990, tp1=1.1020), godziny=okno)
+        assert len(w) == 0 and w.odrzucone[powod] == 1
+        # The same move before the signal does not matter.
+        w = bieg(d, zlec(od=WTOREK + 180, sl=1.0990, tp1=1.1020), godziny=okno)
+        assert w.otwarta_od == WTOREK + 300
+
+
+def test_uniewaznienie_i_zly_uklad_cen():
+    d = m1_z_cen(WTOREK, plasko(1.1, 20))
+    assert bieg(d, zlec(sl=1.09, tp1=1.11, niewazne_od=WTOREK)).odrzucone["unieważnione"] == 1
+    assert bieg(d, zlec(sl=1.1, tp1=1.11)).odrzucone["cena za SL lub TP"] == 1
+    assert bieg(d, zlec(sl=1.09, tp1=1.1001)).odrzucone["cena za SL lub TP"] == 1
+    assert bieg(d, zlec(sl=1.09, tp1=1.11, tp2=1.105)).odrzucone["cena za SL lub TP"] == 1
+
+
+def test_jedna_pozycja_naraz():
+    d = m1_z_cen(
+        WTOREK,
+        [*plasko(1.1, 5), (1.1, 1.1021, 1.1, 1.1), *plasko(1.1, 5), (1.1, 1.1021, 1.1, 1.1), *plasko(1.1, 3)],
+    )
+    z = [zlec(od=WTOREK + 60 * i, sl=1.099, tp1=1.102) for i in (0, 2, 5, 6)]
+    w = bieg(d, *z)
+    # The second waits behind the first, the third would enter in the minute of the first exit.
+    assert list(w.zlecenie) == [0, 3] and w.odrzucone["pozycja już otwarta"] == 2
+
+
+def test_wyjscie_na_sygnal():
+    znane = np.array([WTOREK - 3600, WTOREK + 300])
+    wy = Wyjscia.stany(znane, [False, True], [False, False])
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 5), *plasko(1.1008, 5)])
+    w = jedna(bieg(d, zlec(sl=1.099), wyjscia=wy))
+    assert w.powod_tekst(0) == "sygnał wyjścia" and w.wyjscie_t[0] == WTOREK + 300
+    assert w.wyjscie[0] == pytest.approx(1.10075)
+    # The state is already on: no entry.
+    w = bieg(d, zlec(od=WTOREK + 300, sl=1.099), wyjscia=wy)
+    assert w.odrzucone["warunek wyjścia już spełniony"] == 1
+
+
+def test_kroczacy_sl():
+    znane = np.array([WTOREK - 3600, WTOREK + 300])
+    wy = Wyjscia.kroczacy(znane, [1.0980, 1.0996], [np.nan, np.nan])
+    d = m1_z_cen(
+        WTOREK,
+        [*plasko(1.1, 3), (1.1, 1.1, 1.0995, 1.1), *plasko(1.1, 3), (1.1, 1.1, 1.0995, 1.1), *plasko(1.1, 3)],
+    )
+    w = jedna(bieg(d, zlec(sl=1.099), wyjscia=wy))
+    # At minute 3 only 1.0980 was known; the new level works from minute 5 and is hit at minute 7.
+    assert w.wyjscie_t[0] == WTOREK + 7 * 60 and w.wyjscie[0] == pytest.approx(1.09955)
+    assert w.powod_tekst(0) == "SL kroczący" and w.r[0] == pytest.approx(-6 / 11.5)
+
+
+def test_bez_wejsc_godzine_po_luce():
+    d = m1_z_cen(WTOREK, plasko(1.1, 100), minuty=[0, 1, *range(32, 130)])
+    w = bieg(d, zlec(od=WTOREK + 120, sl=1.099, tp1=1.102))
+    assert w.otwarta_od == WTOREK + (32 + 60) * 60
+    # A gap of 29 minutes is still a quiet market, not a gap.
+    d = m1_z_cen(WTOREK, plasko(1.1, 100), minuty=[0, 1, *range(31, 129)])
+    w = bieg(d, zlec(od=WTOREK + 120, sl=1.099, tp1=1.102))
+    assert w.otwarta_od == WTOREK + 31 * 60
+
+
+def test_wykres_mid_dolicza_pol_spreadu_z_kazdej_strony():
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1021, 1.1, 1.102), *plasko(1.102, 3)])
+    w = jedna(bieg(d, zlec(sl=1.0990, tp1=1.1020), koszty=Koszty(wykres="mid")))
+    assert w.wejscie[0] == pytest.approx(1.1001) and w.koszt_spread[0] == pytest.approx(1 / 11)
+
+
+def test_zlecenie_gotowe_przed_sygnalem_jest_bledem():
+    with pytest.raises(ZlecenieBezPrzyszlosci):
+        Zlecenia.z_listy([zlec(sl=1.09) | {"gotowe": WTOREK - 60}])
+
+
+def test_bez_wejsc_na_zlych_danych():
+    from dataclasses import replace
+
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 20)])
+    zakaz = np.arange(20) < 12
+    w = bieg(replace(d, zakaz=zakaz), zlec(sl=1.099, tp1=1.102))
+    assert w.otwarta_od == WTOREK + 12 * 60
+
+
+def test_silnik_pilnuje_sejfu():
+    from dataclasses import replace
+
+    from tester.sejf import SEJF_OD, SejfZamkniety
+
+    d = replace(m1_z_cen(SEJF_OD + 86400, plasko(1.1, 5)), prawdziwe=True)
+    with pytest.raises(SejfZamkniety):
+        bieg(d, zlec(od=SEJF_OD + 86400, sl=1.099))
+
+
+def test_kroczacy_sl_po_stronie_zysku_nie_daje_wejscia():
+    # Trailing level 1.0995 between the limit 1.0990 and the open: entry would close at once with a gain.
+    wy = Wyjscia.kroczacy(np.array([WTOREK - 60]), [1.0995], [np.nan])
+    d = m1_z_cen(WTOREK, [(1.1, 1.1, 1.0988, 1.0990), *plasko(1.0990, 5)])
+    w = bieg(d, zlec(limit=1.0990, sl=1.0980), wyjscia=wy)
+    assert len(w) == 0 and w.odrzucone["warunek wyjścia już spełniony"] == 1
+    # The fixed stop above the limit is refused the same way.
+    assert bieg(d, zlec(limit=1.0990, sl=1.0995)).odrzucone["cena za SL lub TP"] == 1
+
+
+def test_powod_odrzucenia_to_pierwsze_zdarzenie():
+    d = m1_z_cen(WTOREK, plasko(1.1, 20), minuty=[0, *range(10, 29)])
+    pola = dict(sl=1.09, gotowe=WTOREK + 600)
+    w = bieg(d, zlec(**pola, wazne_do=WTOREK + 300, niewazne_od=WTOREK + 120))
+    assert w.odrzucone["unieważnione"] == 1
+    w = bieg(d, zlec(**pola, wazne_do=WTOREK + 120, niewazne_od=WTOREK + 300))
+    assert w.odrzucone["wygasło"] == 1
+
+
+def test_tp2_bez_tp1_jest_bledem():
+    with pytest.raises(ValueError, match="TP2"):
+        Zlecenia.z_listy([zlec(sl=1.09, tp2=1.2)])

@@ -1,0 +1,82 @@
+# Moduł: silnik
+
+Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji. Drugi, wolny silnik (`tests/drugi_silnik.py`) powstał tylko z niego i ze specyfikacji.
+
+## Wejście
+**Świece M1** jednej pary: `t` (początek minuty, sekundy UTC), `o h l c`, `zakaz` (minuta bez wejść z powodu złych danych). Ceny są na wykresie bid, chyba że koszty mówią inaczej.
+
+**Zlecenia**, każde z polami:
+| Pole | Znaczenie |
+|---|---|
+| `sygnal` | chwila, w której sygnał stał się znany |
+| `gotowe` | chwila, w której spełnił się ostatni warunek; `gotowe >= sygnal`. Dla limitu: od kiedy zlecenie leży na poziomie |
+| `wazne_do` | ostatnia chwila, w której wolno wejść (włącznie) |
+| `niewazne_od` | od tej chwili zlecenie jest unieważnione (brak = nigdy) |
+| `kier` | +1 long, −1 short |
+| `limit` | poziom zlecenia limit albo brak = wejście rynkowe |
+| `sl_typ`, `sl` | `cena`: poziom na wykresie; `dystans`: odległość od ceny wejścia |
+| `tp_typ`, `tp1`, `tp2` | `cena`, `dystans` od wejścia albo `r` (wielokrotność ryzyka); mogą być puste, ale `tp2` tylko razem z `tp1` |
+| `udzial1` | część pozycji zamykana na TP1; gdy nie ma TP2, zawsze całość |
+
+**Wyjścia strategii** (opcjonalne): stany „warunek wyjścia spełniony” dla long i short oraz poziomy kroczącego SL dla long i short, każdy z chwilą `znane`, od której obowiązuje, do następnego wpisu. Pierwszy wpis przed danymi nie istnieje: wtedy warunek nie jest spełniony, a poziomu nie ma.
+
+**Godziny wejść:** lista przedziałów czasu nowojorskiego `[od, do)` w minutach doby. Pusta lista = cała doba. Przedział może przechodzić przez północ (20:00–02:00).
+
+## Koszty
+- `spread` pary w pipsach, trzy razy większy w minutach 16:45–17:59 NY (początek minuty w `[16:45, 18:00)`).
+- Wykres bid: `bid = cena`, `ask = cena + spread`. Wykres mid: po pół spreadu w każdą stronę.
+- Poślizg 0,5 pipsa: wejście rynkowe, SL i każde wyjście rynkowe. Limit i TP bez poślizgu.
+- Swap: 0,5 pipsa za każde przejście 17:00 NY od poniedziałku do piątku, w środę potrójnie. Liczony od części pozycji otwartej w chwili przejścia.
+- Long kupuje po ask i zamyka po bid. Short sprzedaje po bid i zamyka po ask.
+
+## Kiedy wolno wejść
+Minuta nadaje się do wejścia, gdy jednocześnie:
+1. początek minuty mieści się w godzinach wejść,
+2. nie jest to 16:45–17:59 NY,
+3. nie jest to piątek od 16:00 NY,
+4. `zakaz` jest wyłączony,
+5. minęło co najmniej 60 minut od końca ostatniej luki. Luka to co najmniej 30 brakujących minut otwartego rynku. Rynek jest otwarty od niedzieli 17:00 do piątku 17:00 NY. Koniec luki to początek pierwszej minuty po niej. Początek danych nie jest końcem luki. Święta liczą się jak otwarty rynek.
+
+## Szukanie wejścia
+Przeglądamy minuty od pierwszej z `t >= sygnal`, dopóki `t <= wazne_do` i `t < niewazne_od`. Wejść wolno od `t >= gotowe`. O powodzie odrzucenia decyduje to, co stało się pierwsze:
+- „wygasło”: minął `wazne_do` albo skończyły się dane,
+- „unieważnione”: nadeszło `niewazne_od`, a `niewazne_od <= wazne_do`,
+- „SL przed wejściem” lub „TP przed wejściem”: poniżej. Gdy oba w jednej minucie, powodem jest SL.
+
+**Unieważnienie przez cenę.** Liczy się też minuta, w której wejście było zabronione. Dotyczy tylko poziomów typu `cena`. Zlecenie przepada, gdy w którejkolwiek minucie z `t >= sygnal`, wcześniejszej niż minuta wejścia, cena zamknięcia transakcji (bid dla long, ask dla short) dotknęła SL albo TP1. Tak samo dla wejścia rynkowego i limitu.
+
+**Minuta nadająca się do wejścia:**
+- rynkowe: wejście na otwarciu po `ask + poślizg` (long) lub `bid − poślizg` (short),
+- limit long: gdy `ask` w minucie zszedł do poziomu (`low + spread <= limit` na wykresie bid), wejście po niższej z cen: `limit` albo `ask` na otwarciu. Short odwrotnie: `bid high >= limit`, wejście po wyższej z cen: `limit` albo `bid` na otwarciu. Bez dotknięcia czekamy dalej.
+
+**Warunki w chwili wejścia.** Jeśli któryś nie jest spełniony, zlecenie przepada. Gdy jest ich kilka, powodem jest pierwszy z listy:
+- cena zamknięcia transakcji na otwarciu tej minuty nie przekroczyła SL (long: `bid_open > SL`, short: `ask_open < SL`), a sam SL leży po stronie straty względem ceny wejścia: `kier × (wejście − SL) > 0`,
+- TP1 leży po stronie zysku względem ceny wejścia, a TP2 dalej niż TP1 (powód dla tych dwóch punktów: „cena za SL lub TP”). TP2 bez TP1 jest błędem i zlecenia nie da się utworzyć,
+- stan „warunek wyjścia spełniony”, znany w chwili `t`, jest wyłączony,
+- poziom kroczącego SL, znany w chwili `t`, nie jest przekroczony na otwarciu i leży po stronie straty względem ceny wejścia, tak samo jak SL (powód dla tych dwóch punktów: „warunek wyjścia już spełniony”).
+
+## Jedna pozycja naraz
+Dla każdego zlecenia minuta wejścia jest liczona niezależnie. Potem zlecenia idą w kolejności: minuta wejścia, `gotowe`, kolejność na liście. Zlecenie, którego minuta wejścia nie jest późniejsza niż minuta zamknięcia poprzedniej transakcji, przepada.
+
+## Prowadzenie pozycji
+Kolejne minuty, od minuty wejścia włącznie. W każdej, w tej kolejności:
+1. **Swap**, jeśli między poprzednią minutą a tą minęła 17:00 NY (nie dotyczy minuty wejścia). Jeśli minęło kilka dób, każda się liczy: poniedziałek, wtorek, czwartek, piątek po 1, środa 3, sobota i niedziela 0.
+2. **SL na otwarciu** (nie dotyczy minuty wejścia): cena zamknięcia na otwarciu jest na SL lub za nim → zamknięcie po cenie otwarcia z poślizgiem. SL to bliższy cenie z dwóch poziomów: stałego i kroczącego znanego w chwili `t`. Powód „SL”, a gdy bliższy jest kroczący, „SL kroczący”. Kroczący poziom może się cofnąć albo zniknąć z kolejnym wpisem.
+3. **Wyjście o czasie** (nie dotyczy minuty wejścia), po cenie otwarcia z poślizgiem, gdy: `t` jest równe lub późniejsze niż piątek 16:00 NY tygodnia wejścia („weekend”), `t >= wejście + 5 × 24 h` („czas”; przy zamykaniu na weekend ten limit nigdy nie zadziała pierwszy, zostaje jako zabezpieczenie), albo stan „warunek wyjścia spełniony” znany w chwili `t` jest włączony („sygnał wyjścia”). Kolejność powodów jak na tej liście.
+4. **SL w środku minuty:** cena zamknięcia dotknęła SL → zamknięcie całej pozostałej pozycji na poziomie SL z poślizgiem. Jeśli w tej samej minucie był też TP, liczy się tylko SL.
+5. **TP:** cena zamknięcia dotknęła TP1 → zamknięcie `udzial1` dokładnie po TP1. Potem, także w tej samej minucie, TP2 → zamknięcie reszty. Lepsza cena przy luce nie jest liczona. W minucie wejścia limitem TP się nie liczy, bo nie wiadomo, czy był po wejściu.
+
+Gdy dane kończą się przed zamknięciem transakcji, nie ma jej w wynikach, a późniejsze zlecenia przepadają jako „pozycja już otwarta”. Silnik podaje tylko chwilę jej wejścia (`otwarta_od`).
+
+## Wynik
+`R = suma(udział × (cena zamknięcia − cena wejścia) × kier) / ryzyko − swap / ryzyko`, gdzie `ryzyko = |cena wejścia − początkowy SL|`.
+`wyjście` to cena ostatniego zamknięcia, a `wyjście 1` cena i minuta TP1, gdy zamknął tylko część.
+Osobno podajemy koszt w R, zawsze dodatni: spread (połowa spreadu z minuty wejścia i z minuty każdego wyjścia, razy zamykana część), poślizg i swap.
+Oznaczenie „przez lukę”: w czasie trwania pozycji, po minucie wejścia i do minuty zamknięcia włącznie, wystąpiła luka co najmniej 30 minut otwartego rynku.
+
+## Tryb kontrolny
+`konflikt="losowo"`: gdy w jednej minucie są i SL, i TP1, rozstrzyga rzut monetą. Gdy wypada zysk, TP1 zamyka swoją część, a reszta pozycji kończy na SL. Tylko do testu kontrolnego 2.1 (losowe wejścia mają dawać 0R). Wszędzie indziej, także w porównaniu z losowymi strategiami, konflikt to strata.
+
+## Pułapki
+- Ceny i czasy porównuj na tablicach float64 i int64. Poziomy porównuj z tolerancją 1e-9, żeby `1.1 + 0.0001` dotykało `1.1001`.
+- Nie dodawaj do silnika wiedzy o klockach. Zna tylko zlecenia i stany wyjścia.
