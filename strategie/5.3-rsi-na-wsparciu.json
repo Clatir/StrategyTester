@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "nazwa": "5.3 RSI na wsparciu",
+  "uzasadnienie": "Wyprzedany rynek na poziomie, który już wcześniej zatrzymał cenę, ma większą szansę na odbicie.",
+  "kontekst": [{"klocek": "poziom", "interwal": "H4", "ustawienia": {}}],
+  "sygnal": {"klocek": "rsi", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [["02:00", "04:40"], ["07:00", "10:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"}
+}

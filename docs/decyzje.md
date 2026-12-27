@@ -19,6 +19,8 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D12 | Program .exe na Windows, pięć ekranów, eksport CSV i pliku strategii | spec. 9 |
 | D14 | Co pół godziny krótki stan prac w rozmowie, z szacowanym końcem etapu i całości | wiadomość z 27.12.2026 |
 | D13 | Robimy od razu wersję finalną, nie MVP: pełny zakres faz 0–7 | wiadomość z 27.12.2026 |
+| D15 | Gdy program jest gotowy, najpierw instalator zbudowany lokalnie i wysłany w rozmowie, bez czekania na CI; wydanie z GitHub Actions dopiero potem | wiadomość z 27.12.2026 |
+| D16 | Tester ma być wolny od problemów, które wracały w trzech wcześniejszych programach właściciela, i mieć usprawnienia w ich duchu | wiadomość z 27.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -56,3 +58,27 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T16** (27.12.2026) Wpis w liczniku otwiera prawdziwe ceny tylko dla tych samych zasad, kosztów, par i zakresu, i tylko do końca przebiegu. Plik kontrolny ma dwie kopie: przy wynikach i przy danych. Wersja zasad obejmuje kod wspólny i użyte klocki, bez opisów i komentarzy. Uzupełnia T15. | sam numer próby | Druga runda przeglądu pokazała, że jeden wpis otwierał ceny dla dowolnych wariantów. | `licznik.pilnuj`, `wersja.WSPOLNE`.
 
 **T17** (27.12.2026) Transakcja otwarta na końcu zakresu nie wchodzi do wyniku, a raport o niej mówi. | domykać po cenie końcowej; czytać dalej niż zakres | Zamknięcie wymyśloną ceną zniekształca wynik, a czytanie dalej łamie zakres i sejf. | `przebieg.uruchom`, `raport.py`.
+
+**T18** (27.12.2026) Harmoniczne: z tych samych X, A, B, C zostaje formacja o najmniejszym odchyleniu. Przy równych odchyleniach i osobnych strefach zostają obie, a rozstrzyga cena (przykład Craba ze specyfikacji pasuje też do Gartleya). Przy wspólnym C i wspólnej strefie zostaje jedna. X, A, B i C nie muszą być sąsiednimi swingami, ale między nimi cena nie może wyjść poza żaden z nich. D to bliższa krawędź strefy. Od X do D najwyżej 200 świec. | wszystkie formacje; tylko sąsiednie swingi | Najbliższe dosłownej specyfikacji; drobny swing w środku nogi nie psuje dużej formacji. | `harmoniczne._szukaj`, `_najlepsze`.
+
+**T19** (27.12.2026) Fibo: ruch biegnie między skrajnymi cenami, a kasuje go zamknięcie za strefą, nowe ekstremum w stronę ruchu albo knot za jego początkiem. Koniec bywa świecą tuż po początku, która nie jest swingiem. Liczy się pierwsza reakcja w ciągu 200 świec, licząc od świecy, która potwierdza koniec ruchu; wcześniejszej nikt nie mógł zobaczyć, bo ruch nie był jeszcze znany. Pomiar „od ostatniego ruchu w stronę D” bierze tylko ruch zaczęty nie wcześniej niż w C. | ruch między dowolnymi swingami; bez kasowania knotem | Za początkiem ruchu stoi SL, więc taki ruch i tak jest skończony. | `fibo._reakcje`, `narzedzia.ruchy`.
+
+**T20** (27.12.2026) Wsparcie i opór: między odbiciami cena musi odejść o co najmniej 1 × ATR(14). Zamknięcie za strefą kończy poziom, a poziom nietestowany przez 250 świec przestaje się liczyć. Cel świecy sygnałowej to bliższa krawędź najbliższego przeciwnego poziomu, także bardzo bliskiego, a gdy poziomu nie ma: 2R. | poziomy bez terminu; pomijanie bliskich celów | Specyfikacja podaje tylko liczbę odbić i szerokość strefy. | `price_action.ODEJSCIE`, `OKNO`.
+
+**T21** (27.12.2026) Objęcie: otwarcie może leżeć do 0,05 × ATR(14) wewnątrz poprzedniego korpusu. Poprzednia świeca musi mieć przeciwny kolor, a otwarcie nie może wyjść poza jej cały korpus. Korpusów poza tym nie porównujemy. | dosłowne objęcie | Na FX świeca otwiera się praktycznie na poprzednim zamknięciu, więc różnica ułamka pipsa odrzucałaby zwykłe objęcia. | `price_action.objecie`.
+
+**T22** (27.12.2026) RSI: ekstremum, za którym stoi SL, obejmuje cały pobyt RSI za progiem i co najmniej ostatnie 14 świec. Skok RSI z jednego skraju na drugi nie jest sygnałem. | tylko ostatni pobyt za progiem | RSI często wychodzi i wraca po jednej świecy, a dołek zostaje kilka świec wcześniej. | `oscylatory._powroty`.
+
+**T23** (27.12.2026) Dywergencja: swing ceny i swing RSI muszą wypaść w tej samej świecy, a dwa swingi dzieli najwyżej 60 świec. Porównywane są dwa kolejne swingi wspólne dla ceny i RSI; swing samej ceny pomiędzy nimi nie przeszkadza, o ile nie sięga dalej niż drugi. Inaczej drugi nie byłby nowym szczytem ani dołkiem. | swing RSI o świecę obok | Dosłowne brzmienie specyfikacji; odrzuca większość dywergencji widocznych na oko, więc klocek jest rzadki. | `oscylatory.dywergencja`.
+
+**T24** (27.12.2026) Wybicie to przejście ceny z wnętrza kanału na zewnątrz, liczone na M1. Zakres Asia wymaga co najmniej 120 minut danych i daje jeden sygnał w każdą stronę na dobę. | sygnał w każdej świecy poza kanałem | Bez tego jeden ruch dawałby kilkanaście sygnałów. | `wybicia.py`.
+
+**T25** (27.12.2026) Wariant na okno testu wybiera średni R minus jego błąd standardowy, przy co najmniej 30 wcześniejszych transakcjach. | najwyższy średni R; najwyższa suma R | Sama średnia nagradza wariant z garścią szczęśliwych transakcji. | `badanie.wybierz`.
+
+**T26** (27.12.2026) Losowe wejścia pochodzą z całego okresu testu, z tej samej godziny doby. | wejścia w promieniu 90 dni | Kalibracja pokazała, że bliskie losowania zarabiają na szumie, bo łapią ruch, który dopiero wywołał sygnał. | `silnik/losowe.py`.
+
+**T27** (27.12.2026) Strategię bez klocka sygnału zastępuje wersja, w której sygnałem jest pierwsze potwierdzenie, a gdy go nie ma: losowe chwile w tym samym kontekście. | pominąć wkład sygnału | Specyfikacja każe sprawdzić każdy klocek, a strategia bez sygnału nie ma czego handlować. | `strategia.bez_klocka`, `badanie._wklad`.
+
+**T28** (27.12.2026) Poprawka Holma obejmuje wszystkie strategie badania. Strategia z mniej niż 100 transakcjami liczy się w niej jako p = 1. Wartość p jest dwustronna. | Holm tylko dla strategii z werdyktem; p jednostronne | Ostrzejsze z możliwych i zgodne z przedziałem 95%. | `badanie.zbadaj`, `statystyka._przedzial`.
+
+**T29** (27.12.2026) Deflated Sharpe Ratio liczony jest z tygodniowych sum R i stoi obok werdyktu, ale o nim nie decyduje. | próg DSR w werdykcie | Specyfikacja wymienia warunki werdyktu i DSR wśród nich nie ma. | `statystyka.dsr`.

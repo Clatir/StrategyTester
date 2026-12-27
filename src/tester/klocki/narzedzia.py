@@ -8,14 +8,22 @@ from numba import njit
 from ..silnik.stale import NIGDY
 
 EPS = 1e-9
+MIEJSCA = 9  # averages are rounded here, so that equal values stay equal in comparisons
 BUFOR = 0.1  # "behind" a level means this part of ATR(14) further
+
+
+def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:
+    """Polish plural: 1 świeca, 2 świece, 5 świec, 12 świec, 22 świece."""
+    if n == 1:
+        return jeden
+    return kilka if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else wiele
 
 
 def sma(x: np.ndarray, n: int) -> np.ndarray:
     w = np.full(len(x), np.nan)
     if len(x) >= n:
         # Summing windows directly keeps a value independent of how much history precedes it.
-        w[n - 1 :] = np.lib.stride_tricks.sliding_window_view(x, n).mean(axis=1)
+        w[n - 1 :] = np.lib.stride_tricks.sliding_window_view(x, n).mean(axis=1).round(MIEJSCA)
     return w
 
 
@@ -42,7 +50,8 @@ def rsi(c: np.ndarray, n: int) -> np.ndarray:
     zysk, strata = _wilder(np.maximum(d, 0), n, 1), _wilder(np.maximum(-d, 0), n, 1)
     suma = zysk + strata
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(suma > 0, 100 * zysk / suma, np.where(np.isnan(suma), np.nan, 50.0))
+        r = np.where(suma > 0, 100 * zysk / suma, np.where(np.isnan(suma), np.nan, 50.0))
+    return r.round(MIEJSCA)
 
 
 @njit(cache=True)
@@ -95,35 +104,76 @@ def swingi(h, l, n):
 
 
 @njit(cache=True)
-def ruchy(h, l, a, sw, p, min_atr):
+def _skrajne_konce(h, l, h_t, l_t, a, b, kier):
+    """Real extremes of a move between two swings. One of them need not be a swing: right after the
+    start price can go further than ever later, but not further than it was before the start."""
+    zly, dobry = (l, h) if kier > 0 else (h, l)
+    zly_t, dobry_t = (l_t, h_t) if kier > 0 else (h_t, l_t)
+    start = a
+    for i in range(a + 1, b + 1):
+        if kier * (zly[i] - zly[start]) < 0 and (i < b or zly_t[i] < dobry_t[i]):
+            start = i
+    koniec = b
+    for i in range(b - 1, start - 1, -1):
+        if kier * (dobry[i] - dobry[koniec]) > 0 and (i > start or zly_t[i] < dobry_t[i]):
+            koniec = i
+    return start, koniec
+
+
+@njit(cache=True)
+def ruchy(h, l, h_t, l_t, a, sw, p, min_atr):
     """Moves between alternating swings, at least `min_atr` x ATR long, in the order they become known.
 
-    Rows of (start candle, end candle, candle that confirms the end, direction). A further swing in
-    the same direction extends the move and gives a new row with the same start.
+    Rows of (start candle, end candle, candle that confirms the end, direction). Both ends are the
+    extremes of everything between them. A further swing in the same direction extends the move and
+    gives a new row with the same start. A candle that is both a high and a low is read in the order
+    of its minutes; when both fall in one minute, it may only extend the current move.
     """
     w = np.empty((len(sw), 4), np.int64)
     ile, a0, b0, kier = 0, -1, -1, 0  # pivots: start and end of the current move
-    for s in range(len(sw)):
-        i, typ = sw[s]
-        k = i + p
-        # One candle that is both a high and a low: the order inside it is unknown, so it may only
-        # extend the current move, never turn it.
-        if ((s > 0 and sw[s - 1, 0] == i) or (s + 1 < len(sw) and sw[s + 1, 0] == i)) and typ != kier:
+    # Furthest opposite swing since the end of the move, too small to turn it: price and candle.
+    prog, ip = 0.0, -1
+    przed = -1  # while the start is unknown: the furthest opposite swing before the end
+    for q in range(len(sw)):
+        s, i = q, sw[q, 0]
+        para = q + 1 < len(sw) and sw[q + 1, 0] == i
+        obie = para or (q > 0 and sw[q - 1, 0] == i)
+        if obie and l_t[i] < h_t[i]:  # rows hold the high first
+            s = q + 1 if para else q - 1
+        typ, k = sw[s, 1], i + p
+        if obie and h_t[i] == l_t[i] and typ != kier:
             continue
+        cena = h[i] if typ > 0 else l[i]
         if b0 < 0:
-            b0, kier = i, typ
+            b0, kier, prog = i, typ, cena
             continue
-        cena, koniec = (h[i] if typ > 0 else l[i]), (h[b0] if kier > 0 else l[b0])
+        koniec = h[b0] if kier > 0 else l[b0]
         if typ == kier:
             if typ * (cena - koniec) <= 0:
                 continue
-            b0 = i
+            if a0 < 0:
+                z = l if typ > 0 else h
+                if ip >= 0 and (przed < 0 or typ * (z[ip] - z[przed]) <= 0):
+                    przed = ip
+                if przed >= 0 and typ * (cena - z[przed]) >= min_atr * a[k]:
+                    a0 = przed
+            b0, prog, ip = i, cena, -1
             if a0 < 0:
                 continue
         else:
+            if typ * (cena - prog) <= 0:
+                continue  # price has already been further
+            prog, ip = cena, i
             if np.isnan(a[k]) or typ * (cena - koniec) < min_atr * a[k]:
+                if a0 >= 0 and typ * (cena - (h[a0] if typ > 0 else l[a0])) > 0:
+                    # Beyond the start: the move is over, the next one is still too short.
+                    przed, a0, b0, kier, ip = b0, -1, i, typ, -1
                 continue
-            a0, b0, kier = b0, i, typ
+            a0, b0, kier, ip = b0, i, typ, -1
+        a0, b0 = _skrajne_konce(h, l, h_t, l_t, a0, b0, kier)
+        prog, przed = h[b0] if kier > 0 else l[b0], -1
+        if (h[b0] - l[a0] if kier > 0 else h[a0] - l[b0]) < min_atr * a[k]:
+            continue  # extended, but ATR has grown faster
         w[ile, 0], w[ile, 1], w[ile, 2], w[ile, 3] = a0, b0, k, kier
         ile += 1
     return w[:ile]

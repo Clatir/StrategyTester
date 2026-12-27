@@ -102,16 +102,16 @@
       "faza": 3,
       "opis": "Testy klocków na danych syntetycznych przechodzą",
       "polecenie": "pytest tests/klocki",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "27.12.2026: pytest tests/klocki → 137 testów zaliczonych, w tym cztery przykłady harmoniczne ze specyfikacji (long i short) i kontrola known_at każdego klocka na każdym zamknięciu świecy."
     },
     {
       "id": "3.2",
       "faza": 3,
       "opis": "Dla każdego klocka narysowano 20 losowo wybranych przykładów z prawdziwych danych, z zaznaczonymi punktami i chwilą known_at; obrazy obejrzane, ocena każdego zapisana, sprawdzone też przypadki pominięte. Wykresy w folderze prywatnym",
       "polecenie": "tester przyklady",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "28.12.2026: tester przyklady → po 20 losowych przykładów każdego klocka i interwału obejrzanych w czterech rundach; błędne z pierwszych rund doprowadziły do poprawek detektorów z testami, a po poprawkach nie ma błędnych. Harmoniczne, Fibonacci, objęcie i dywergencja narysowane i ocenione ponownie po ostatniej zmianie. Przypadki pominięte sprawdzone drugim, niezależnym skryptem. Obrazy i oceny każdego przykładu: folder prywatny, przyklady/ocena_*.md"
     },
     {
       "id": "4.1",
