@@ -19,6 +19,8 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D12 | Program .exe na Windows, pięć ekranów, eksport CSV i pliku strategii | spec. 9 |
 | D14 | Co pół godziny krótki stan prac w rozmowie, z szacowanym końcem etapu i całości | wiadomość z 27.12.2026 |
 | D13 | Robimy od razu wersję finalną, nie MVP: pełny zakres faz 0–7 | wiadomość z 27.12.2026 |
+| D15 | Gdy program jest gotowy, najpierw instalator zbudowany lokalnie i wysłany w rozmowie, bez czekania na CI; wydanie z GitHub Actions dopiero potem | wiadomość z 27.12.2026 |
+| D16 | Tester ma być wolny od problemów, które wracały w trzech wcześniejszych programach właściciela, i mieć usprawnienia w ich duchu | wiadomość z 27.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -67,7 +69,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T22** (27.12.2026) RSI: ekstremum, za którym stoi SL, obejmuje cały pobyt RSI za progiem i co najmniej ostatnie 14 świec. Skok RSI z jednego skraju na drugi nie jest sygnałem. | tylko ostatni pobyt za progiem | RSI często wychodzi i wraca po jednej świecy, a dołek zostaje kilka świec wcześniej. | `oscylatory._powroty`.
 
-**T23** (27.12.2026) Dywergencja: swing ceny i swing RSI muszą wypaść w tej samej świecy, a dwa swingi dzieli najwyżej 60 świec. Porównywane są dwa kolejne swingi wspólne dla ceny i RSI; swing samej ceny pomiędzy nimi nie przeszkadza. | swing RSI o świecę obok | Dosłowne brzmienie specyfikacji; odrzuca większość dywergencji widocznych na oko, więc klocek jest rzadki. | `oscylatory.dywergencja`.
+**T23** (27.12.2026) Dywergencja: swing ceny i swing RSI muszą wypaść w tej samej świecy, a dwa swingi dzieli najwyżej 60 świec. Porównywane są dwa kolejne swingi wspólne dla ceny i RSI; swing samej ceny pomiędzy nimi nie przeszkadza, o ile nie sięga dalej niż drugi. Inaczej drugi nie byłby nowym szczytem ani dołkiem. | swing RSI o świecę obok | Dosłowne brzmienie specyfikacji; odrzuca większość dywergencji widocznych na oko, więc klocek jest rzadki. | `oscylatory.dywergencja`.
 
 **T24** (27.12.2026) Wybicie to przejście ceny z wnętrza kanału na zewnątrz, liczone na M1. Zakres Asia wymaga co najmniej 120 minut danych i daje jeden sygnał w każdą stronę na dobę. | sygnał w każdej świecy poza kanałem | Bez tego jeden ruch dawałby kilkanaście sygnałów. | `wybicia.py`.
 

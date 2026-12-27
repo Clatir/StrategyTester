@@ -135,7 +135,8 @@ def test_dywergencja_miedzy_sasiednimi_wspolnymi_swingami(losowe):
     for typ, x in ((1, s.h), (-1, s.l)):
         wspolne = [int(i) for i, t in cena if t == typ and (i, t) in osc]
         for j, i in itertools.pairwise(wspolne):
-            if i - j <= 60 and typ * (x[i] - x[j]) > 0 > typ * (r[i] - r[j]):
+            skrajny = (typ * x[j:i]).max() <= typ * x[i]
+            if i - j <= 60 and typ * (x[i] - x[j]) > 0 > typ * (r[i] - r[j]) and skrajny:
                 oczekiwane.add((int(s.t[j]), int(s.t[i]), -typ))
     z = zdarzenia("dywergencja", losowe)
     assert {(int(a), int(b), int(k)) for (a, b), k in zip(z.pkt_t, z.kier, strict=True)} == oczekiwane
