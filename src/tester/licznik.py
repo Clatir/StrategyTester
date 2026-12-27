@@ -6,7 +6,6 @@ There is no way to reset it; see historia.py for what protects it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 from . import sciezki
@@ -32,15 +31,28 @@ class Proba:
     swiadek: str
 
 
-@lru_cache(4096)
-def _zapisana(p: Proba) -> bool:
-    wpisy = Licznik(Path(p.plik).parent, Path(p.swiadek)).wpisy()
-    return any(w["typ"] == "start" and w["nr"] == p.nr for w in wpisy)
+def pilnuj(proba: Proba | None, *, zasady: str | None, koszty: dict, para: str, do: int) -> None:
+    """Called for real prices: this very computation has to be written down and still running."""
+    if proba:
+        wpisy = Licznik(Path(proba.plik).parent, Path(proba.swiadek)).wpisy()
+        moje = {w["typ"]: w for w in wpisy if w["nr"] == proba.nr}
+        s = moje.get("start")
+        if s and "koniec" not in moje and (s["zasady"], s["koszty"]) == (zasady, koszty):
+            z = s["zakres"]
+            if para in z["pary"] and do <= z["do"]:
+                return
+    raise BezLicznika(
+        "Wynik na prawdziwych cenach można policzyć tylko przez licznik prób, "
+        "z tymi samymi zasadami, kosztami i zakresem, które są w nim zapisane."
+    )
 
 
-def pilnuj(prawdziwe: bool, proba: Proba | None) -> None:
-    if prawdziwe and not (proba and _zapisana(proba)):
-        raise BezLicznika("Wynik na prawdziwych cenach można policzyć tylko przez licznik prób.")
+def _klocki(x: object) -> set[str]:
+    """Ids of all blocks used in a definition."""
+    if isinstance(x, dict):
+        swoj = {x["klocek"]} if isinstance(x.get("klocek"), str) else set()
+        return swoj.union(*(_klocki(v) for v in x.values()))
+    return set().union(*(_klocki(v) for v in x)) if isinstance(x, list | tuple) else set()
 
 
 class Licznik:
@@ -66,20 +78,27 @@ class Licznik:
             raise ValueError(f"Nieznany rodzaj próby: {rodzaj}")
         with self.historia.zamek():
             starty = [w for w in self.wpisy() if w["typ"] == "start"]
-            zasady = skrot_definicji(definicja)
-            if rodzaj not in PROBY and zasady not in {w["zasady"] for w in starty if w["rodzaj"] in PROBY}:
+            zasady, kod_zasad = skrot_definicji(definicja), skrot_zasad(_klocki(definicja))
+            # The vault has its own range by nature; the other checks repeat a counted run exactly.
+            dawne = {
+                (w["zasady"], w["kod_zasad"])
+                for w in starty
+                if w["rodzaj"] in PROBY and (rodzaj == "sejf" or w["zakres"] == zakres)
+            }
+            if rodzaj not in PROBY and (zasady, kod_zasad) not in dawne:
                 raise BezLicznika(
-                    f"Przebieg „{rodzaj}” dotyczy zasad, które nie były jeszcze policzone jako próba."
+                    f"Przebieg „{rodzaj}” dotyczy zasad, zakresu albo wersji kodu, "
+                    "które nie były jeszcze policzone jako próba."
                 )
             nr = 1 + len(starty)
             self.historia.dopisz(
                 {
                     "typ": "start", "nr": nr, "rodzaj": rodzaj, "strategia": strategia, "zasady": zasady,
                     "definicja": definicja, "zakres": zakres, "koszty": koszty, "dane": dane, "ziarno": ziarno,
-                    "kod": wersja_kodu(), "kod_zasad": skrot_zasad(),
+                    "kod": wersja_kodu(), "kod_zasad": kod_zasad,
                 }
             )  # fmt: skip
-            return Proba(nr, str(self.historia.plik), str(self.historia.swiadek))
+            return Proba(nr, str(self.historia.plik), str(self.historia.swiadkowie[-1]))
 
     def zakoncz(self, proba: Proba, wynik: dict) -> None:
         with self.historia.zamek():

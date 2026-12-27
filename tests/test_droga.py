@@ -10,7 +10,7 @@ from pomoc import bladzenie
 
 from tester.czas import z_ny
 from tester.licznik import Licznik
-from tester.przebieg import Przerwane, Zakres, uruchom
+from tester.przebieg import Przerwane, Zakres, policz_pare, uruchom
 from tester.raport import raport
 from tester.silnik import Koszty
 from tester.strategia import ZlaStrategia, wczytaj
@@ -181,3 +181,13 @@ def test_klocki_nie_maja_pamieci_miedzy_wywolaniami():
                     and isinstance(n.value, ast.Name)
                 ):
                     assert n.value.id not in pojemniki, (p.name, n.value.id)
+
+
+def test_raport_mowi_o_transakcji_otwartej_na_koncu(dane, tmp_path):
+    m1 = dane["EURUSD"]
+    s, licznik = strategia(), Licznik(tmp_path)
+    pelny = policz_pare(s, m1, Koszty()).transakcje
+    srodek = int((pelny.wejscie_t[5] + pelny.wyjscie_t[5]) // 2)
+    w = uruchom(s, lambda p: m1, Zakres(("EURUSD",), int(m1.t[0]), srodek), Koszty(), licznik)
+    assert len(w.tabela()["r"]) == 5
+    assert "otwarta transakcja: EURUSD" in raport(w, licznik)

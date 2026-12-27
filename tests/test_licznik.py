@@ -1,10 +1,14 @@
+import errno
 import json
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from tester import zamek as modul_zamka
 from tester.historia import HistoriaNaruszona
 from tester.licznik import BezLicznika, Licznik, pilnuj
+from tester.sejf import skrot_definicji
 from tester.wersja import wersja_kodu
 from tester.zamek import ZajetyPlik, zamek
 
@@ -63,7 +67,7 @@ def test_licznika_nie_da_sie_wyzerowac_ani_poprawic(licznik):
             start(licznik)
     licznik.historia.plik.write_text(pelny)
     assert licznik.przebiegi() == 4
-    licznik.historia.swiadek.unlink()
+    licznik.historia.swiadkowie[0].unlink()
     with pytest.raises(HistoriaNaruszona):
         start(licznik)
     assert not [
@@ -73,9 +77,9 @@ def test_licznika_nie_da_sie_wyzerowac_ani_poprawic(licznik):
 
 def test_przerwany_zapis_nie_blokuje_licznika(licznik):
     start(licznik)
-    stary = licznik.historia.swiadek.read_text()
+    stary = licznik.historia.swiadkowie[0].read_text()
     start(licznik, 2)
-    licznik.historia.swiadek.write_text(stary)  # killed between the two writes
+    licznik.historia.swiadkowie[0].write_text(stary)  # killed between the two writes
     assert start(licznik, 3).nr == 3
 
 
@@ -127,15 +131,13 @@ def test_opublikowana_kopia_wykrywa_utrate_obu_plikow(licznik):
     start(licznik, 3)
     licznik.sprawdz_z_kopia(kopia)
     licznik.historia.plik.unlink()
-    licznik.historia.swiadek.unlink()
+    licznik.historia.swiadkowie[0].unlink()
     start(licznik)
     with pytest.raises(HistoriaNaruszona):
         licznik.sprawdz_z_kopia(kopia)
 
 
 def _pisz(folder, ile):
-    from pathlib import Path
-
     for x in range(ile):
         start(Licznik(Path(folder)), x)
 
@@ -170,18 +172,95 @@ def test_przebieg_pomocniczy_wymaga_policzonej_proby(licznik):
     assert start(licznik, 1, rodzaj="koszty").nr == 2 and licznik.proby() == 1
 
 
+def test_przebieg_pomocniczy_tylko_na_tym_samym_zakresie_i_kodzie(licznik, monkeypatch):
+    start(licznik, od="2010")
+    start(licznik, rodzaj="koszty", od="2010")
+    with pytest.raises(BezLicznika):
+        start(licznik, rodzaj="koszty", od="2011")
+    start(licznik, rodzaj="sejf", od="2024")  # the vault is another range by nature
+    monkeypatch.setattr("tester.licznik.skrot_zasad", lambda klocki: "inne")
+    for rodzaj in ("koszty", "sejf"):
+        with pytest.raises(BezLicznika):
+            start(licznik, rodzaj=rodzaj, od="2010")
+
+
 def test_zmiana_zasad_w_kodzie_to_nowa_proba(licznik, monkeypatch):
     start(licznik)
-    monkeypatch.setattr("tester.licznik.skrot_zasad", lambda: "inne")
+    monkeypatch.setattr("tester.licznik.skrot_zasad", lambda klocki: "inne")
     start(licznik)
     assert licznik.proby() == 2
 
 
-def test_prawdziwe_ceny_tylko_przez_licznik(licznik):
-    pilnuj(False, None)
+def test_prawdziwe_ceny_tylko_dla_policzonego_przebiegu(licznik):
+    zasady = skrot_definicji({"x": 1})
+    dobre = dict(zasady=zasady, koszty={}, para="EURUSD", do=100)
+    p = start(licznik, pary=["EURUSD"], do=100)
+    pilnuj(p, **dobre)
+    zle = (
+        {"zasady": skrot_definicji({"x": 2})}, {"koszty": {"swap": 0}}, {"para": "AUDUSD"}, {"do": 101},
+    )  # fmt: skip
+    for inne in zle:  # one counted run does not open real prices for anything else
+        with pytest.raises(BezLicznika):
+            pilnuj(p, **{**dobre, **inne})
+    for proba in (None, replace(p, nr=p.nr + 1)):
+        with pytest.raises(BezLicznika):
+            pilnuj(proba, **dobre)
+    licznik.zakoncz(p, {})
     with pytest.raises(BezLicznika):
-        pilnuj(True, None)
-    p = start(licznik)
-    pilnuj(True, p)
-    with pytest.raises(BezLicznika):
-        pilnuj(True, type(p)(p.nr + 1, p.plik, p.swiadek))
+        pilnuj(p, **dobre)
+
+
+def test_utrata_folderu_danych_nie_blokuje_licznika(tmp_path):
+    def nowy():
+        return Licznik(tmp_path / "wyniki", tmp_path / "dane" / "kontrola.json")
+
+    start(nowy())
+    (tmp_path / "dane" / "kontrola.json").unlink()
+    assert nowy().przebiegi() == 1 and start(nowy(), 2).nr == 2
+    assert (tmp_path / "dane" / "kontrola.json").exists()
+
+
+def test_uszkodzony_plik_kontrolny_jest_nazwany(licznik):
+    start(licznik)
+    licznik.historia.swiadkowie[0].write_bytes(b"\0" * 20)
+    with pytest.raises(HistoriaNaruszona, match=r"licznik_prob\.kontrola\.json"):
+        licznik.przebiegi()
+
+
+def test_pierwszy_wpis_miedzy_odczytem_dwoch_plikow(licznik, monkeypatch):
+    h = licznik.historia
+    prawdziwe, razy = h._swiadectwa, []
+
+    def swiadectwa():
+        w = prawdziwe()
+        if not razy:
+            razy.append(1)
+            start(Licznik(h.plik.parent))  # another window writes right now
+        return w
+
+    monkeypatch.setattr(h, "_swiadectwa", swiadectwa)
+    assert len(h.wpisy()) == 1
+
+
+def test_zajety_plik_kontrolny_nie_przerywa_zapisu(licznik, monkeypatch):
+    """Windows refuses to replace a file that another process is reading."""
+    prawdziwy, odmowy = Path.replace, []
+
+    def zajety(self, na):
+        if len(odmowy) < 3:
+            odmowy.append(1)
+            raise PermissionError(13, "in use")
+        return prawdziwy(self, na)
+
+    monkeypatch.setattr(Path, "replace", zajety)
+    start(licznik)
+    assert licznik.przebiegi() == 1 and len(odmowy) == 3
+
+
+def test_folder_bez_blokad_ma_wlasny_komunikat(tmp_path, monkeypatch):
+    def bez_blokad(fd):
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    monkeypatch.setattr(modul_zamka, "_sprobuj", bez_blokad)
+    with pytest.raises(ZajetyPlik, match="nie obsługuje"), zamek(tmp_path / "x.jsonl"):
+        pass

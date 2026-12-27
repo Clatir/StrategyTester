@@ -121,8 +121,20 @@ def oszust_kasujacy(d):
     return plan(d, s.znane[i[zostaje]], np.ones(zostaje.sum()))
 
 
+def oszust_plytki(d):
+    """A limit at the last H4 low, kept only when the touch minute did not run far against it."""
+    s = zloz(d, "H4")
+    ix = np.searchsorted(s.znane, d.t, side="right") - 1
+    dol = np.where(ix >= 0, s.l[ix], np.nan)
+    pierwszy = np.flatnonzero(d.l <= dol)
+    pierwszy = pierwszy[np.r_[True, np.diff(ix[pierwszy]) > 0]] if len(pierwszy) else pierwszy
+    i = pierwszy[d.l[pierwszy] >= dol[pierwszy] - 1.5 * d.pip]
+    return plan(d, d.t[i] + 60, np.ones(len(i)), limit=dol[i])
+
+
 @pytest.mark.parametrize(
-    "oszust", [oszust_h4, oszust_swing, oszust_wyjscia, oszust_limit, oszust_filtr, oszust_kasujacy]
+    "oszust",
+    [oszust_h4, oszust_swing, oszust_wyjscia, oszust_limit, oszust_filtr, oszust_plytki, oszust_kasujacy],
 )
 def test_oszust_zostaje_zatrzymany(dane, oszust):
     for ziarno in range(4):  # the default, sparse check is enough
@@ -196,3 +208,22 @@ def test_ta_sama_strategia_bez_oszustwa_przechodzi(dane):
         return plan(d, s.znane, np.where(s.c > s.o, 1, -1))
 
     assert len(policz_pare(strategia(), dane, Koszty(), buduj=uczciwa).transakcje) > 100
+
+
+def test_sygnal_m5_skasowany_w_tej_samej_godzinie(dane):
+    """Full hours never see it, so the guard has to step by the shortest interval used."""
+
+    def buduj(d):
+        s = zloz(d, "M5")
+        i = np.arange(20, len(s), 6)
+        pozniej = np.minimum(i + 2, len(s) - 1)
+        zostaje = (i + 2 >= len(s)) | (s.c[pozniej] >= s.c[i])
+        return plan(d, s.znane[i[zostaje]], np.ones(zostaje.sum()))
+
+    d = strategia().slownik()
+    d["kontekst"][0]["interwal"] = "M5"
+    s = wczytaj(d)
+    assert 300 in s.kroki
+    for ziarno in range(4):
+        with pytest.raises(CzytaPrzyszlosc):
+            policz_pare(s, dane, Koszty(), buduj=buduj, ziarno=ziarno)

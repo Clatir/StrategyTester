@@ -142,3 +142,6 @@ def test_kolejnosc_warunkow_nie_tworzy_nowej_strategii():
     a = {"kontekst": [{"k": 1}, {"k": 2}], "godziny": [["02:00", "04:00"], ["07:00", "10:00"]]}
     b = {"kontekst": [{"k": 2}, {"k": 1}], "godziny": [["07:00", "10:00"], ["02:00", "04:00"]]}
     assert skrot_definicji(a) == skrot_definicji(b)
+    a = {"kontekst": [{"k": 1, "z": 9}, {"k": 2, "z": 0}]}
+    b = {"kontekst": [{"z": 9, "k": 1}, {"z": 0, "k": 2}]}
+    assert skrot_definicji(a) == skrot_definicji(b)

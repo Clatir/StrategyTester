@@ -10,6 +10,9 @@ import datetime as dt
 import hashlib
 import json
 import os
+import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from .zamek import zamek
@@ -23,29 +26,56 @@ def skrot(x: object) -> str:
     return hashlib.sha256(json.dumps(x, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
+def _ponawiaj[T](f: Callable[[], T], ile_s: float = 5.0) -> T:
+    """Windows refuses to replace or open a file for the moment another process has it open."""
+    koniec = time.monotonic() + ile_s
+    while True:
+        try:
+            return f()
+        except PermissionError:
+            if time.monotonic() > koniec:
+                raise
+            time.sleep(0.02)
+
+
 class Historia:
-    """`swiadek`: the program keeps it with the market data, so losing the results folder alone
-    does not start the history from zero."""
+    """`swiadek`: a second copy of the witness, kept with the market data. Losing the results folder
+    alone does not start the history from zero, and losing the data folder alone does not lock it."""
 
     def __init__(self, plik: Path, nazwa: str, swiadek: Path | None = None) -> None:
         self.plik = plik
         self.nazwa = nazwa
-        self.swiadek = swiadek or plik.with_suffix(".kontrola.json")
+        wlasny = plik.with_suffix(".kontrola.json")
+        self.swiadkowie = tuple(dict.fromkeys((wlasny, swiadek or wlasny)))
 
-    def _blad(self, co: str) -> HistoriaNaruszona:
+    def _blad(self, co: str, plik: Path | None = None) -> HistoriaNaruszona:
         return HistoriaNaruszona(
             f"{self.nazwa} ({self.plik}) {co}. Tej historii nie można zerować ani poprawiać: "
-            "przywróć plik z kopii, bo bez niego liczby w raporcie byłyby nieprawdziwe."
+            f"przywróć z kopii plik {plik or self.plik}, bo bez niego liczby w raporcie byłyby nieprawdziwe."
         )
+
+    def _swiadectwa(self) -> list[dict]:
+        w = []
+        for p in self.swiadkowie:
+            if p.exists():
+                try:
+                    x = json.loads(_ponawiaj(p.read_bytes))
+                    w.append({"wpisy": int(x["wpisy"]), "ostatni": str(x["ostatni"])})
+                except (ValueError, KeyError, TypeError) as e:
+                    raise self._blad(f"ma uszkodzony plik kontrolny {p}", p) from e
+        return w
 
     def _czytaj(self) -> tuple[list[dict], int]:
         """Checked entries and the length in bytes of the part that is complete."""
-        # The witness first: another window may add an entry between the two reads.
-        s = json.loads(self.swiadek.read_text(encoding="utf-8")) if self.swiadek.exists() else None
-        dane = self.plik.read_bytes() if self.plik.exists() else b""
-        if s is None:
-            if dane:
-                raise self._blad("nie ma pliku kontrolnego")
+        # The witnesses first: another window may add an entry between the two reads.
+        swiadectwa = self._swiadectwa()
+        dane = _ponawiaj(self.plik.read_bytes) if self.plik.exists() else b""
+        if not swiadectwa and dane:
+            swiadectwa = self._swiadectwa()  # the very first entry may have come in between
+            if not swiadectwa:
+                braki = " ani ".join(map(str, self.swiadkowie))
+                raise self._blad(f"nie ma pliku kontrolnego {braki}", self.swiadkowie[0])
+        if not swiadectwa:
             return [], 0
         wpisy: list[dict] = []
         poprzedni, dlugosc = "", 0
@@ -62,8 +92,9 @@ class Historia:
             wpisy.append(x)
             dlugosc += len(w) + 1
         # The history is written first, so after a crash it may be ahead of the witness.
-        if len(wpisy) < s["wpisy"] or (s["wpisy"] and wpisy[s["wpisy"] - 1]["skrot"] != s["ostatni"]):
-            raise self._blad("jest krótsza niż była")
+        for s in swiadectwa:
+            if len(wpisy) < s["wpisy"] or (s["wpisy"] and wpisy[s["wpisy"] - 1]["skrot"] != s["ostatni"]):
+                raise self._blad("jest krótsza niż była")
         return wpisy, dlugosc
 
     def wpisy(self) -> list[dict]:
@@ -71,10 +102,14 @@ class Historia:
         return self._czytaj()[0]
 
     def _zapisz_swiadka(self, wpisy: int, ostatni: str) -> None:
-        self.swiadek.parent.mkdir(parents=True, exist_ok=True)
-        nowy = self.swiadek.with_suffix(".nowy")
-        nowy.write_text(json.dumps({"wpisy": wpisy, "ostatni": ostatni}), encoding="utf-8")
-        nowy.replace(self.swiadek)
+        for p in self.swiadkowie:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            nowy = p.with_suffix(".nowy")
+            with nowy.open("w", encoding="utf-8") as f:
+                json.dump({"wpisy": wpisy, "ostatni": ostatni}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            _ponawiaj(partial(nowy.replace, p))
 
     def zamek(self):
         """Hold it from the check to the write."""
@@ -83,7 +118,7 @@ class Historia:
     def dopisz(self, wpis: dict) -> dict:
         """Call it only while holding `zamek`."""
         wpisy, dlugosc = self._czytaj()
-        if not self.swiadek.exists():
+        if not wpisy:
             self._zapisz_swiadka(0, "")
         wpis = {
             **wpis,

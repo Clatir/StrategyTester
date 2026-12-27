@@ -34,6 +34,12 @@ def raport(w: Wynik, licznik: Licznik, *, syntetyczne: bool = False) -> str:
         wiersze.append(
             f"| {p.para} | {n} | {_r(float(r.mean()) if n else None)} | {_r(float(p.transakcje.koszt.mean()) if n else None)} |"
         )
+    otwarte = [p.para for p in w.pary if p.transakcje.otwarta_od is not None]
+    if otwarte:
+        wiersze += [
+            "",
+            f"Na końcu zakresu była otwarta transakcja: {', '.join(otwarte)}. Nie ma jej w wynikach.",
+        ]
     wiersze += [
         "",
         f"Razem: {s['transakcje']} transakcji, średnio {_r(s['sredni_r'])}, suma {_r(s['suma_r'])}, "

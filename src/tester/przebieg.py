@@ -99,7 +99,7 @@ def policz_pare(
     rynek = rynek or Rynek(m1)
     plan = buduj(m1) if buduj else zbuduj(s, rynek)
     szybko = None if buduj else lambda chwila: zbuduj(s, rynek.do(chwila))
-    sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, ile=kontrole, ziarno=ziarno)
+    sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, ile=kontrole, kroki=s.kroki, ziarno=ziarno)
     if od is not None:
         plan = plan.od(od)
     t = symuluj(

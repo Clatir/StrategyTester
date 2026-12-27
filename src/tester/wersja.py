@@ -4,45 +4,87 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import json
 import os
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from functools import lru_cache
 from pathlib import Path
 
 FOLDER = Path(__file__).parent
-GOTOWA = FOLDER / "_wersja.txt"  # written by the .exe build, where sources are not shipped
+GOTOWA = FOLDER / "_wersja.json"  # written by the .exe build, where sources are not shipped
+# Everything besides the blocks themselves that decides what a strategy does.
+WSPOLNE = (
+    "czas.py", "swiece.py", "strategia.py", "przebieg.py", "dane/jakosc.py", "silnik/*.py",
+    "klocki/baza.py", "klocki/narzedzia.py",
+)  # fmt: skip
+
+
+def _tresc(p: Path) -> bytes:
+    return p.read_bytes().replace(b"\r\n", b"\n")
 
 
 def _skrot(pliki: Iterable[Path]) -> str:
     h = hashlib.sha256()
     for p in sorted(pliki):
-        h.update(p.relative_to(FOLDER).as_posix().encode())
-        h.update(p.read_bytes().replace(b"\r\n", b"\n"))
+        h.update(p.relative_to(FOLDER).as_posix().encode() + _tresc(p))
     return h.hexdigest()[:12]
 
 
+def _same_zasady(p: Path) -> str:
+    """The code without comments, layout and docstrings: editing those changes no rule."""
+    drzewo = ast.parse(_tresc(p))
+    for n in ast.walk(drzewo):
+        if isinstance(n, ast.Module | ast.ClassDef | ast.FunctionDef) and ast.get_docstring(n) is not None:
+            n.body = n.body[1:]
+    return ast.dump(drzewo)
+
+
+def _z_zaleznymi(modul: str) -> set[str]:
+    """A block module and the sibling modules it imports from."""
+    znane, nowe = set(), {modul}
+    while nowe:
+        m = nowe.pop()
+        znane.add(m)
+        for n in ast.walk(ast.parse(_tresc(FOLDER / "klocki" / f"{m}.py"))):
+            if isinstance(n, ast.ImportFrom) and n.level == 1 and n.module:
+                nowe |= {n.module} - znane
+    return znane
+
+
 @lru_cache(1)
+def _opis() -> dict:
+    """What a build needs to keep, because it ships no sources."""
+    if GOTOWA.exists():
+        return json.loads(GOTOWA.read_text(encoding="utf-8"))
+    from .klocki import REJESTR
+
+    wspolne = sorted(p for w in WSPOLNE for p in FOLDER.glob(w))
+    moduly = {k: REJESTR[k].zdarzenia.__module__.rpartition(".")[2] for k in REJESTR}
+    zasady = {p.stem: _same_zasady(p) for p in FOLDER.glob("klocki/*.py")}
+    return {
+        "wersja": _skrot(FOLDER.rglob("*.py")),
+        "wspolne": hashlib.sha256("".join(map(_same_zasady, wspolne)).encode()).hexdigest(),
+        "klocki": {
+            k: hashlib.sha256("".join(zasady[z] for z in sorted(_z_zaleznymi(m))).encode()).hexdigest()
+            for k, m in moduly.items()
+        },
+    }
+
+
+def zapisz_do_wydania() -> None:
+    GOTOWA.write_text(json.dumps(_opis()), encoding="utf-8")
+
+
 def wersja_kodu() -> str:
-    if GOTOWA.exists():
-        return GOTOWA.read_text(encoding="utf-8").strip()
-    return _skrot(FOLDER.rglob("*.py"))
+    return _opis()["wersja"]
 
 
-@lru_cache(1)
-def skrot_zasad() -> str:
-    """Changes when the meaning of a strategy changes in code; comments and layout do not count."""
-    if GOTOWA.exists():
-        return wersja_kodu()
-    h = hashlib.sha256()
-    for p in sorted(
-        [
-            *FOLDER.glob("klocki/*.py"),
-            *FOLDER.glob("silnik/*.py"),
-            FOLDER / "strategia.py",
-            FOLDER / "swiece.py",
-        ]
-    ):
-        h.update(ast.dump(ast.parse(p.read_text(encoding="utf-8"))).encode())
+def skrot_zasad(klocki: Collection[str] = ()) -> str:
+    """Changes when code changes the meaning of a strategy made of these blocks."""
+    o = _opis()
+    h = hashlib.sha256(o["wspolne"].encode())
+    for k in sorted(set(klocki)):
+        h.update(f"{k}:{o['klocki'].get(k)}".encode())
     return h.hexdigest()[:12]
 
 
@@ -56,7 +98,11 @@ def skrot_kompilacji() -> str:
 def ustaw_pamiec_kompilacji() -> None:
     """Numba notices only changes of the compiled file itself, not of constants it imports.
 
-    With an old cache the engine would silently keep the old values, so each version gets its own.
+    With an old cache the engine would silently keep the old values, so each version gets its own,
+    also inside a folder chosen from outside. Child processes inherit the variables and must work
+    out their own version, so the base folder is remembered separately.
     """
-    baza = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache")
-    os.environ.setdefault("NUMBA_CACHE_DIR", str(baza / "tester-strategii" / "numba" / skrot_kompilacji()))
+    domyslna = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "tester-strategii" / "numba"
+    baza = os.environ.get("TESTER_NUMBA_BAZA") or os.environ.get("NUMBA_CACHE_DIR") or str(domyslna)
+    os.environ["TESTER_NUMBA_BAZA"] = baza
+    os.environ["NUMBA_CACHE_DIR"] = str(Path(baza) / skrot_kompilacji())

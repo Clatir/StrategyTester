@@ -234,7 +234,8 @@ def symuluj(
 ) -> Transakcje:
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
-    licznik.pilnuj(d.prawdziwe, proba)
+    if d.prawdziwe:
+        licznik.pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=d.para, do=d.wiedza_do)
     if konflikt not in ("strata", "losowo"):
         raise ValueError("konflikt: „strata” albo „losowo”")
     wy = wyjscia or Wyjscia.brak()

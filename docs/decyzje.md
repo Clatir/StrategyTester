@@ -52,3 +52,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T14** (27.12.2026) Strażnik sprawdza po 24 chwile z każdego źródła, 48 kolejnych godzin i dwie wersje minuty dotknięcia. Zastępuje T11. | 24 chwile łącznie | Przegląd pokazał trzech oszustów, których stary strażnik przepuszczał. | `przyszlosc.KONTROLE`, `przyszlosc.GESTO`.
 
 **T15** (27.12.2026) Silnik odmawia liczenia na prawdziwych cenach bez wpisu w liczniku. Zmiana kodu klocków lub silnika tworzy nową próbę. Historia sejfu jest chroniona tak samo jak licznik. Uzupełnia T12. | licznik tylko w `uruchom` | Bez tego dało się policzyć wynik albo otworzyć sejf po cichu. | `licznik.pilnuj`, `historia.py`.
+
+**T16** (27.12.2026) Wpis w liczniku otwiera prawdziwe ceny tylko dla tych samych zasad, kosztów, par i zakresu, i tylko do końca przebiegu. Plik kontrolny ma dwie kopie: przy wynikach i przy danych. Wersja zasad obejmuje kod wspólny i użyte klocki, bez opisów i komentarzy. Uzupełnia T15. | sam numer próby | Druga runda przeglądu pokazała, że jeden wpis otwierał ceny dla dowolnych wariantów. | `licznik.pilnuj`, `wersja.WSPOLNE`.
+
+**T17** (27.12.2026) Transakcja otwarta na końcu zakresu nie wchodzi do wyniku, a raport o niej mówi. | domykać po cenie końcowej; czytać dalej niż zakres | Zamknięcie wymyśloną ceną zniekształca wynik, a czytanie dalej łamie zakres i sejf. | `przebieg.uruchom`, `raport.py`.

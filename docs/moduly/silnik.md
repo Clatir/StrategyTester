@@ -77,7 +77,7 @@ Oznaczenie „przez lukę”: w czasie trwania pozycji, po minucie wejścia i do
 Na wykresie bid long zamykany w 16:45–17:59 nie płaci potrójnego spreadu, bo świece bid już go zawierają, a short płaci go w całości. W tym oknie „wynik + koszty” nie musi więc równać się wynikowi bez kosztów.
 
 ## Dostęp do prawdziwych cen
-Silnik odmawia liczenia bez wpisu w liczniku prób (`BezLicznika`) i po wejściu w sejf bez przepustki (`SejfZamkniety`).
+Silnik odmawia liczenia bez trwającego wpisu w liczniku prób z tymi samymi zasadami, kosztami, parą i zakresem (`BezLicznika`) i po wejściu w sejf bez przepustki (`SejfZamkniety`).
 
 ## Tryb kontrolny
 `konflikt="losowo"`: gdy w jednej minucie są i SL, i TP1, rozstrzyga rzut monetą. Gdy wypada zysk, TP1 zamyka swoją część, a reszta pozycji kończy na SL. Tylko do testu kontrolnego 2.1 (losowe wejścia mają dawać 0R). Wszędzie indziej, także w porównaniu z losowymi strategiami, konflikt to strata.

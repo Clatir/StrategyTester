@@ -103,8 +103,13 @@ def ruchy(h, l, a, sw, p, min_atr):
     """
     w = np.empty((len(sw), 4), np.int64)
     ile, a0, b0, kier = 0, -1, -1, 0  # pivots: start and end of the current move
-    for i, typ in sw:
+    for s in range(len(sw)):
+        i, typ = sw[s]
         k = i + p
+        # One candle that is both a high and a low: the order inside it is unknown, so it may only
+        # extend the current move, never turn it.
+        if ((s > 0 and sw[s - 1, 0] == i) or (s + 1 < len(sw) and sw[s + 1, 0] == i)) and typ != kier:
+            continue
         if b0 < 0:
             b0, kier = i, typ
             continue

@@ -37,12 +37,16 @@ class Przepustka:
         )
 
 
+def _tekst(x: object) -> str:
+    return json.dumps(x, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
 def _bez_opisu(x: object) -> object:
     if isinstance(x, dict):
         w = {k: _bez_opisu(v) for k, v in x.items() if k not in OPISOWE}
         # All conditions must hold and all hours are allowed, so their order changes nothing.
         return {
-            k: sorted(v, key=json.dumps) if k in BEZ_KOLEJNOSCI and isinstance(v, list) else v
+            k: sorted(v, key=_tekst) if k in BEZ_KOLEJNOSCI and isinstance(v, list) else v
             for k, v in w.items()
         }
     if isinstance(x, list | tuple):
@@ -54,8 +58,7 @@ def _bez_opisu(x: object) -> object:
 
 def skrot_definicji(definicja: dict) -> str:
     """Fingerprint of the rules alone: a new name does not make a new strategy."""
-    tekst = json.dumps(_bez_opisu(definicja), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(tekst.encode()).hexdigest()[:16]
+    return hashlib.sha256(_tekst(_bez_opisu(definicja)).encode()).hexdigest()[:16]
 
 
 def pilnuj(do: int, prawdziwe: bool, przepustka: Przepustka | None, skrot: str | None) -> None:
@@ -97,7 +100,9 @@ class Sejf:
         ]
 
     def _przepustka(self, skroty: dict[str, str]) -> Przepustka:
-        return Przepustka(str(self.historia.plik), str(self.historia.swiadek), frozenset(skroty.values()))
+        return Przepustka(
+            str(self.historia.plik), str(self.historia.swiadkowie[-1]), frozenset(skroty.values())
+        )
 
     def otworz(self, strategie: dict[str, dict]) -> Przepustka:
         """One opening for all given strategies. Recorded before any data are read."""

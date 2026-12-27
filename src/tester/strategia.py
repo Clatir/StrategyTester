@@ -51,6 +51,11 @@ class Strategia:
     def okna(self) -> list[tuple[int, int]]:
         return [(_minuty(a), _minuty(b)) for a, b in self.godziny]
 
+    @property
+    def kroki(self) -> set[int]:
+        """Candle lengths used, in seconds."""
+        return {INTERWALY[w.interwal] for w in (*self.kontekst, self.sygnal, *self.potwierdzenie)}
+
     def slownik(self) -> dict:
         """Full definition with every setting written out, so defaults can change without changing it."""
 

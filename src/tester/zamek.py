@@ -6,12 +6,17 @@ The lock belongs to the operating system, so a killed process releases it by its
 from __future__ import annotations
 
 import contextlib
+import errno
 import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 CZEKAJ_S = 60.0
+
+
+# What the systems answer when someone else holds the lock.
+ZAJETY = {errno.EAGAIN, errno.EACCES, errno.EDEADLK, errno.EWOULDBLOCK}
 
 
 class ZajetyPlik(Exception):
@@ -44,6 +49,11 @@ def zamek(plik: Path, czekaj: float = CZEKAJ_S) -> Iterator[None]:
                 _sprobuj(f.fileno())
                 break
             except OSError as e:
+                if e.errno not in ZAJETY:
+                    raise ZajetyPlik(
+                        f"Nie da się bezpiecznie zapisać {plik.name}: folder {plik.parent} nie obsługuje blokowania "
+                        f"plików ({e.strerror}). Wybierz folder na zwykłym dysku."
+                    ) from e
                 if time.monotonic() > koniec:
                     raise ZajetyPlik(
                         f"Inne okno programu właśnie zapisuje {plik.name}. Spróbuj ponownie."

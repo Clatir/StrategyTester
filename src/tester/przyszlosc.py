@@ -7,7 +7,7 @@ no result is produced.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import fields, replace
 
 import numpy as np
@@ -22,7 +22,7 @@ from .swiece import DaneM1
 # so 24 checks miss it less than once in 10 000 runs. A slow state (daily trend read a few hours
 # early) guesses right in 90% of cases: 8% per pair, below 1 in 100 000 for five pairs together.
 KONTROLE = 24
-# Consecutive hours checked one after another. A signal that later disappears is missing from the
+# Consecutive candle closes checked one after another, for every interval of the strategy. A signal that later disappears is missing from the
 # full plan, so only cuts right after it can show it. Every block is also tested this way at every
 # single candle in tests/klocki/test_wiedza.py.
 GESTO = 48
@@ -78,14 +78,16 @@ def _porownaj(pelny: Plan, uciety: Plan, chwila: int) -> None:
     )
 
 
-def _z_dotykiem(m1: DaneM1, t: int, limit: float, kier: int, wraca: bool) -> DaneM1:
-    """Data known at `t` plus one made-up minute that only reaches the level.
+# Made-up touch minutes: how far beyond the level they go (part of the price, 0 = one pip) and
+# whether they close back where they began.
+DOTYKI = ((0.0, True), (0.0, False), (0.02, True))
 
-    `wraca`: whether it closes where it began or beyond the level.
-    """
+
+def _z_dotykiem(m1: DaneM1, t: int, limit: float, kier: int, gleboko: float, wraca: bool) -> DaneM1:
+    """Data known at `t` plus one made-up minute that touches the level."""
     d = m1.do(t)
     o = float(d.c[-1])
-    dalej = limit - kier * m1.pip
+    dalej = limit - kier * max(m1.pip, gleboko * limit)
     h, l, c = max(o, dalej), min(o, dalej), o if wraca else dalej
 
     def dopisz(x: np.ndarray, v: float | bool) -> np.ndarray:
@@ -118,9 +120,13 @@ def sprawdz(
     szybko: Callable[[int], Plan] | None = None,
     ile: int = KONTROLE,
     gesto: int = GESTO,
+    kroki: Iterable[int] = (3600,),
     ziarno: int = 0,
 ) -> None:
-    """Raises `CzytaPrzyszlosc`. `szybko`: the same plan at a moment, built from ready candles."""
+    """Raises `CzytaPrzyszlosc`. `szybko`: the same plan at a moment, built from ready candles.
+
+    `kroki`: candle lengths used by the strategy, in seconds.
+    """
     if not len(m1):
         return
     g = np.random.default_rng(ziarno)
@@ -129,10 +135,10 @@ def sprawdz(
         x = np.unique(zrodlo[(zrodlo <= m1.wiedza_do) & (zrodlo > m1.t[0])])
         chwile |= {int(v) for v in g.choice(x, min(len(x), ile), replace=False)}
     chwile |= {int(v) for v in m1.t[g.integers(0, len(m1), ile)]}
-    godziny = m1.t[m1.t % 3600 == 0]
-    if len(godziny):
-        od = int(g.integers(0, max(1, len(godziny) - gesto)))
-        chwile |= {int(v) for v in godziny[od : od + gesto]}
+    for krok in {min(k, 3600) for k in kroki}:  # at most an hour, to see inside H4 and D too
+        zamkniecia = m1.t[m1.t % krok == 0]
+        od = int(g.integers(0, max(1, len(zamkniecia) - gesto)))
+        chwile |= {int(v) for v in zamkniecia[od : od + gesto]}
     kolejne = g.permutation(sorted(chwile))
     for i, chwila in enumerate(int(v) for v in kolejne):
         plan = szybko(chwila) if szybko and i >= PELNE else buduj(m1.do(chwila))
@@ -144,8 +150,8 @@ def sprawdz(
         # Every field has to follow from what was known before the minute, not from how it went.
         # An invalidation that comes later is not known yet in either version.
         wzor = _tabela(z.wybierz(np.array([a])), t + 60, od_kiedy=t)
-        for wraca in (True, False):
-            proba = buduj(_z_dotykiem(m1, t, float(z.limit[a]), int(z.kier[a]), wraca)).zlecenia
+        for gleboko, wraca in DOTYKI:
+            proba = buduj(_z_dotykiem(m1, t, float(z.limit[a]), int(z.kier[a]), gleboko, wraca)).zlecenia
             inne = _tabela(proba, t + 60, od_kiedy=t)
             if np.isclose(inne, wzor, 0, 1e-12, equal_nan=True).all(axis=1).any():
                 continue
