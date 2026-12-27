@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "8.1 MACD w trendzie",
+  "uzasadnienie": "Przecięcie MACD pokazuje, że krótki ruch znów przyspiesza. Trend dzienny odrzuca przecięcia, które idą pod prąd.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "macd", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.zero": "przed"},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 1.5}}
+  ]
+}

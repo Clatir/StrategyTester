@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "7.10 Powrót po przesadzie",
+  "uzasadnienie": "Umiarkowany trend zwykle trwa, a zbyt gwałtowny ruch się cofa. Gramy cofnięcie dwudniowej przesady w stronę spokojnego trendu z kilku miesięcy.",
+  "kontekst": [
+    {"klocek": "trend_phi", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "przesada", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.prog": 1.5},
+    {"sygnal.ustawienia.prog": 2.2},
+    {"sygnal.ustawienia.horyzont": 24},
+    {"kontekst.0.ustawienia.tryb": "spokoj"},
+    {"kontekst.0.ustawienia.prog": 2.5}
+  ]
+}

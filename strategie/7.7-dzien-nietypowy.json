@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "nazwa": "7.7 Dzień nietypowy",
+  "uzasadnienie": "Dzień, w którym cena odeszła od otwarcia dużo dalej niż zwykle, częściej kończy się dalej w tę samą stronę. W spokojniejszym rynku taki ruch rzadziej jest zwykłym szumem.",
+  "kontekst": [
+    {"klocek": "zmiennosc", "interwal": "D", "ustawienia": {"stan": "nie_wysoka"}}
+  ],
+  "sygnal": {"klocek": "dzien_nietypowy", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H1"},
+  "godziny": [["02:00", "12:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.k": 1},
+    {"sygnal.ustawienia.k": 1.5},
+    {"sygnal.ustawienia.sl_czesc": 0},
+    {"sygnal.ustawienia.tryb": "po_dniu", "sygnal.ustawienia.n": 20, "sygnal.ustawienia.k": 1.5, "godziny": [["19:00", "12:00"]]},
+    {"sygnal.ustawienia.tryb": "po_dniu_za", "sygnal.ustawienia.n": 20, "sygnal.ustawienia.k": 1.5, "godziny": [["19:00", "12:00"]]},
+    {"kontekst.0.ustawienia.stan": "wysoka"}
+  ]
+}

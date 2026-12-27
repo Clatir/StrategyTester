@@ -120,15 +120,18 @@ def podzial(t: dict[str, np.ndarray]) -> dict[str, list[dict]]:
 def serie(t: dict[str, np.ndarray], od: int, do: int) -> dict:
     """What living with the strategy would feel like: losses in a row, pace and the longest wait for a new high."""
     if not len(t["r"]):
-        return {"straty": 0, "na_miesiac": 0.0, "bez_szczytu_dni": None}
+        return {"straty": 0, "naraz": 0, "na_miesiac": 0.0, "bez_szczytu_dni": None}
     straty = biezace = 0
     for r in t["r"]:
         biezace = biezace + 1 if r < 0 else 0
         straty = max(straty, biezace)
     k = np.cumsum(t["r"])
+    # An exit and an entry in the same minute do not overlap.
+    chwile = np.r_[t["wejscie_t"], t["wyjscie_t"]]
+    zmiana = np.repeat([1, -1], len(t["r"]))[np.lexsort((np.repeat([1, 0], len(t["r"])), chwile))]
     szczyty = t["wyjscie_t"][k >= np.maximum(np.maximum.accumulate(k), 0)]
     return {
-        "straty": straty, "na_miesiac": len(t["r"]) / ((do - od) / (365.25 * 86400 / 12)),
+        "straty": straty, "naraz": max(1, int(np.cumsum(zmiana).max())), "na_miesiac": len(t["r"]) / ((do - od) / (365.25 * 86400 / 12)),
         "bez_szczytu_dni": int(np.diff(np.r_[od, szczyty, do]).max() // 86400),
     }  # fmt: skip
 
@@ -159,6 +162,19 @@ def odpornosc(t: dict[str, np.ndarray], niep: st.Niepewnosc) -> dict:
         "dni": len(np.unique(numer_doby_fx(t["wejscie_t"]))), "tygodnie": len(np.unique(tygodnie(t["wejscie_t"]))),
         # Two-sided 5% and 80% power: a smaller true edge would most likely stay unnoticed here.
         "wykrywalna": None if niep.od is None or niep.do is None else (niep.do - niep.od) / (2 * Z95) * (Z95 + Z80),
+    }  # fmt: skip
+
+
+def ustawienia(warianty: list[dict], okna: list[dict]) -> dict:
+    """Does the result hang on one lucky setting? Description only: it depends on which variants were listed."""
+    s = [w["srednia"] for w in warianty if w["n"]]
+    razem = [o for o in okna if o["n"] and o["nauka_n"]]
+    n = sum(o["n"] for o in razem)
+    return {
+        "ile": len(s), "bez_transakcji": len(warianty) - len(s), "nad_zerem": sum(x > 0 for x in s),
+        "mediana": float(np.median(s)) if s else None,
+        "nauka": sum(o["nauka_srednia"] * o["n"] for o in razem) / n if n else None,
+        "test": sum(o["srednia"] * o["n"] for o in razem) / n if n else None,
     }  # fmt: skip
 
 

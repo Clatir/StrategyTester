@@ -8,6 +8,7 @@ import { wykresTransakcji, jakoPng, KROKI } from '../swiece.js';
 const WIERSZ = 30;
 const INTERWALY = Object.keys(KROKI);
 const NAJWIECEJ = 2000; // candles before the entry that the program sends at once
+const NAJMNIEJ = 30; // fewer than this before the entry say nothing about where the price came from
 const kierunek = (k) => (k > 0 ? 'long' : 'short');
 const pipDla = (p) => (p.endsWith('JPY') ? 0.01 : 0.0001);
 const DNI = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
@@ -107,7 +108,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
     const koszt = razem((i) => t.koszt_spread[i] + t.koszt_poslizg[i] + t.koszt_swap[i]);
     const m = widoczne.length;
     ile.textContent = !m ? 'Żadna transakcja nie pasuje do filtrów.'
-      : `${m === n ? transakcji(n) : `${liczba(m)} z ${liczba(n)} transakcji`}, średnio ${r(suma / m)}, razem ${r(suma, 1)}, koszt średnio ${liczba(koszt / m, 2)} R`;
+      : `${m === n ? transakcji(n) : `${liczba(m)} z ${liczba(n)} transakcji`}, średnio ${r(suma / m, 2, 0)}, razem ${r(suma, 1)}, koszt średnio ${liczba(koszt / m, 2)} R`;
     wyczysc.hidden = !aktywne().length;
     tabela.setAttribute('aria-rowcount', m + 1);
     wymien(glowa, KOLUMNY.map(([k, nazwa, , , liczbowa]) => el('th', { scope: 'col', class: liczbowa ? 'l' : null, 'aria-sort': sortuj.po === k ? (sortuj.rosnaco ? 'ascending' : 'descending') : null },
@@ -146,6 +147,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
     let pytanie = 0;
     let wykres = null;
     let widok = {};
+    let pierwszy = {}; // the view that „Cała transakcja” goes back to
     let dane = null;
     let koniecHistorii = false;
     let dociaga = false;
@@ -199,7 +201,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
     }
     function calaTransakcja() {
       if (!dane) return;
-      widok = {};
+      widok = { ...pierwszy };
       pokaz();
     }
     function pokaz() {
@@ -210,6 +212,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
       obraz.dataset.swiec = dane.swiece.t.length;
       kopia.disabled = !wykres.obrazek;
     }
+    const przedWejsciem = (x) => x.swiece.t.filter((c) => c <= x.transakcja.wejscie_t).length;
     const adresWykresu = (i, przed) => {
       const q = new URLSearchParams();
       if (interwal) q.set('interwal', interwal);
@@ -229,7 +232,15 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
         const x = await pobierz(adresWykresu(i));
         if (moje !== pytanie) return;
         dane = x;
+        if (przedWejsciem(x) < NAJMNIEJ) {
+          // a trade from the beginning of a week: the first answer holds hardly anything before it
+          const wiecej = await pobierz(adresWykresu(i, 2 * NAJMNIEJ)).catch(() => x);
+          if (moje !== pytanie) return;
+          if (przedWejsciem(wiecej) > przedWejsciem(x)) dane = wiecej;
+        }
+        widok = {};
         pokaz();
+        pierwszy = { lewo: widok.lewo, prawo: widok.prawo };
       } catch (e) {
         if (moje !== pytanie) return;
         dane = wykres = null;
@@ -239,15 +250,14 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
     /** Older candles, when the picture has been moved to the oldest one. */
     async function dociagnij() {
       if (dociaga || koniecHistorii || !dane) return;
-      const mam = dane.swiece.t.filter((x) => x <= dane.transakcja.wejscie_t).length;
+      const mam = przedWejsciem(dane);
       if (mam >= NAJWIECEJ) { koniecHistorii = true; return; }
       dociaga = true;
       const moje = pytanie;
       try {
         const x = await pobierz(adresWykresu(widoczne[aktywny], Math.min(NAJWIECEJ, mam + 500)));
         if (moje !== pytanie) return;
-        const jest = x.swiece.t.filter((c) => c <= x.transakcja.wejscie_t).length;
-        koniecHistorii = jest <= mam;
+        koniecHistorii = przedWejsciem(x) <= mam;
         if (!koniecHistorii) { dane = x; pokaz(); }
       } catch (e) {
         if (moje === pytanie) { koniecHistorii = true; blad.textContent = `Nie udało się dociągnąć starszych świec. ${e.message}`; }
@@ -305,6 +315,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
   przelicz();
   return {
     wezel, klikalne: new Set(Object.keys(grupy)), filtr: () => filtr,
+    wyczysc: () => ustawFiltr(BEZ_FILTRA()),
     /** Exactly the trades of one group; the same group once more shows all of them again. */
     ustaw(k, v) {
       const juz = aktywne().length === 1 && filtr[k] === v;

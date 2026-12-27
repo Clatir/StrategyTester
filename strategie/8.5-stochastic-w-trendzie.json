@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "8.5 Stochastic w trendzie",
+  "uzasadnienie": "Stochastic w strefie wyprzedania przy rosnącym trendzie dziennym to zwykle cofnięcie, a przecięcie jego linii pokazuje, że się kończy.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "stochastic", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.prog": 30},
+    {"sygnal.ustawienia.okres": 5},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

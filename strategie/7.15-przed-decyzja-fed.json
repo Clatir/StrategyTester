@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "nazwa": "7.15 Przed decyzją Fed",
+  "uzasadnienie": "Kto trzyma obce waluty przed decyzją Fed, bierze na siebie niepewność i ma dostawać za to zapłatę: dolar słabnie od rana do ogłoszenia.",
+  "kontekst": [
+    {"klocek": "dzien", "interwal": "D", "ustawienia": {"kalendarz": "fed"}}
+  ],
+  "sygnal": {
+    "klocek": "pora", "interwal": "H1",
+    "ustawienia": {
+      "kierunek": "dolar_dol", "strefa": "Europe/London", "wejscie_g": 8, "wejscie_m": 0,
+      "koniec": "fed", "strefa_wyjscia": "America/New_York", "wyjscie_g": 16, "wyjscie_m": 0, "sl_atr": 5
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M15"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.koniec": "godzina"},
+    {"sygnal.ustawienia.strefa": "America/New_York", "sygnal.ustawienia.wejscie_g": 18, "sygnal.ustawienia.wejscie_m": 5},
+    {"sygnal.ustawienia.sl_atr": 8}
+  ]
+}

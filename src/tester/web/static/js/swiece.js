@@ -94,6 +94,8 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
     const x = (i) => L + pas * (i - od + 0.5);
     const a = Math.max(0, Math.floor(od)), b = Math.min(n, Math.ceil(do_));
     const widac = (i) => i >= od - 1 && i <= do_;
+    // a centred label is moved inwards rather than cut by the edge
+    const podpis = (px, tekst) => Math.max(L + tekst.length * 3.6, Math.min(L + ilePola - tekst.length * 3.6, px));
     const wPolu = (px) => Math.max(L, Math.min(L + ilePola, px));
     const cala = wejscie < do_ && wyjscie >= od; // any part of the trade in view
     const poziomy = cala ? [tr.wejscie, tr.sl, tr.tp1, tr.tp2, tr.wyjscie].filter(jest) : [];
@@ -138,7 +140,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
         if (v < min || v > maks) continue;
         const px = wPolu(x(poprzedni.od));
         pole.append(svg('line', { x1: px, x2: W - P, y1: y(v), y2: y(v), stroke: 'var(--cichy)', 'stroke-width': 1, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' }),
-          svg('text', { x: px + 4, y: y(v) - 4, style: OBWODKA }, nazwa));
+          svg('text', { x: Math.min(px + 4, W - P - 155), y: y(v) - 4, style: OBWODKA }, nazwa));
       }
     }
 
@@ -189,7 +191,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
         // two conditions can point at the same candle: one label carries both names
         const juz = opisane.find((o) => Math.abs(o.x - q.x) < 14 && Math.abs(o.y - q.y) < 14);
         if (juz) { juz.napis.textContent += `, ${q.nazwa}`; return; }
-        const napis = svg('text', { x: q.x, y: q.y + (nad ? -9 : 18) + (w.rola === 'potwierdzenie' ? (nad ? -1 : 2) : 0), 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, q.nazwa);
+        const napis = svg('text', { x: podpis(q.x, q.nazwa), y: q.y + (nad ? -9 : 18) + (w.rola === 'potwierdzenie' ? (nad ? -1 : 2) : 0), 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, q.nazwa);
         opisane.push({ x: q.x, y: q.y, napis });
         pole.append(napis);
       });
@@ -215,7 +217,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
     if (widac(wyjscie)) {
       const wx = x(wyjscie), wy = y(tr.wyjscie);
       pole.append(svg('path', { d: `M${wx - 6},${wy - 6}l12,12M${wx + 6},${wy - 6}l-12,12`, stroke: 'var(--tekst)', 'stroke-width': 3, fill: 'none' }),
-        svg('text', { x: wx, y: wy - 11, 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, 'wyjście'));
+        svg('text', { x: podpis(wx, 'wyjście'), y: wy - 11, 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, 'wyjście'));
     }
     obrazek.append(pole);
     // level names must not sit on each other

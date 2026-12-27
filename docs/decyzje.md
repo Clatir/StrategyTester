@@ -95,3 +95,11 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T33** (28.12.2026) Na polecenie właściciela (D17) lista badanych strategii przekracza 14. Jest zamknięta przed pierwszym wynikiem na prawdziwych cenach. | zostać przy 14 | Każda strategia zaostrza poprawkę Holma, więc dokładanie po wynikach byłoby szukaniem szczęścia. | `strategie/badanie.json`, `docs/protokol.md`.
 
 **T34** (28.12.2026) Wynik jest ważny, dopóki nie zmieni się metoda: silnik, klocki, statystyka i zasady. Zmiana ekranów, poleceń i raportu go nie unieważnia. | skrót całego kodu | Poprawka tekstu na ekranie zmuszała do liczenia badania od nowa. | `wersja.POZA_METODA`.
+
+**T35** (28.12.2026) Gdy pozycja zamyka się na otwarciu minuty, następna może wejść w tej samej minucie. | czekać do następnej minuty | Sygnał wyjścia i sygnał odwrotny pochodzą z tej samej świecy, więc strategie odwracające pozycję traciły do 20% zleceń. | `silnik/realizacja._pozycje`, `docs/moduly/silnik.md`.
+
+**T36** (28.12.2026) Obok werdyktu raport podaje: obsunięcie możliwe przy innej kolejności tygodni, wynik przy wejściu 5, 15 i 60 minut później, wynik przy SL po najgorszej cenie minuty, medianę wariantów i to, skąd pochodzi wynik. Żadna z tych liczb nie zmienia werdyktu. | dołożyć progi | Progi dla nich byłyby dowolne, a każdy dodatkowy warunek to kolejne miejsce na przypadek. | `ocena.py`, `statystyka.mozliwe_obsuniecie`.
+
+**T37** (28.12.2026) Strategia, która jest samą godziną, jest porównywana z tą samą regułą o innych godzinach i takim samym czasie trzymania. | te same godziny, inne dni | Przy tych samych godzinach losowa strategia byłaby kopią badanej. | `silnik/losowe.py`, `Klocek.zegar`.
+
+**T38** (28.12.2026) Próba z celowo zepsutą metodą ma tyle samo zestawów co próba na szumie (200). | 50 zestawów | Na 24 zestawach podglądanie przyszłości pozostało niezauważone, bo zawyża wynik tylko o ok. 0,01R. | `kalibracja.py`, `docs/moduly/badanie.md`.

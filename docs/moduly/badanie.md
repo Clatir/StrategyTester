@@ -26,7 +26,7 @@ Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych
 - Klocek, który bez sygnału traci punkt odniesienia, podaje w `Klocek.bez_sygnalu`, czym go zastąpić (Fibo mierzone od harmonicznej wraca do zwykłego odbicia).
 
 ## Kalibracja
-`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Zmiana w tych plikach wymaga powtórzenia kalibracji.
+`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Próba z `--zepsuta` musi mieć tyle samo zestawów co próba na szumie: to podglądanie zawyża średni wynik tylko o ok. 0,01R i na 24 zestawach pozostaje niezauważone. Przeciek mniejszy niż ok. 0,005R nie zostanie wykryty także na 200 zestawach. Zmiana w tych plikach wymaga powtórzenia kalibracji.
 
 ## Pułapki
 - Sztuczna cena musi być ciągła wewnątrz minuty (szczyt i dołek z mostu Browna). Gdy skacze, SL wypełnia się lepiej niż cena, która naprawdę była na rynku, i szum zaczyna zarabiać.

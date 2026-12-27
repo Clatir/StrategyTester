@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "8.6 Parabolic SAR",
+  "uzasadnienie": "Punkty SAR po drugiej stronie ceny oznaczają koniec poprzedniego ruchu. Kierunek dziennej średniej Kaufmana odrzuca zmiany w bok.",
+  "kontekst": [
+    {"klocek": "kama", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "sar", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.krok": 0.01, "sygnal.ustawienia.maks": 0.1},
+    {"sygnal.ustawienia.krok": 0.04},
+    {"kontekst.0.ustawienia.okres": 20},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

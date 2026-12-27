@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 
@@ -91,11 +91,13 @@ def policz_pare(
     od: int | None = None,
     tasma: Tasma | None = None,
     dane: str | None = None,
+    opoznienie: int = 0,
 ) -> WynikPary:
     """`od`: signals count from here, earlier candles only warm up the indicators.
 
     `buduj` replaces the blocks with own code; the guard and the engine stay the same.
     `tasma`, `rynek`, `dane`: already computed for the same candles.
+    `opoznienie`: minutes between the last condition and the entry.
     `straznik=False` only when the same plan was already checked, for example with other costs.
     """
     if buduj and m1.prawdziwe:
@@ -109,6 +111,9 @@ def policz_pare(
         sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, kroki=s.kroki, ziarno=ziarno)
     if od is not None:
         plan = plan.od(od)
+    if opoznienie:
+        z = plan.zlecenia
+        plan = replace(plan, zlecenia=replace(z, gotowe=z.gotowe + 60 * opoznienie))
     t = symuluj(
         tasma or Tasma.z(m1),
         plan.zlecenia,

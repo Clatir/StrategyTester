@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "nazwa": "7.14 Koniec miesiąca po fixingu",
+  "uzasadnienie": "W ostatnim dniu miesiąca fundusze wyrównują zabezpieczenia po kursie z 16:00 w Londynie. Ich zlecenia przesuwają cenę przed fixingiem, a potem część ruchu ma wrócić.",
+  "kontekst": [
+    {"klocek": "dzien", "interwal": "D", "ustawienia": {"kalendarz": "koniec_miesiaca"}}
+  ],
+  "sygnal": {
+    "klocek": "po_ruchu", "interwal": "H1",
+    "ustawienia": {
+      "jak": "przeciw", "strefa": "Europe/London", "wejscie_g": 16, "wejscie_m": 3, "ruch_od": 18, "ruch_do": 0,
+      "prog": 0, "zmiany": "fixing", "pary": "wszystkie",
+      "koniec": "godzina", "strefa_wyjscia": "Europe/London", "wyjscie_g": 16, "wyjscie_m": 15, "sl_atr": 2
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M5"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wyjscie_g": 17, "sygnal.ustawienia.wyjscie_m": 0},
+    {"sygnal.ustawienia.ruch_od": 63},
+    {"sygnal.ustawienia.zmiany": "brak", "sygnal.ustawienia.wejscie_g": 17, "sygnal.ustawienia.wejscie_m": 0, "sygnal.ustawienia.ruch_od": 120, "sygnal.ustawienia.ruch_do": 60, "sygnal.ustawienia.wyjscie_g": 12, "sygnal.ustawienia.wyjscie_m": 0},
+    {"sygnal.ustawienia.prog": 1}
+  ]
+}

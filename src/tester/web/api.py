@@ -2,92 +2,65 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import logging
-import re
-import shutil
+import mimetypes
+import threading
 import time
-import unicodedata
+from collections import deque
 from collections.abc import Callable
-from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
+from urllib.parse import quote
 
-import numpy as np
 from fastapi import Body, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
-from .. import __version__, czas, klucz, protokol, sciezki
-from ..badanie import Badana, Ustawienia, rozwin
-from ..dane import przeglad
-from ..dane.dostep import wczytaj as wczytaj_m1
-from ..dane.eodhd import LIMIT_DOBOWY, MAKS_DNI, BladEODHD, KlientEODHD, LicznikWywolan
-from ..dane.magazyn import BrakDanych, Magazyn
+from .. import __version__, klucz, protokol, sciezki
+from ..badanie import MAKS_WARIANTOW, Badana, Ustawienia
+from ..bledy import BladUzytkownika
+from ..dane.magazyn import Magazyn
 from ..dane.maskowanie import zamaskuj
-from ..historia import HistoriaNaruszona
 from ..klocki import REJESTR
-from ..licznik import BezLicznika
 from ..przebieg import Zakres
 from ..sejf import SejfZamkniety
 from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, wczytaj
-from ..swiece import INTERWALY, DaneM1, zloz
 from ..wersja import wersja_kodu
-from . import testy, wyniki
+from . import bledy, dane, nowosci, pamiec, strategie, system, testy, wykres, wyniki
 from .praca import Praca, Zajete
 
 log = logging.getLogger(__name__)
 STATYCZNE = Path(__file__).parent / "static"
-M1_OD, H1_OD = "2009-09-01", "2020-09-01"
-DLUGI = 400  # most candles sent for one chart
+FOLDERY = {
+    "dane": sciezki.dane, "wyniki": sciezki.wyniki, "strategie": sciezki.strategie, "dziennik": sciezki.dane,
+}  # fmt: skip
+BLEDY_NA_MINUTE = 20
 
 Cialo = Annotated[dict, Body()]
 
-# Mistakes the user can fix; their text goes to the screen as it is.
-ZROZUMIALE = (ZlaStrategia, testy.ZlyTest, BrakDanych, BladEODHD, SejfZamkniety, BezLicznika, HistoriaNaruszona, Zajete, wyniki.NieMaWyniku, ValueError)  # fmt: skip
+
+def _typy_plikow() -> None:
+    # Windows takes these from the registry, where another program may have changed them. With a wrong
+    # type the browser refuses the scripts and the page stays empty.
+    for koncowka, typ in ((".js", "text/javascript"), (".css", "text/css"), (".svg", "image/svg+xml")):
+        mimetypes.add_type(typ, koncowka)
 
 
-def _plik_strategii(id_: str) -> Path:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,80}", id_):
-        raise ZlaStrategia("Nie ma takiej strategii.")
-    return sciezki.strategie() / f"{id_}.json"
-
-
-def _id_z_nazwy(nazwa: str) -> str:
-    t = unicodedata.normalize("NFKD", nazwa.lower().replace("ł", "l")).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9.]+", "-", t).strip("-.")[:60] or "strategia"
-
-
-def _folder_strategii() -> Path:
-    f = sciezki.strategie()
-    if not f.exists():
-        f.mkdir(parents=True)
-        for p in sorted(sciezki.wbudowane().glob("*.json")):
-            if p.name != "badanie.json":
-                shutil.copy(p, f / f"{_id_z_nazwy(p.stem)}.json")
-    return f
-
-
-def _pelna(d: dict) -> tuple[dict, Badana]:
-    """Every setting written out, plus the variants in the short form the editor uses."""
-    b = rozwin(d)
-    return {**wczytaj(d).slownik(), "warianty": d.get("warianty", [])}, b
-
-
-def _klient() -> KlientEODHD:
-    return KlientEODHD(klucz.odczytaj(), LicznikWywolan(sciezki.dane() / "limit_eodhd.json"))
-
-
-def _data(t: int) -> str:
-    return dt.datetime.fromtimestamp(t, dt.UTC).strftime("%Y-%m-%d")
+def _blad(e: BaseException, status: int | None = None) -> JSONResponse:
+    if status is None:
+        status = 404 if isinstance(e, wyniki.NieMaWyniku) else 409 if isinstance(e, Zajete) else 422
+    return JSONResponse({"blad": bledy.po_ludzku(e), "pole": getattr(e, "pole", None)}, status)
 
 
 def utworz(
     *, probny: bool = False, praca: Praca | None = None, zamknij: Callable[[], None] | None = None
 ) -> FastAPI:
+    _typy_plikow()
     app = FastAPI(
         title="Tester strategii", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
     )
@@ -100,9 +73,9 @@ def utworz(
         # loaded from, and it cannot add this header without a permission that is never given.
         host = (z.headers.get("host") or "").rsplit(":", 1)[0]
         if host not in ("127.0.0.1", "localhost", "testserver"):
-            return JSONResponse({"blad": "Program działa tylko na tym komputerze."}, 403)
+            return JSONResponse({"blad": "Program działa tylko na tym komputerze.", "pole": None}, 403)
         if z.method != "GET" and z.headers.get("x-tester") != "1":
-            return JSONResponse({"blad": "Odrzucono zapytanie spoza programu."}, 403)
+            return JSONResponse({"blad": "Odrzucono zapytanie spoza programu.", "pole": None}, 403)
         app.state.ostatnie = time.monotonic()
         o = await dalej(z)
         o.headers["Cache-Control"] = "no-store"
@@ -113,15 +86,31 @@ def utworz(
         return o
 
     @app.exception_handler(Exception)
-    async def blad(_: Request, e: Exception) -> JSONResponse:
-        log.exception("Błąd programu")
-        return JSONResponse({"blad": f"Błąd programu: {zamaskuj(e)}"}, 500)
+    async def blad_programu(_: Request, e: Exception) -> JSONResponse:
+        log.error("Błąd programu", exc_info=e)
+        return _blad(e, 500)
 
-    for typ in ZROZUMIALE:
+    async def zrozumialy(_: Request, e: Exception) -> JSONResponse:
+        return _blad(e)
 
-        @app.exception_handler(typ)
-        async def zrozumialy(_: Request, e: Exception) -> JSONResponse:
-            return JSONResponse({"blad": zamaskuj(e)}, 404 if isinstance(e, wyniki.NieMaWyniku) else 422)
+    for typ in bledy.ZROZUMIALE:
+        app.add_exception_handler(typ, zrozumialy)
+
+    @app.exception_handler(HTTPException)
+    async def zly_adres(_: Request, e: HTTPException) -> JSONResponse:
+        tekst = (
+            "Nie ma takiego adresu w programie."
+            if e.status_code in (404, 405)
+            else "Program nie przyjął zapytania."
+        )
+        return JSONResponse({"blad": f"{tekst} Odśwież stronę.", "pole": None}, e.status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def zle_zapytanie(_: Request, e: RequestValidationError) -> JSONResponse:
+        log.warning("Złe zapytanie: %s", [(x["loc"], x["type"]) for x in e.errors()])
+        return JSONResponse(
+            {"blad": "Program nie zrozumiał zapytania strony. Odśwież stronę.", "pole": None}, 422
+        )
 
     # --- program
 
@@ -137,10 +126,53 @@ def utworz(
         return praca.stan()
 
     @app.post("/api/zamknij")
-    def koniec() -> dict:
+    def koniec(z: Annotated[dict | None, Body()] = None) -> dict:
+        """`gdy_bezczynny`: asked by another copy or the installer, which must not break a running test."""
+        if (z or {}).get("gdy_bezczynny") and praca.stan()["stan"] == "trwa":
+            raise Zajete(f"Trwa: {praca.stan()['opis']}. Poczekaj na koniec albo przerwij to w programie.")
         if zamknij:
             zamknij()
         return {"zamykam": bool(zamknij)}
+
+    @app.get("/api/nowosci")
+    def co_nowego() -> dict:
+        return nowosci.nowosci()
+
+    @app.get("/api/ustawienia")
+    def ustawienia() -> dict:
+        return pamiec.ustawienia(probny)
+
+    @app.put("/api/ustawienia")
+    def zmien_ustawienia(z: Cialo) -> dict:
+        return pamiec.zmien(probny, z)
+
+    zgloszenia: deque[float] = deque(maxlen=BLEDY_NA_MINUTE)
+    zamek_zgloszen = threading.Lock()
+
+    @app.post("/api/blad-strony")
+    def blad_strony(z: Cialo) -> dict:
+        with zamek_zgloszen:
+            teraz = time.monotonic()
+            if len(zgloszenia) == BLEDY_NA_MINUTE and teraz - zgloszenia[0] < 60:
+                return {"zapisany": False}
+            zgloszenia.append(teraz)
+        try:
+            tajny = klucz.odczytaj()
+        except (BladUzytkownika, OSError):
+            tajny = None
+        gdzie, tekst = (zamaskuj(str(z.get(k) or ""), tajny) for k in ("gdzie", "tekst"))
+        log.error("Błąd strony, ekran %r: %r", gdzie[:200], tekst[:4000])
+        return {"zapisany": True}
+
+    @app.post("/api/otworz-folder")
+    def otworz_folder(z: Cialo) -> dict:
+        co = z.get("co")
+        if co not in FOLDERY:
+            raise dane.ZleDane("Nie ma takiego folderu w programie.")
+        f = FOLDERY[co]()
+        f.mkdir(parents=True, exist_ok=True)
+        system.otworz(f, zaznacz=f / "tester.log" if co == "dziennik" else None)
+        return {"sciezka": str(f)}
 
     # --- strategies
 
@@ -148,6 +180,8 @@ def utworz(
     def klocki() -> dict:
         return {
             "interwaly": list(INTERWALY_KLOCKOW),
+            # The strategy itself is counted among its variants.
+            "limity": {"warianty": MAKS_WARIANTOW - 1, "strategie": testy.MAKS_STRATEGII},
             "klocki": [
                 {
                     "id": k.id, "nurt": k.nurt, "nazwa": k.nazwa, "role": list(k.role),
@@ -155,6 +189,7 @@ def utworz(
                         {
                             "klucz": p.klucz, "nazwa": p.nazwa, "domyslna": p.domyslna, "min": p.min, "maks": p.maks,
                             "krok": p.krok, "opcje": [list(o) for o in p.opcje], "jednostka": p.jednostka,
+                            "opis": p.podpowiedz or None,
                         }
                         for p in k.parametry
                     ],
@@ -163,79 +198,78 @@ def utworz(
             ],
         }  # fmt: skip
 
-    @app.get("/api/strategie")
-    def strategie() -> list[dict]:
-        ostatnie: dict[str, dict] = {}
-        for x in _wyniki():
-            for s in x["strategie"]:
-                ostatnie.setdefault(
-                    s["skrot"], {"wynik": x["id"], "kiedy": x["kiedy"], "werdykt": s["werdykt"]}
+    def _moje_wyniki() -> tuple[list[dict], list[dict]]:
+        dobre, zle = wyniki.przejrzyj()
+        return [x for x in dobre if (x["dane"] == testy.PROBNE) == probny], zle
+
+    def _ostatnie() -> dict[str, dict]:
+        w: dict[str, dict] = {}
+        for x in _moje_wyniki()[0]:
+            for nr, s in enumerate(x["strategie"]):
+                w.setdefault(
+                    s["skrot"], {"wynik": x["id"], "nr": nr, "kiedy": x["kiedy"], "werdykt": s["werdykt"]}
                 )
-        w: list[dict] = []
-        for p in sorted(_folder_strategii().glob("*.json")):
-            try:
-                d, b = _pelna(json.loads(p.read_text(encoding="utf-8")))
-            except (ValueError, KeyError) as e:
-                w.append({"id": p.stem, "blad": f"Pliku {p.name} nie da się odczytać: {e}"})
-                continue
-            skrot = protokol.skrot_definicji(b.warianty[0])
-            w.append(
-                {
-                    "id": p.stem,
-                    "definicja": d,
-                    "opis": opisz(wczytaj(d)),
-                    "warianty": list(b.opisy),
-                    "ostatni": ostatnie.get(skrot),
-                }
-            )
         return w
+
+    @app.get("/api/strategie")
+    def lista_strategii() -> list[dict]:
+        return strategie.lista(_ostatnie())[0]
+
+    @app.get("/api/strategie/nieczytelne")
+    def nieczytelne_strategie() -> list[dict]:
+        return strategie.lista({})[1]
 
     @app.post("/api/opis")
     def opis(d: Cialo) -> dict:
         try:
-            pelna, b = _pelna(d)
-        except (ValueError, KeyError, TypeError, IndexError) as e:
-            return {"blad": str(e)}
+            pelna, b = strategie.pelna(d)
+        except ZlaStrategia as e:
+            return {"blad": str(e), "pole": getattr(e, "pole", None)}
         return {"opis": opisz(wczytaj(pelna)), "warianty": list(b.opisy)}
 
     @app.post("/api/strategie")
     def zapisz_strategie(z: Cialo) -> dict:
-        d, _ = _pelna(z.get("definicja") or {})
-        folder, stary = _folder_strategii(), z.get("id")
-        nazwy = {p.stem: p for p in folder.glob("*.json") if p.stem != stary}
-        for p in nazwy.values():
-            if json.loads(p.read_text(encoding="utf-8")).get("nazwa") == d["nazwa"]:
-                raise ZlaStrategia(f"Strategia „{d['nazwa']}” już istnieje. Zmień nazwę.")
-        id_ = stary or _id_z_nazwy(d["nazwa"])
-        if not stary:
-            podstawa, i = id_, 2
-            while id_ in nazwy:
-                id_, i = f"{podstawa}-{i}", i + 1
-        protokol.zapisz(_plik_strategii(id_), json.dumps(d, ensure_ascii=False, indent=2) + "\n")
-        return {"id": id_}
+        return {"id": strategie.zapisz(z.get("definicja") or {}, z.get("id") or None)}
+
+    @app.post("/api/strategie/przywroc-gotowe")
+    def przywroc_gotowe() -> dict:
+        return {"przywrocone": strategie.przywroc_gotowe()}
 
     @app.delete("/api/strategie/{id_}")
     def usun_strategie(id_: str) -> dict:
-        _plik_strategii(id_).unlink(missing_ok=True)
+        strategie.usun(id_)
         return {"id": id_}
+
+    @app.post("/api/strategie/{id_}/cofnij-usuniecie")
+    def cofnij_usuniecie(id_: str) -> dict:
+        return strategie.jedna(strategie.cofnij_usuniecie(id_), _ostatnie())
+
+    @app.post("/api/strategie/{id_}/oryginal")
+    def oryginal(id_: str) -> dict:
+        return strategie.jedna(strategie.oryginal(id_), _ostatnie())
+
+    @app.post("/api/strategie/{id_}/poprzednia")
+    def poprzednia(id_: str) -> dict:
+        return strategie.jedna(strategie.poprzednia(id_), _ostatnie())
 
     @app.get("/api/strategie/{id_}/plik")
     def plik_strategii(id_: str) -> Response:
-        p = _plik_strategii(id_)
-        if not p.exists():
-            raise ZlaStrategia("Nie ma takiej strategii.")
-        return _do_pobrania(p.read_text(encoding="utf-8"), p.name, "application/json")
+        return _do_pobrania(*strategie.tekst(id_), "application/json")
 
     # --- tests
 
     @app.get("/api/test")
     def test() -> dict:
-        stan_par = {} if probny else przeglad.stan_par(sciezki.dane())
-        k = Koszty()
+        m, k = Magazyn(sciezki.dane()), Koszty()
         return {
-            "pary": [{"para": p, "sa_dane": probny or p in stan_par} for p in SPREADY], "zakres": testy.zakres_mozliwy(probny),
+            "pary": [{"para": p, "sa_dane": probny or bool(m.pokrycie(p))} for p in SPREADY],
+            "zakres": testy.zakres_mozliwy(probny),
             "koszty": {"spread": k.spread, "poslizg": k.poslizg, "swap": k.swap}, "lata_nauki": testy.LATA_NAUKI,
         }  # fmt: skip
+
+    @app.post("/api/test/podglad")
+    def podglad(z: Cialo) -> dict:
+        return testy.podglad(z, probny=probny)
 
     @app.post("/api/test")
     def zacznij_test(z: Cialo) -> dict:
@@ -246,20 +280,29 @@ def utworz(
 
     # --- results
 
-    def _wyniki() -> list[dict]:
-        return [x for x in wyniki.lista() if (x["dane"] == testy.PROBNE) == probny]
-
     @app.get("/api/wyniki")
-    def lista_wynikow() -> list[dict]:
-        return _wyniki()
+    def lista_wynikow() -> dict:
+        dobre, zle = _moje_wyniki()
+        return {"wyniki": dobre, "nieczytelne": zle}
+
+    @app.post("/api/wyniki/plik")
+    async def wynik_z_pliku(z: Request) -> dict:
+        return {"id": wyniki.dodaj_z_pliku(await z.body(), probny=probny)}
 
     @app.get("/api/wyniki/{id_}")
     def wynik(id_: str) -> dict:
         w = wyniki.wczytaj(id_)
         return {
-            **{k: v for k, v in w.items() if k not in ("strategie", "badane")}, "id": id_, "sejf_mozliwy": "badane" in w and "sejf" not in w,
+            **{k: v for k, v in w.items() if k not in ("strategie", "badane")}, "id": id_,
+            "sejf_mozliwy": "badane" in w and "sejf" not in w,
             "strategie": [{k: v for k, v in s.items() if k != "transakcje"} for s in w["strategie"]],
         }  # fmt: skip
+
+    @app.post("/api/wyniki/{id_}/ukryj")
+    def ukryj(id_: str, z: Cialo) -> dict:
+        ukryty = bool(z.get("ukryty", True))
+        wyniki.ukryj(id_, ukryty)
+        return {"id": id_, "ukryty": ukryty}
 
     def _strategia(id_: str, nr: int) -> dict:
         s = wyniki.wczytaj(id_)["strategie"]
@@ -275,65 +318,39 @@ def utworz(
     @app.get("/api/wyniki/{id_}/{nr}/transakcje.csv")
     def transakcje_csv(id_: str, nr: int) -> Response:
         s = _strategia(id_, nr)
-        return _do_pobrania(
-            protokol.csv(s["transakcje"]), f"{_id_z_nazwy(s['nazwa'])}-transakcje.csv", "text/csv"
-        )
+        nazwa = f"{strategie.id_z_nazwy(s['nazwa'])}-transakcje.csv"
+        return _do_pobrania(protokol.csv(s["transakcje"]), nazwa, "text/csv")
 
     @app.get("/api/wyniki/{id_}/{nr}/strategia.json")
     def strategia_wyniku(id_: str, nr: int) -> Response:
         s = _strategia(id_, nr)
-        return _do_pobrania(
-            json.dumps(s["definicja"], ensure_ascii=False, indent=2),
-            f"{_id_z_nazwy(s['nazwa'])}.json",
-            "application/json",
-        )
+        tresc = json.dumps(s["definicja"], ensure_ascii=False, indent=2)
+        return _do_pobrania(tresc, f"{strategie.id_z_nazwy(s['nazwa'])}.json", "application/json")
 
     @app.get("/api/wyniki/{id_}/plik")
     def plik_wyniku(id_: str) -> Response:
-        return _do_pobrania(
-            json.dumps(wyniki.wczytaj(id_), ensure_ascii=False), f"wynik-{id_}.json", "application/json"
-        )
-
-    @app.post("/api/wyniki/plik")
-    async def wynik_z_pliku(z: Request) -> dict:
-        return {"id": wyniki.dodaj_z_pliku(await z.body())}
+        tresc = json.dumps(wyniki.wczytaj(id_), ensure_ascii=False)
+        return _do_pobrania(tresc, f"wynik-{id_}.json", "application/json")
 
     @app.get("/api/wyniki/{id_}/{nr}/transakcje/{i}/wykres")
-    def wykres(id_: str, nr: int, i: int, interwal: str = "") -> dict:
-        t = _strategia(id_, nr)["transakcje"]
-        if not 0 <= i < len(t):
+    def wykres_transakcji(
+        id_: str, nr: int, i: int, interwal: str = "", przed: int | None = None, po: int | None = None
+    ) -> dict:
+        s = _strategia(id_, nr)
+        if not 0 <= i < len(s["transakcje"]):
             raise wyniki.NieMaWyniku("Nie ma takiej transakcji.")
-        x = t[i]
-        syg = next(w for w in x["warunki"] if w["rola"] == "sygnal")
-        interwal = interwal or syg["interwal"]
-        if interwal not in INTERWALY:
-            raise ValueError("Nieznany interwał.")
-        krok = INTERWALY[interwal]
-        poczatek = min(
-            [x["sygnal_t"], *(p[1] for w in x["warunki"] if w["rola"] != "kontekst" for p in w["punkty"])]
-        )
-        do = x["wyjscie_t"] + 25 * krok
-        # The older end gives way: the trade itself always stays in view.
-        od = max(poczatek - 40 * krok, do - DLUGI * krok - 3 * 86400)
-        s = zloz(_m1(x["para"], od - 5 * 86400, do), interwal)
-        s_od = int(np.searchsorted(s.t, od))
-        return {
-            "transakcja": x, "interwal": interwal, "pip": s.pip,
-            "swiece": {"t": s.t[s_od:].tolist(), "znane": s.znane[s_od:].tolist(), **{k: getattr(s, k)[s_od:].round(6).tolist() for k in "ohlc"}},
-        }  # fmt: skip
-
-    def _m1(para: str, od: int, do: int) -> DaneM1:
-        if probny:
-            return _probne(para).do(do)
-        return wczytaj_m1(Magazyn(sciezki.dane()), para, max(od, czas.z_utc(testy.OD)), do)
+        w = wyniki.wczytaj(id_)
+        return wykres.wykres(w, s, s["transakcje"][i], interwal, przed, po, probny=probny)
 
     @app.post("/api/wyniki/{id_}/sejf")
     def sejf(id_: str) -> dict:
         w = wyniki.wczytaj(id_)
-        if probny or "badane" not in w:
+        if probny or "badane" not in w or w["dane"] != protokol.DANE:
             raise SejfZamkniety(
                 "Sejf jest tylko dla wyników policzonych w tym programie na prawdziwych cenach."
             )
+        if "sejf" in w:
+            raise SejfZamkniety("Dla tego wyniku sejf był już otwarty, a jego liczby są w tym wyniku.")
         badane = tuple(Badana(b["nazwa"], tuple(b["warianty"]), tuple(b["opisy"])) for b in w["badane"])
         zakres = Zakres(tuple(w["zakres"]["pary"]), w["zakres"]["od"], w["zakres"]["do"])
         k = w["koszty"]
@@ -348,43 +365,22 @@ def utworz(
             pr.postep("Otwieram sejf", 0.1)
             if not protokol.sejf_byl_otwarty(p, w):
                 protokol.zamroz(p, w)
-            return wyniki.zapisz(protokol.sejf_raz(p, w, sciezki.wyniki() / "program" / id_), id_)
+            folder = sciezki.wyniki() / "czesciowe" / f"sejf-{id_}"
+            return wyniki.zapisz(protokol.sejf_raz(p, w, folder), id_)
 
-        praca.zacznij("sejf", "Sejf: ostatnie trzy lata", otworz)
+        # An interrupted opening would still use up the only one there is.
+        praca.zacznij("sejf", "Sejf: ostatnie trzy lata", otworz, mozna_przerwac=False)
         return praca.stan()
 
     # --- data
 
     @app.get("/api/dane")
-    def dane() -> dict:
-        m, stany = Magazyn(sciezki.dane()), {} if probny else przeglad.stan_par(sciezki.dane())
-        wczoraj = int(time.time()) // 86400 * 86400
-        pary = []
-        for p in SPREADY:
-            pok = [] if probny else m.pokrycie(p)
-            braki = [] if probny else list(m.braki(p, czas.z_utc(M1_OD), wczoraj, 3650))
-            pary.append(
-                {
-                    "para": p, "pobrane": [[_data(z.od), _data(z.do)] for z in _scal(pok)], "stan": stany.get(p),
-                    "brakuje": [[_data(z.od), _data(z.do)] for z in braki], "brakuje_dni": sum(z.do - z.od for z in braki) // 86400,
-                }
-            )  # fmt: skip
-        limit = LicznikWywolan(sciezki.dane() / "limit_eodhd.json")
-        return {
-            "pary": pary, "klucz": klucz.odczytaj() is not None, "wywolania": limit.zuzyte(), "limit": LIMIT_DOBOWY, "folder": str(sciezki.dane()),
-        }  # fmt: skip
+    def ekran_danych() -> dict:
+        return dane.ekran(probny)
 
     @app.post("/api/klucz")
     def zapisz_klucz(z: Cialo) -> dict:
-        k = str(z.get("klucz") or "").strip()
-        if not re.fullmatch(r"[\w.-]{8,200}", k):
-            raise ValueError("To nie wygląda na klucz EODHD. Skopiuj go jeszcze raz ze swojego konta.")
-        sroda = int(time.time()) // 86400 * 86400
-        sroda -= ((sroda // 86400 + 1) % 7 or 7) * 86400  # last Wednesday that has ended
-        KlientEODHD(k, LicznikWywolan(sciezki.dane() / "limit_eodhd.json")).pobierz(
-            "EURGBP", "M1", sroda, sroda + 86400
-        )
-        klucz.zapisz(k)
+        dane.sprawdz_i_zapisz_klucz(z.get("klucz"))
         return {"klucz": True}
 
     @app.delete("/api/klucz")
@@ -395,56 +391,19 @@ def utworz(
     @app.post("/api/dane/pobierz")
     def pobierz(z: Cialo) -> dict:
         if probny:
-            raise ValueError("Tryb próbny działa na sztucznych cenach i niczego nie pobiera.")
-        pary = [p for p in SPREADY if p in set(z.get("pary") or SPREADY)]
-        praca.zacznij("dane", f"Pobieranie: {', '.join(pary)}", lambda p: _pobierz(p, pary))
+            raise dane.ZleDane("Tryb próbny działa na sztucznych cenach i niczego nie pobiera.")
+        pary = dane.pary_do_pobrania(z.get("pary"))
+        praca.zacznij("dane", f"Pobieranie: {', '.join(pary)}", lambda p: dane.pobierz(p, pary))
         return praca.stan()
 
     app.mount("/", StaticFiles(directory=STATYCZNE, html=True), name="strona")
     return app
 
 
-@lru_cache(2)
-def _probne(para: str) -> DaneM1:
-    return testy.PROBNE_CENY(para)
-
-
-def _scal(pok: list) -> list:  # type: ignore[type-arg]
-    w: list[Any] = []
-    for z in pok:
-        if w and z.od <= w[-1].do:
-            w[-1] = type(z)(w[-1].od, max(w[-1].do, z.do))
-        else:
-            w.append(z)
-    return w
-
-
 def _do_pobrania(tresc: str, nazwa: str, typ: str) -> Response:
+    # Headers hold only plain letters, and a strategy file may have any name.
     return Response(
         tresc,
         media_type=f"{typ}; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{nazwa}"'},
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(nazwa)}"},
     )
-
-
-def _pobierz(praca: Praca, pary: list[str]) -> None:
-    m, k = Magazyn(sciezki.dane()), _klient()
-    do = int(time.time()) // 86400 * 86400
-    for nazwa, interwal, od, start, ile in (
-        ("świece M1", "M1", M1_OD, 0.0, 0.7),
-        ("świece H1 do kontroli", "H1", H1_OD, 0.7, 0.1),
-    ):
-
-        def postep(
-            i: int, n: int, para: str, *, nazwa: str = nazwa, start: float = start, ile: float = ile
-        ) -> None:
-            praca.postep(f"Pobieram {nazwa}: {para}, {i} z {n}", start + ile * i / n)
-
-        praca.postep(f"Pobieram {nazwa}", start)
-        m.pobierz_braki(k, pary, czas.z_utc(od), do, interwal, MAKS_DNI[interwal], postep, praca.przerwana)
-        if praca.przerwana():
-            raise testy.Przerwane("Przerwano.")
-    praca.postep("Sprawdzam jakość i szukam luk", 0.8)
-    # The comparison of three pairs needs all of them, also those that were already here.
-    wszystkie = [p for p in SPREADY if m.pokrycie(p)]
-    przeglad.przejrzyj(sciezki.dane(), wszystkie, do, praca.pula)

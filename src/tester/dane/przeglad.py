@@ -87,8 +87,15 @@ def _trojkat(folder: Path, do: int) -> tuple[list[str], list[int]]:
 
 def przejrzyj(folder: Path, pary: Sequence[str], do: int, procesy: Executor) -> Przeglad:
     """Writes the days without entries and the state of every pair next to the data."""
-    troj = procesy.submit(_trojkat, folder, do) if set(TROJKAT) <= set(pary) else None
-    wyn = {p: f.result() for p, f in {p: procesy.submit(_para, folder, p, do) for p in pary}.items()}
+    m = Magazyn(folder)
+    # A pair may end earlier than the others. What is not here yet must not be noted as checked.
+    konce = {p: min(do, max((z.do for z in m.pokrycie(p)), default=do)) for p in pary}
+    troj = (
+        procesy.submit(_trojkat, folder, min(konce[p] for p in TROJKAT))
+        if set(TROJKAT) <= set(pary)
+        else None
+    )
+    wyn = {p: f.result() for p, f in {p: procesy.submit(_para, folder, p, konce[p]) for p in pary}.items()}
     wt, dni_t = troj.result() if troj else ([], [])
     zle, w = {}, ["# Kontrola danych M1 z EODHD", ""]
     for p, (linie, dni, _, stan) in wyn.items():
@@ -99,7 +106,8 @@ def przejrzyj(folder: Path, pary: Sequence[str], do: int, procesy: Executor) -> 
             f"- dni z niepewnymi cenami od 2021 (bez wejść, razem z wcześniejszymi dniami tygodnia): {len(zle[p])}",
             "",
         ]
-    Magazyn(folder).zapisz_zle_dni(do, zle)
+    for p, dni in zle.items():
+        m.zapisz_zle_dni(konce[p], {p: dni})
     stany = {**stan_par(folder), **{p: x[3] for p, x in wyn.items()}}
     zapisz_stan(folder, stany)
     return Przeglad("\n".join([*w, *wt]) + "\n", all(x[2] for x in wyn.values()), stany)

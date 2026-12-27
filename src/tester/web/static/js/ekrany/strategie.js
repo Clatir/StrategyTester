@@ -1,8 +1,9 @@
 import { pobierz, wyslij, usun } from '../api.js';
-import { el, pole, wybor, wymien, ogloś, raz, bladPola } from '../dom.js';
+import { el, pole, wybor, wymien, ogloś, raz, bladPola, dialog } from '../dom.js';
 import { naLiczbe, doPola, wariantow, odmien, liczba } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne } from '../bledy.js';
+import { pasuje, wedlugNurtu } from '../szukaj.js';
 import { edytorWariantow, poUsunieciuWarunku, poZmianieKlocka } from './warianty.js';
 
 const ROLE = [
@@ -12,6 +13,8 @@ const ROLE = [
 ];
 export const GODZINY = [['Londyn 02:00–04:40', ['02:00', '04:40']], ['Nowy Jork 07:00–10:00', ['07:00', '10:00']]];
 const ZLA_GODZINA = 'Wpisz godzinę w postaci 07:00.';
+// enough to recognise the block by; the rest is seen after choosing it
+const ustawieniaKlocka = ({ parametry: p }) => `Ustawienia: ${p.slice(0, 5).map((x) => x.nazwa).join(', ')}${p.length > 5 ? ` i jeszcze ${p.length - 5}` : ''}`;
 const dobraGodzina = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 
 let usunieta = null; // the strategy deleted last, for „Cofnij”
@@ -219,28 +222,52 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     return bylo > jest ? ' i jego zmiany w wariantach' : '';
   }
 
-  function klocekWybor(idp, rola, w, nr) {
-    const nurty = [...new Set(katalog.klocki.filter((k) => k.role.includes(rola)).map((k) => k.nurt))];
+  function zmienKlocek(rola, nr, w, nowy) {
     const droga = rola === 'sygnal' ? 'sygnal' : `${rola}.${nr}`;
-    return el('select', {
-      id: idp, value: w.klocek, 'data-droga': `${droga}.klocek`,
-      onchange: (e) => {
-        const [stary, nowy] = [w.klocek, e.target.value];
-        const przed = structuredClone(d.warianty);
-        const dawniej = klocekPrzedtem.get(`${droga}/${nowy}`);
-        klocekPrzedtem.set(`${droga}/${stary}`, { ustawienia: structuredClone(w.ustawienia), warianty: przed });
-        w.klocek = nowy;
-        poZmianieKlocka(d, rola, nr);
-        const po = JSON.stringify(d.warianty);
-        klocekPrzedtem.get(`${droga}/${stary}`).po = po;
-        let strata = straty(przed);
-        // going back to a block gives back its settings, and its variants when nothing else changed them
-        w.ustawienia = dawniej ? structuredClone(dawniej.ustawienia) : domyslne(nowy);
-        if (dawniej?.po === po) { d.warianty = structuredClone(dawniej.warianty); strata = ''; }
-        rysuj(null, { opis: `klocek „${nazwaKlocka(stary)}” zmieniono na „${nazwaKlocka(nowy)}”${strata ? `, zniknęły jego ustawienia${strata}` : ''}` });
-      },
-    }, nurty.map((n) => el('optgroup', { label: n }, katalog.klocki.filter((k) => k.nurt === n && k.role.includes(rola)).map((k) => el('option', { value: k.id }, k.nazwa)))));
+    const stary = w.klocek;
+    const przed = structuredClone(d.warianty);
+    const dawniej = klocekPrzedtem.get(`${droga}/${nowy}`);
+    klocekPrzedtem.set(`${droga}/${stary}`, { ustawienia: structuredClone(w.ustawienia), warianty: przed });
+    w.klocek = nowy;
+    poZmianieKlocka(d, rola, nr);
+    const po = JSON.stringify(d.warianty);
+    klocekPrzedtem.get(`${droga}/${stary}`).po = po;
+    let strata = straty(przed);
+    // going back to a block gives back its settings, and its variants when nothing else changed them
+    w.ustawienia = dawniej ? structuredClone(dawniej.ustawienia) : domyslne(nowy);
+    if (dawniej?.po === po) { d.warianty = structuredClone(dawniej.warianty); strata = ''; }
+    rysuj(null, { opis: `klocek „${nazwaKlocka(stary)}” zmieniono na „${nazwaKlocka(nowy)}”${strata ? `, zniknęły jego ustawienia${strata}` : ''}` });
   }
+
+  const klockiWedlugNurtu = (rola, szukane = '') => {
+    const dobre = katalog.klocki.filter((k) => k.role.includes(rola) && pasuje(szukane, k.nazwa, k.nurt, k.opis || '', ...k.parametry.map((p) => p.nazwa)));
+    return [...new Set(dobre.map((k) => k.nurt))].map((n) => [n, dobre.filter((k) => k.nurt === n)]);
+  };
+
+  /** All the blocks for one role in one window, with a search: the drop-down list alone is long. */
+  function szukajKlocka(rola, nr, w, nazwaRoli) {
+    const lista = el('div', { class: 'lista-klockow' });
+    let okno = null;
+    const wybierz = (id_) => { okno.close(); if (id_ !== w.klocek) zmienKlocek(rola, nr, w, id_); };
+    const pokazListe = (szukane) => {
+      const grupy = klockiWedlugNurtu(rola, szukane);
+      wymien(lista, grupy.length ? grupy.map(([n, k]) => el('section', {}, el('h3', {}, n), k.map((x) => el('button', { type: 'button', 'data-klocek': x.id, 'aria-pressed': String(x.id === w.klocek), onclick: () => wybierz(x.id) },
+        el('strong', {}, x.nazwa), el('span', { class: 'maly cichy' }, x.opis || ustawieniaKlocka(x))))))
+        : el('p', { class: 'cichy' }, 'Żaden klocek nie pasuje. Spróbuj krótszego słowa.'));
+    };
+    const pole_ = el('input', {
+      type: 'search', id: 'szukaj-klocka', autofocus: true, autocomplete: 'off', placeholder: 'nazwa, nurt albo ustawienie',
+      oninput: (e) => pokazListe(e.target.value),
+      onkeydown: (e) => { if (e.key === 'Enter' && pole_.value.trim()) { e.preventDefault(); lista.querySelector('button')?.click(); } },
+    });
+    pokazListe('');
+    okno = dialog({ tytul: `Wybierz klocek: ${nazwaRoli}`, klasa: 'srednie', tresc: [pole('Szukaj', pole_), lista], przyciski: (x) => el('button', { type: 'button', onclick: x }, 'Anuluj') });
+    okno.addEventListener('close', () => document.getElementById(`w-${rola}-${nr}-klocek`)?.focus());
+  }
+
+  const klocekWybor = (idp, rola, w, nr) => el('select', {
+    id: idp, value: w.klocek, 'data-droga': `${rola === 'sygnal' ? 'sygnal' : `${rola}.${nr}`}.klocek`, onchange: (e) => zmienKlocek(rola, nr, w, e.target.value),
+  }, klockiWedlugNurtu(rola).map(([n, k]) => el('optgroup', { label: n }, k.map((x) => el('option', { value: x.id }, x.nazwa)))));
 
   function kartaWarunku(rola, nazwaRoli, w, nr) {
     const baza = `w-${rola}-${nr}`;
@@ -250,7 +277,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       el('div', { class: 'warunek-gora' },
         el('div', { class: 'pole' }, el('span', { class: 'etykieta' }, 'Rola'), el('strong', {}, nazwaRoli)),
         el('div', { class: 'pole' }, el('span', { class: 'etykieta' }, 'Nurt'), el('span', {}, k?.nurt || '–')),
-        pole('Klocek', klocekWybor(`${baza}-klocek`, rola, w, nr)),
+        pole('Klocek', klocekWybor(`${baza}-klocek`, rola, w, nr), el('button', { type: 'button', class: 'maly', id: `${baza}-szukaj`, 'aria-label': `Szukaj klocka: ${nazwaRoli}`, onclick: () => szukajKlocka(rola, nr, w, nazwaRoli) }, 'Szukaj')),
         pole('Interwał', interwaly(`${baza}-interwal`, w.interwal, (x) => { w.interwal = x; }, `${droga}.interwal`)),
         rola === 'sygnal' ? null : el('button', {
           type: 'button', class: 'usun maly', 'aria-label': `Usuń: ${nazwaRoli} ${k?.nazwa || ''}`,
@@ -513,8 +540,9 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     const wracam = el('button', { type: 'button', id: 'cofnij-usuniecie', onclick: raz(async () => {
       blad.textContent = '';
       try {
-        await wyslij(`/api/strategie/${usunieta.id}/cofnij-usuniecie`);
-        const { id: stare, szkic } = usunieta;
+        // the program may give another file name, when the old one has been taken in the meantime
+        const { id: stare } = await wyslij(`/api/strategie/${usunieta.id}/cofnij-usuniecie`);
+        const { szkic } = usunieta;
         if (szkic) zapamietaj(`szkic:${stare}`, szkic);
         usunieta = null;
         await odswiezListe();
@@ -536,8 +564,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   // --- the list
 
   function ostatni(s) {
-    if (!s.ostatni) return el('div', { class: 'maly cichy' }, 'Jeszcze nie testowana.');
-    return el('div', { class: 'maly' }, 'Ostatni werdykt: ', el('a', { href: `#/wynik/${s.ostatni.wynik}/${s.ostatni.nr ?? 0}` }, s.ostatni.werdykt));
+    if (!s.ostatni) return 'jeszcze nie testowana';
+    return el('span', {}, 'ostatni werdykt: ', el('a', { href: `#/wynik/${s.ostatni.wynik}/${s.ostatni.nr ?? 0}` }, s.ostatni.werdykt));
   }
 
   const maSzkic = (x) => (otwarta && (id || 'nowa') === (x || 'nowa') ? brudny() : wspomnij(`szkic:${x || 'nowa'}`) !== null);
@@ -550,13 +578,14 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     const wiersz = (x, nazwa, ...reszta) => el('li', { class: otwarta && x === id ? 'wybrana' : null },
       el('a', { class: 'nazwa', id: `lista-${x || 'nowa'}`, href: `#/strategie/${x || 'nowa'}`, 'aria-current': otwarta && x === id ? 'true' : null }, nazwa),
       el('span', { class: 'maly szkic', 'data-szkic': x || '', hidden: !maSzkic(x) }, ' niezapisane zmiany'), reszta);
+    const pasujace = strategie.filter((s) => pasuje(szukaj.value, s.definicja.nazwa, s.opis));
     wymien(listaMiejsce,
       (otwarta && !id) || wspomnij('szkic:nowa') ? wiersz(null, 'Nowa strategia', el('div', { class: 'maly cichy' }, 'Jeszcze nie ma jej na dysku.')) : null,
-      strategie.map((s) => wiersz(s.id, s.definicja.nazwa,
-        el('div', { class: 'maly cichy skrot-opisu', title: s.opis }, s.opis),
-        el('div', { class: 'maly cichy' }, wariantow(s.definicja.warianty.length)),
-        ostatni(s))));
-    brakStrategii.hidden = Boolean(listaMiejsce.firstChild);
+      wedlugNurtu(pasujace, katalog.klocki).map(([nurt, s]) => [el('li', { class: 'nurt' }, el('h2', {}, nurt)),
+        s.map((x) => wiersz(x.id, x.definicja.nazwa, el('div', { class: 'maly cichy', title: x.opis }, wariantow(x.definicja.warianty.length), ' · ', ostatni(x))))]));
+    brakStrategii.hidden = strategie.length > 0 || otwarta;
+    nicNiePasuje.hidden = pasujace.length > 0 || !strategie.length;
+    poleSzukania.hidden = strategie.length < 6 && !szukaj.value;
   }
 
   function wczytajDo(ktora) {
@@ -593,6 +622,18 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     rysujListe();
   }
 
+  const szukaj = el('input', { type: 'search', id: 'szukaj-strategii', autocomplete: 'off', placeholder: 'nazwa albo słowo z opisu', oninput: () => rysujListe() });
+  const poleSzukania = pole('Szukaj strategii', szukaj);
+  const nicNiePasuje = el('p', { class: 'cichy', hidden: true }, 'Żadna strategia nie pasuje do wyszukiwania.');
+  const poPrzywroceniu = el('p', { class: 'maly', role: 'status' });
+  const przywroc = el('button', { type: 'button', class: 'maly', id: 'przywroc-gotowe', onclick: raz(async () => {
+    poPrzywroceniu.textContent = '';
+    try {
+      const n = (await wyslij('/api/strategie/przywroc-gotowe')).przywrocone.length;
+      await odswiezListe();
+      poPrzywroceniu.textContent = n ? `Wróciło na listę: ${liczba(n)} ${odmien(n, 'strategia', 'strategie', 'strategii')}.` : 'Niczego nie brakuje. Zmienione strategie zostają zmienione; oryginał przywraca przycisk w strategii.';
+    } catch (e) { poPrzywroceniu.textContent = e.message; }
+  }) }, 'Przywróć gotowe strategie');
   const brakStrategii = el('p', { class: 'pusto', hidden: true }, 'Nie ma jeszcze żadnej strategii. Ułóż ją obok i zapisz.');
   const bladPliku = el('p', { class: 'blad', role: 'alert' });
   const plik = el('input', { type: 'file', accept: '.json,application/json', class: 'sr', tabindex: -1, id: 'plik-strategii', 'aria-label': 'Plik strategii' });
@@ -616,7 +657,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   // the focused field must not hide under the panel at the bottom
   const pilnuj = new ResizeObserver(() => {
     const przyklejony = panel.isConnected && getComputedStyle(panel).position === 'sticky';
-    document.documentElement.style.setProperty('--panel', przyklejony ? `${panel.offsetHeight}px` : '0px');
+    document.documentElement.style.setProperty('--panel-dol', przyklejony ? `${panel.offsetHeight}px` : '0px');
   });
   pilnuj.observe(panel);
 
@@ -630,7 +671,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
         el('div', { class: 'przyciski' },
           el('a', { class: 'przycisk', href: '#/strategie/nowa', id: 'nowa' }, 'Nowa strategia'),
           el('button', { type: 'button', onclick: () => plik.click() }, 'Wczytaj z pliku'), plik),
-        bladPliku, listaMiejsce, brakStrategii),
+        bladPliku, poleSzukania, listaMiejsce, nicNiePasuje, brakStrategii,
+        el('div', { class: 'przyciski pod-lista' }, przywroc), poPrzywroceniu),
       edytor));
 
   if (zInnegoEkranu) {
@@ -648,6 +690,6 @@ export async function pokaz(miejsce, [wybrana], ctx) {
 
   return {
     zapisz, cofnij,
-    zamknij() { clearTimeout(zegar); pilnuj.disconnect(); document.documentElement.style.removeProperty('--panel'); },
+    zamknij() { clearTimeout(zegar); pilnuj.disconnect(); document.documentElement.style.removeProperty('--panel-dol'); },
   };
 }

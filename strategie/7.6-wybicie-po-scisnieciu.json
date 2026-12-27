@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "nazwa": "7.6 Wybicie po ściśnięciu",
+  "uzasadnienie": "Po najwęższym dniu z tygodnia zlecenia zbierają się po obu stronach ceny, więc odejście od otwarcia doby o połowę tego zakresu może potrwać do końca dnia.",
+  "kontekst": [
+    {"klocek": "sciesnienie", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "od_otwarcia", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H1"},
+  "godziny": [["18:00", "12:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"kontekst.0.ustawienia.uklad": "nr7"},
+    {"kontekst.0.ustawienia.uklad": "nr4"},
+    {"kontekst.0.ustawienia.uklad": "id"},
+    {"sygnal.ustawienia.k": 1},
+    {"sygnal.ustawienia.miara": "stretch", "sygnal.ustawienia.k": 1},
+    {"sygnal.ustawienia.miara": "dual"}
+  ]
+}

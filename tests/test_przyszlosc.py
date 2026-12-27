@@ -17,7 +17,7 @@ from tester.silnik import Koszty, Wyjscia, Zlecenia
 from tester.strategia import Plan, Rynek, budowniczy, wczytaj, zbuduj
 from tester.swiece import DaneM1, zloz
 
-STRATEGIE = sorted((Path(__file__).parent.parent / "strategie").glob("*.json"))
+STRATEGIE = sorted((Path(__file__).parent.parent / "strategie").glob("[0-9]*.json"))
 OD = z_ny("2020-01-05 17:00")
 
 

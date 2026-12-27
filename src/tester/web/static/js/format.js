@@ -45,7 +45,8 @@ export function odmien(n, jeden, kilka, wiele) {
 export const transakcji = (n) => `${liczba(n)} ${odmien(n, 'transakcja', 'transakcje', 'transakcji')}`;
 export const prob = (n) => `${liczba(n)} ${odmien(n, 'próba', 'próby', 'prób')}`;
 export const strategii = (n) => `${liczba(n)} ${odmien(n, 'strategia', 'strategie', 'strategii')}`;
-export const wariantow = (n) => (n ? `${liczba(n)} ${odmien(n, 'wariant', 'warianty', 'wariantów')} + wersja podstawowa` : 'bez wariantów');
+/** Without the basic version, which is always counted next to them. */
+export const wariantow = (n) => (n ? `${liczba(n)} ${odmien(n, 'wariant', 'warianty', 'wariantów')}` : 'bez wariantów');
 
 const strefa = (timeZone) => new Intl.DateTimeFormat('pl-PL', {
   timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',

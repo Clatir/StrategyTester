@@ -351,3 +351,49 @@ def test_silnik_wymaga_licznika_na_prawdziwych_cenach():
     d = replace(m1_z_cen(z_ny("2015-03-10 09:00"), plasko(1.1, 5)), prawdziwe=True)
     with pytest.raises(BezLicznika):
         bieg(d, zlec(od=z_ny("2015-03-10 09:00"), sl=1.099))
+
+
+def test_odwrocenie_pozycji_w_minucie_wyjscia():
+    """The exit and the opposite entry come from the same candle, so both happen at the same open."""
+    t = WTOREK + 300
+    wy = Wyjscia.stany(np.array([WTOREK - 3600, t]), [False, True], [False, False])
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 5), *plasko(1.1008, 5), (1.1008, 1.1008, 1.0950, 1.0960)])
+    w = bieg(d, zlec(sl=1.099), zlec(-1, od=t, sl=1.102, tp1=1.096), wyjscia=wy)
+    assert list(w.zlecenie) == [0, 1], w.odrzucone
+    assert w.wyjscie_t[0] == t == w.wejscie_t[1]
+
+
+def test_po_luce_przez_sl_mozna_wejsc_w_tej_samej_minucie():
+    t = WTOREK + 300
+    w = bieg(
+        m1_z_cen(WTOREK, [*plasko(1.1, 5), *plasko(1.0980, 5)]), zlec(sl=1.099), zlec(-1, od=t, sl=1.102)
+    )
+    assert list(w.zlecenie) == [0] and w.otwarta_od == t
+
+
+def test_sl_w_srodku_minuty_dalej_blokuje_wejscie_w_tej_minucie():
+    t = WTOREK + 300
+    d = m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1, 1.0985, 1.1), *plasko(1.1, 5)])
+    w = bieg(d, zlec(sl=1.099), zlec(-1, od=t, sl=1.102))
+    assert w.odrzucone["pozycja już otwarta"] == 1
+
+
+def test_sl_po_najgorszej_cenie_minuty():
+    """Long from 1.10015 with SL 1.0990: the minute falls to 1.0970, 20 pips below SL."""
+    ryzyko = 1.10015 - 1.0990
+    w = bieg(m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1, 1.0970, 1.0980)]), zlec(sl=1.099))
+    assert w.sl_gorzej[0] == pytest.approx(0.0020 / ryzyko)
+    # Half was already closed at TP1.
+    swiece = [*plasko(1.1, 5), (1.1, 1.1020, 1.1, 1.1), (1.1, 1.1, 1.0970, 1.0980)]
+    w = bieg(m1_z_cen(WTOREK, swiece), zlec(sl=1.099, tp1=1.101, tp2=1.11, udzial1=0.5))
+    assert w.sl_gorzej[0] == pytest.approx(0.0010 / ryzyko)
+    # Short: SL is hit by ask, which is one spread above the high.
+    w = bieg(m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1030, 1.1, 1.1)]), zlec(-1, sl=1.101))
+    assert w.sl_gorzej[0] == pytest.approx((1.1031 - 1.101) / (1.101 - (1.1 - 0.00005)))
+
+
+def test_sl_na_otwarciu_i_tp_nie_maja_gorszej_ceny():
+    w = bieg(m1_z_cen(WTOREK, [*plasko(1.1, 5), *plasko(1.0980, 5)]), zlec(sl=1.099))
+    assert list(w.sl_gorzej) == [0]
+    w = bieg(m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1020, 1.1, 1.1)]), zlec(sl=1.099, tp1=1.101))
+    assert list(w.sl_gorzej) == [0]

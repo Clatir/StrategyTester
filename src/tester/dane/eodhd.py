@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import datetime as dt
 import email.utils
-import json
 import logging
 import os
 import threading
@@ -20,6 +19,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
+from .. import pliki, zegar
 from .maskowanie import FiltrKlucza, zamaskuj
 from .zrodlo import SwieceSurowe
 
@@ -54,20 +54,27 @@ class LicznikWywolan:
         self._zamek = threading.Lock()
 
     def _dzis(self) -> str:
-        return dt.datetime.now(dt.UTC).date().isoformat()
+        return dt.datetime.fromtimestamp(zegar.teraz(), dt.UTC).date().isoformat()
 
     def zuzyte(self) -> int:
-        try:
-            stan = json.loads(self.plik.read_text())
-        except FileNotFoundError:
+        if not self.plik.exists():
             return 0
-        except ValueError:
+        try:
+            stan = pliki.czytaj_slownik(self.plik)
+            ile = int(stan["wywolania"])
+            return ile if stan["dzien"] == self._dzis() else 0
+        except (pliki.ZlyPlik, KeyError, TypeError, ValueError):
+            # What was used on another day does not matter any more.
+            if (
+                dt.datetime.fromtimestamp(self.plik.stat().st_mtime, dt.UTC).date().isoformat()
+                != self._dzis()
+            ):
+                return 0
             # A damaged counter must not hand out a fresh budget.
             raise LimitWywolan(
-                f"Plik licznika wywołań EODHD jest uszkodzony: {self.plik}. "
-                "Usuń go, jeśli limit nie jest zużyty."
+                f"Licznik dzisiejszych wywołań EODHD jest uszkodzony ({self.plik}). Naprawi się sam o północy UTC. "
+                "Jeśli wiesz, że dzisiejszy limit nie jest zużyty, usuń ten plik i pobieraj od razu."
             ) from None
-        return int(stan.get("wywolania", 0)) if stan.get("dzien") == self._dzis() else 0
 
     def dolicz(self, ile: int) -> None:
         with self._zamek:
@@ -79,10 +86,7 @@ class LicznikWywolan:
             raise LimitWywolan(
                 f"Dobowy limit {self.limit} wywołań EODHD jest wyczerpany. Pobieranie ruszy po północy UTC."
             )
-        self.plik.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.plik.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps({"dzien": self._dzis(), "wywolania": suma}))
-        os.replace(tmp, self.plik)
+        pliki.zapisz_json(self.plik, {"dzien": self._dzis(), "wywolania": suma})
 
 
 class KlientEODHD:
@@ -193,4 +197,4 @@ def _sekundy(wartosc: str | None, domyslnie: float) -> float:
         kiedy = email.utils.parsedate_to_datetime(wartosc)
     except ValueError:
         return domyslnie
-    return max(1.0, (kiedy - dt.datetime.now(dt.UTC)).total_seconds())
+    return max(1.0, kiedy.timestamp() - zegar.teraz())

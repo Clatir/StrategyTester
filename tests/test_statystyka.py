@@ -83,3 +83,23 @@ def test_dsr_zgodny_z_przykladem_z_publikacji():
 def test_obsuniecie_i_tygodniowe():
     assert st.obsuniecie(np.array([1.0, -2, 1, -2, 5])) == 3 and st.obsuniecie(np.array([-1.0, -1])) == 2
     assert list(st.tygodniowe(np.array([1.0, 2, -1]), np.array([5, 5, 7]), 4, 7)) == [0, 3, 0, -1]
+
+
+def test_mozliwe_obsuniecie_na_prostych_przypadkach():
+    r = np.array([1.0, -2, 1])
+    assert st.mozliwe_obsuniecie(r, np.array([7, 7, 7]), 7, 7) == {"mediana": 2.0, "p95": 2.0}
+    assert st.mozliwe_obsuniecie(np.ones(5), np.arange(5), 0, 4) == {"mediana": 0.0, "p95": 0.0}
+    assert st.mozliwe_obsuniecie(-np.ones(5), np.arange(5), 0, 4) == {"mediana": 5.0, "p95": 5.0}
+    # Two years with a single losing week: some orders draw it twice or never.
+    w = st.mozliwe_obsuniecie(np.array([-1.0]), np.array([50]), 0, 103)
+    assert w["mediana"] == 1.0 and w["p95"] == 3.0
+
+
+def test_mozliwe_obsuniecie_zgadza_sie_z_liczeniem_transakcja_po_transakcji():
+    g = np.random.default_rng(4)
+    tydzien = np.sort(g.integers(0, 30, 80))
+    r = np.where(g.random(80) < 0.4, 1.7, -1.0)
+    los = np.random.default_rng(9).integers(0, 30, (400, 30))
+    wprost = [st.obsuniecie(np.concatenate([r[tydzien == t] for t in x])) for x in los]
+    w = st.mozliwe_obsuniecie(r, tydzien, 0, 29, ziarno=9, probki=400)
+    assert (w["mediana"], w["p95"]) == pytest.approx(tuple(np.quantile(wprost, [0.5, 0.95])))

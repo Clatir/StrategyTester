@@ -266,14 +266,56 @@ def test_rok_wedlug_nowego_jorku():
 def test_serie_strat_i_czas_bez_szczytu():
     dzien = 86400
     t = {"r": np.array([1.0, -1, -1, -1, 4, -1]), "wyjscie_t": np.array([10, 20, 30, 40, 50, 60]) * dzien}
-    assert ocena.serie(t, 0, 365.25 * dzien) == {"straty": 3, "na_miesiac": 0.5, "bez_szczytu_dni": 315}
+    t["wejscie_t"] = np.array([1, 10, 19, 19, 50, 60]) * dzien
+    assert ocena.serie(t, 0, 365.25 * dzien) == {
+        "straty": 3, "naraz": 3, "na_miesiac": 0.5, "bez_szczytu_dni": 315,
+    }  # fmt: skip
     # Never above zero: waiting for the first high lasts from the beginning.
     assert (
-        ocena.serie({"r": np.array([-1.0, 0.5]), "wyjscie_t": np.array([10, 20]) * dzien}, 0, 100 * dzien)[
-            "bez_szczytu_dni"
-        ]
-        == 100
-    )
+        ocena.serie(
+            {"r": np.array([-1.0, 0.5]), "wejscie_t": np.array([10, 20]) * dzien, "wyjscie_t": np.array([10, 20]) * dzien},
+            0, 100 * dzien,
+        )["bez_szczytu_dni"] == 100
+    )  # fmt: skip
+
+
+def test_wynik_nie_moze_wisiec_na_jednym_ustawieniu():
+    w = [{"n": 5, "srednia": x} for x in (-0.1, 0.0, 0.1, 0.3)] + [{"n": 0, "srednia": None}]
+    okna = [
+        {"n": 10, "srednia": 0.1, "nauka_n": 50, "nauka_srednia": 0.4},
+        {"n": 30, "srednia": -0.1, "nauka_n": 90, "nauka_srednia": 0.2},
+        {"n": 0, "srednia": None, "nauka_n": 99, "nauka_srednia": 9.0},
+    ]
+    x = ocena.ustawienia(w, okna)
+    assert (x["ile"], x["bez_transakcji"], x["nad_zerem"]) == (4, 1, 2)
+    assert x["mediana"] == pytest.approx(0.05)
+    assert (x["nauka"], x["test"]) == (pytest.approx(0.25), pytest.approx(-0.05))
+
+
+def test_pozniejsze_wejscie_i_najgorszy_sl(wynik, ustawienia):
+    _, licz, w, _ = wynik
+    for x in w["strategie"]:
+        assert [y["minuty"] for y in x["pozniej"]] == [5, 15, 60]
+        assert all(0 < y["n"] <= x["n"] * 1.2 for y in x["pozniej"])
+        assert x["koszty"]["sl_najgorzej"] < x["srednia"]
+        assert x["obsuniecie_mozliwe"]["p95"] > x["obsuniecie_mozliwe"]["mediana"] > 0
+        assert x["ustawienia"]["ile"] == len(x["warianty"])
+    wpisy = [y for y in licz.licznik.wpisy() if y["typ"] == "start" and y["rodzaj"] == "opoznienie"]
+    assert {y["opoznienie"] for y in wpisy} == {5, 15, 60}
+
+
+def test_opoznienie_przesuwa_wejscie_a_za_dlugie_wygasa(wynik, ustawienia):
+    from tester.przebieg import policz_pare
+    from tester.strategia import wczytaj
+
+    s, m1 = wczytaj(wynik[0][0].warianty[0]), zrodlo("EURUSD")
+    plany = {m: policz_pare(s, m1, ustawienia.koszty, straznik=False, opoznienie=m) for m in (0, 15, 100_000)}
+    a, b, c = (plany[m].transakcje for m in (0, 15, 100_000))
+    assert len(c) == 0 and c.odrzucone["wygasło"] + c.odrzucone["SL przed wejściem"] > 0
+    wspolne, i, j = np.intersect1d(a.zlecenie, b.zlecenie, return_indices=True)
+    rynkowe = np.isnan(plany[0].plan.zlecenia.limit[wspolne])
+    assert rynkowe.any() and (b.wejscie_t[j] >= a.wejscie_t[i]).all()
+    assert (b.wejscie_t[j] - a.sygnal_t[i] >= 15 * 60)[rynkowe].all()
 
 
 def test_skad_pochodzi_wynik():

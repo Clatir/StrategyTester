@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "8.8 Seria spadków",
+  "uzasadnienie": "Kilka spadków z rzędu w trendzie wzrostowym zostawia mało sprzedających, a kupujący zgodnie z trendem dostają lepszą cenę.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "serie", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.ile": 4},
+    {"sygnal.ustawienia.ile": 5},
+    {"sygnal.ustawienia.srednia": 10},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100}
+  ]
+}

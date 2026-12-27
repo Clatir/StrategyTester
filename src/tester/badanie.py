@@ -36,6 +36,7 @@ MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is bett
 PRZERWA = 7 * 86400  # between learning and test; longer than the longest possible trade
 SPREADY = (0.0, 0.5, 2.0, 3.0)
 STRES = 1.5
+OPOZNIENIA = (5, 15, 60)  # minutes: does it still work when a person needs time to react?
 MAKS_WARIANTOW = 20
 
 Postep = Callable[[str, int, int], None]
@@ -173,11 +174,14 @@ class Liczenie:
         if not self.licznik:
             return True
         byly = {
-            (w["rodzaj"], w["zasady"], skrot(w["koszty"]))
+            (w["rodzaj"], w["zasady"], skrot(w["koszty"]), w.get("opoznienie", 0))
             for w in self.licznik.wpisy()
             if w["typ"] == "start" and w["zakres"] == self.u.zakres.slownik()
         }
-        moje = {(r, skrot_definicji(_pelna(p.definicja)), skrot(p.koszty.slownik())) for r, _, p in prace}
+        moje = {
+            (r, skrot_definicji(_pelna(p.definicja)), skrot(p.koszty.slownik()), p.opoznienie)
+            for r, _, p in prace
+        }
         return moje <= byly
 
     def _policz(self, etap: str, prace: Sequence, zadania: dict[str, Zadanie], pliki: dict) -> dict:
@@ -212,7 +216,7 @@ class Liczenie:
             return None
         return self.licznik.rozpocznij(
             rodzaj, strategia, _pelna(p.definicja), zakres=self.u.zakres.slownik(),
-            koszty=p.koszty.slownik(), dane=self.dane, ziarno=p.ziarno,
+            koszty=p.koszty.slownik(), dane=self.dane, ziarno=p.ziarno, opoznienie=p.opoznienie,
         )  # fmt: skip
 
     def _po_kolei(self, zad: dict[str, Zadanie]):
@@ -385,6 +389,8 @@ def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tu
     yield ("zero", v), "koszty", Praca("przebieg", d, Koszty.zero(u.koszty.wykres), False)
     for k in SPREADY:
         yield ("spread", v, k), "koszty", Praca("przebieg", d, u.koszty.ze_spreadem_razy(k), False)
+    for m in OPOZNIENIA:
+        yield ("pozniej", v, m), "opoznienie", Praca("przebieg", d, u.koszty, False, opoznienie=m)
     for rola, nr in klocki(d):
         bez = bez_klocka(d, rola, nr)
         if bez is not None:
@@ -421,8 +427,10 @@ def _strategia(
         "n": len(r), "przedzial": _liczby(niep), "srednia": niep.srednia, "suma": float(r.sum()),
         "trafne": float((r > 0).mean()) if len(r) else None, "obsuniecie": st.obsuniecie(r),
         "sharpe_tyg": st.sharpe(tygodniowe), "dsr": st.dsr(tygodniowe, np.array(sharpe), proby),
+        "obsuniecie_mozliwe": st.mozliwe_obsuniecie(r, t, *tyg, ziarno=u.ziarno),
         "losowe": _losowe(niep.srednia, [w for v in uzyte for w in dod[i, "losowe", v].values()]),
-        "koszty": {"razy_1_5": _srednia(sklejone(lambda v: ("stres", v))), "srednio_w_r": _koszt(x)},
+        "koszty": {"razy_1_5": _srednia(sklejone(lambda v: ("stres", v))), "srednio_w_r": _koszt(x),
+                   "sl_najgorzej": float((r - x["sl_gorzej"]).mean()) if len(r) else None},
         "okna": [
             {"od": od, "do": do, "wariant": v, "opis": b.opisy[v], **_okno(tabele[v], x, od, do, u.przerwa)}
             for (od, do), v in zip(u.okna, wybor, strict=True)
@@ -440,7 +448,7 @@ def _strategia(
         "odpornosc": ocena.odpornosc(x, niep),
         "serie": ocena.serie(x, u.okna[0][0], u.okna[-1][1]),
         "transakcje": _transakcje(x, {v: dod[i, "losowe", v] for v in uzyte}),
-        "wklad": [],
+        "wklad": [], "pozniej": [],
         # What the same rule of choice would trade after the last window: the version for the vault.
         "koncowy": wybierz(tabele, [(u.zakres.do + u.przerwa, 0)], u.przerwa)[0],
     }  # fmt: skip
@@ -450,7 +458,11 @@ def _strategia(
             "bez": _srednia(sklejone(lambda v: ("zero", v))), "spready": sorted(spready.items()),
             "prog_spreadu": ocena.prog_spreadu(spready),
         }  # fmt: skip
+        for m in OPOZNIENIA:
+            y = sklejone(partial(_klucz, "pozniej", m))
+            wynik["pozniej"].append({"minuty": m, "n": len(y["r"]), "srednia": _srednia(y)})
         wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone)
+    wynik["ustawienia"] = ocena.ustawienia(wynik["warianty"], wynik["okna"])
     return wynik
 
 
@@ -543,7 +555,7 @@ def _transakcje(x: dict, losowe: dict[int, dict]) -> list[dict]:
     for a in range(len(x["r"])):
         w = {}
         for k, v in x.items():
-            if k in ("zlecenie", "powod"):
+            if k in ("zlecenie", "powod", "sl_gorzej"):
                 continue
             y = v[a].item() if hasattr(v[a], "item") else v[a]
             w[k] = None if isinstance(y, float) and not np.isfinite(y) else y

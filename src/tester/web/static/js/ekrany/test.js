@@ -3,6 +3,7 @@ import { el, pole, wybor, wymien, raz, bladPola } from '../dom.js';
 import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strategii, wariantow } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { panelPostepu, wstawPanel } from '../postep.js';
+import { pasuje, wedlugNurtu } from '../szukaj.js';
 
 const NAJWYZSZY_KOSZT = 50;
 const ZLY_KOSZT = `Wpisz liczbę od 0 do ${NAJWYZSZY_KOSZT}, np. 1,2.`;
@@ -18,7 +19,8 @@ export function powtorz({ strategie, pary, wszystkiePary, od, do_, koszty, waria
 }
 
 export async function pokaz(miejsce, [wskazana], ctx) {
-  const [ust, lista] = await Promise.all([pobierz('/api/test'), pobierz('/api/strategie')]);
+  const [ust, lista, katalog] = await Promise.all([pobierz('/api/test'), pobierz('/api/strategie'), pobierz('/api/klocki')]);
+  const najwyzej = katalog.limity?.strategie ?? Infinity;
   ctx.wstaw();
   const dobre = lista.filter((s) => s.definicja);
   const { probny } = ctx.stan || {};
@@ -58,9 +60,10 @@ export async function pokaz(miejsce, [wskazana], ctx) {
 
   function powodStartu() {
     if (trwa) return 'Poczekaj, aż skończy się trwająca praca, albo ją przerwij.';
+    if (!ust.pary.some((p) => p.sa_dane)) return 'Najpierw pobierz ceny na ekranie „Dane”.';
     if (!dobre.length) return 'Najpierw ułóż strategię.';
     if (!wybrane().length) return 'Zaznacz co najmniej jedną strategię.';
-    if (!ust.pary.some((p) => p.sa_dane)) return 'Najpierw pobierz ceny na ekranie „Dane”.';
+    if (wybrane().length > najwyzej) return `Zaznaczono ${liczba(wybrane().length)} strategii, a jeden test przyjmie najwyżej ${liczba(najwyzej)}.`;
     if (!pary().length) return 'Zaznacz co najmniej jedną parę.';
     if (formularz.querySelector('[aria-invalid]')) return 'Popraw zaznaczone pola.';
     return zServera;
@@ -79,6 +82,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
       koszty: JSON.stringify(w.koszty) === JSON.stringify(domyslne.koszty) ? null : w.koszty,
     });
     const bez = !zWariantami();
+    ileWybranych.textContent = `zaznaczone: ${liczba(wybrane().length)}`;
     warianty.disabled = bez;
     warianty.checked = w.warianty && !bez;
     powodWariantow.textContent = !wybrane().length ? 'Najpierw zaznacz strategię.' : bez ? 'Zaznaczone strategie nie mają wariantów.' : '';
@@ -102,14 +106,15 @@ export async function pokaz(miejsce, [wskazana], ctx) {
     }
     if (moje !== pytanie || !ctx.zywy()) return;
     const teraz = ctx.stan?.proby;
+    const dokladnie = o.najmniej === undefined || o.najmniej === o.nowe_proby;
     const ile = o.nowe_proby
-      ? `Licznik prób wzrośnie o ${liczba(o.nowe_proby)}${Number.isFinite(teraz) ? ` (teraz ${liczba(teraz)})` : ''} i już nie spadnie, także gdy przerwiesz test.`
+      ? `Licznik prób wzrośnie ${dokladnie ? `o ${liczba(o.nowe_proby)}` : `najwyżej o ${liczba(o.nowe_proby)}, a co najmniej o ${liczba(o.najmniej)}`}${Number.isFinite(teraz) ? ` (teraz ${liczba(teraz)})` : ''} i już nie spadnie, także gdy przerwiesz test.`
       : 'Licznik prób się nie zmieni: to wszystko było już liczone.';
     start.textContent = o.juz_liczony ? 'Policz jeszcze raz' : 'Uruchom test';
     wymien(podsumowanie,
       el('p', {}, el('strong', {}, ile)),
       o.juz_liczony ? el('p', {}, 'Ten sam test ma już wynik. ', el('a', { href: `#/wynik/${o.juz_liczony}/0`, id: 'gotowy-wynik' }, 'Otwórz go')) : null,
-      el('p', { class: 'maly cichy' }, `${strategii(o.strategie ?? wybrane().length)}, ${liczba(pary().length)} ${odmien(pary().length, 'para', 'pary', 'par')}. Próby to także wersje kontrolne, na przykład bez jednego z klocków.`));
+      el('p', { class: 'maly cichy' }, `${strategii(o.strategie ?? wybrane().length)}, ${liczba(pary().length)} ${odmien(pary().length, 'para', 'pary', 'par')}. Próby to także wersje kontrolne, na przykład bez jednego z klocków.${dokladnie ? '' : ' Ile dokładnie, zależy od tego, które warianty okażą się najlepsze.'}`));
   }
 
   function przyPolu(e) {
@@ -237,25 +242,35 @@ export async function pokaz(miejsce, [wskazana], ctx) {
         const link = el('a', { class: 'przycisk glowny', href: `#/wynik/${p.wynik}/0`, id: 'zobacz-wynik' }, 'Zobacz wynik');
         wymien(postep, el('p', {}, el('strong', {}, 'Test gotowy.')), link);
         if (fokus) link.focus();
-      } else wymien(postep, el('p', { class: p.stan === 'blad' ? 'blad' : '' }, p.stan === 'przerwane' ? 'Test przerwany. Policzone próby zostały w liczniku.' : p.komunikat));
+      } else wymien(postep, el('p', { class: p.stan === 'blad' ? 'blad' : '' }, p.stan === 'przerwane' ? 'Test przerwany. Próby zostały w liczniku, a policzone części są zachowane: ten sam test ruszy od nich dalej.' : p.komunikat));
       if (fokus && p.stan !== 'gotowe') start.focus();
     }
     pokazane = klucz;
     if (koniec) zmieniono();
   }
 
+  const szukaj = el('input', { type: 'search', id: 'szukaj-strategii', autocomplete: 'off', placeholder: 'nazwa albo słowo z opisu', oninput: () => rysujStrategie() });
+  const ileWybranych = el('span', { class: 'maly cichy', role: 'status', id: 'ile-wybranych' });
+  const listaStrategii = el('div', { class: dobre.length > 10 ? 'wybor-strategii' : null });
+  function rysujStrategie() {
+    // chosen ones stay in view whatever is being looked for
+    const widoczne = dobre.filter((s) => w.strategie.has(s.id) || pasuje(szukaj.value, s.definicja.nazwa, s.opis));
+    wymien(listaStrategii, wedlugNurtu(widoczne, katalog.klocki).map(([nurt, x]) => [el('h3', {}, nurt), x.map((s) => wybor([s.definicja.nazwa, el('span', { class: 'cichy maly' }, ` · ${wariantow(s.definicja.warianty.length)}`)], {
+      id: `strategia-${s.id}`, checked: w.strategie.has(s.id),
+      onchange: (e) => { if (e.target.checked) w.strategie.add(s.id); else w.strategie.delete(s.id); zmieniono(); },
+    }))]));
+  }
+  rysujStrategie();
+
   const bezDanych = ust.pary.filter((p) => !p.sa_dane);
   wymien(formularz,
     el('div', { class: 'dwie' },
       el('div', { class: 'blok' },
         el('fieldset', { 'data-droga': 'strategie' }, el('legend', {}, 'Strategie'),
-          dobre.map((s) => wybor([s.definicja.nazwa, el('span', { class: 'cichy maly' }, ` · ${wariantow(s.definicja.warianty.length)}`)], {
-            id: `strategia-${s.id}`, checked: w.strategie.has(s.id),
-            onchange: (e) => { if (e.target.checked) w.strategie.add(s.id); else w.strategie.delete(s.id); zmieniono(); },
-          }))),
+          dobre.length > 10 ? el('div', { class: 'rzad' }, pole('Szukaj strategii', szukaj), ileWybranych) : null, listaStrategii),
         el('fieldset', {}, el('legend', {}, 'Warianty'),
           el('label', { class: 'wybor' }, warianty, el('span', {}, 'Sprawdź też warianty')), powodWariantow,
-          el('p', { class: 'maly cichy' }, `Pierwsze ${liczba(ust.lata_nauki)} ${odmien(ust.lata_nauki, 'rok służy', 'lata służą', 'lat służy')} wtedy tylko do nauki: na nich program wybiera wariant, a wynik liczy od następnego roku.`)),
+          el('p', { class: 'maly cichy' }, `Program liczy wtedy wersję podstawową i każdy wariant. Pierwsze ${liczba(ust.lata_nauki)} ${odmien(ust.lata_nauki, 'rok służy', 'lata służą', 'lat służy')} tylko do nauki: na nich program wybiera wariant, a wynik liczy od następnego roku.`)),
         el('fieldset', { 'data-droga': 'pary', id: 'pary' }, el('legend', {}, 'Pary'),
           el('div', { class: 'formacje' }, ust.pary.map((p) => wybor(p.sa_dane ? p.para : `${p.para} (brak danych)`, {
             id: `para-${p.para}`, checked: p.sa_dane && !odznaczone.has(p.para), disabled: !p.sa_dane,
@@ -269,7 +284,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
       el('div', {},
         el('div', { class: 'blok' },
           el('h2', {}, 'Koszty'),
-          el('p', { class: 'maly cichy' }, 'To założenia, a nie dane Twojego brokera. Koszty są zawsze włączone.'),
+          el('p', { class: 'maly cichy' }, 'To założenia, a nie dane Twojego brokera. Koszty są zawsze włączone. Broker bierze prowizję? Dolicz ją do spreadu.'),
           kosztyMiejsce,
           el('p', {}, el('button', { type: 'button', class: 'maly', id: 'koszty-domyslne', onclick: () => { w.koszty = structuredClone(domyslne.koszty); koszty(); zmieniono(); } }, 'Przywróć domyślne'))),
         el('div', { class: 'blok' },

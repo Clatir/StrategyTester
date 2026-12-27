@@ -58,7 +58,8 @@ export function ogloś(tekst) {
 export function bladPola(kontrolka, tekst) {
   const id = `${kontrolka.id}-blad`;
   const miejsce = kontrolka.closest('.pole, .zmiana, fieldset') || kontrolka.parentElement;
-  let opis = document.getElementById(id) || miejsce.querySelector(`[id="${CSS.escape(id)}"]`);
+  // the field may be a part of a view that is not on the page yet
+  let opis = miejsce?.querySelector(`[id="${CSS.escape(id)}"]`);
   const inne = (kontrolka.getAttribute('aria-describedby') || '').split(' ').filter((x) => x && x !== id);
   if (tekst) {
     if (!opis) { opis = el('p', { class: 'blad-pola', id }); miejsce.append(opis); }

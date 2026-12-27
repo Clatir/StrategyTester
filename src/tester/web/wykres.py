@@ -108,8 +108,9 @@ def _kroczacy(w: dict, s: dict, x: dict, probny: bool) -> list[list]:
     """
     d = s["warianty"][x["wariant"]]["definicja"]
     strategia = wczytaj(d)
-    if not strategia.sygnal.klocek.wyjscia and strategia.sl["typ"] in ("sygnal", "atr"):
-        return []
+    z_sygnalu = strategia.sygnal.klocek.wyjscia and strategia.tp["typ"] == "sygnal"
+    if strategia.sl["typ"] in ("sygnal", "atr") and not z_sygnalu:
+        return []  # most strategies have none, and finding out from the plan takes seconds
     wy = _wyjscia(json.dumps(d, sort_keys=True), x["para"], w["zakres"]["od"], w["zakres"]["do"], probny)
     k, sl = x["kier"], x["sl"]
     poziomy = wy.sl_long if k > 0 else wy.sl_short

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 
 import numpy as np
 
@@ -51,6 +51,10 @@ class Zdarzenia:
             if p.name not in ("rodzaje", "punkty", "pominiete")
         }
         return Zdarzenia(**zmiany, rodzaje=self.rodzaje, punkty=self.punkty, pominiete=self.pominiete)
+
+    def bez_strefy(self) -> Zdarzenia:
+        n = len(self)
+        return replace(self, strefa_od=np.full(n, -np.inf), strefa_do=np.full(n, np.inf))
 
     def rowne_do(self, inne: Zdarzenia, chwila: int) -> bool:
         """Same events known up to `chwila`? A later invalidation counts as not known yet."""
@@ -132,12 +136,19 @@ class Klocek:
     # Id of the only signal block these settings make sense with, or None.
     wymaga_sygnalu: Callable[[dict], str | None] | None = None
     bez_sygnalu: Callable[[dict], dict] | None = None  # settings of the same block when that signal is gone
+    # As a signal the event stands at a price, as a context it only says what has happened before.
+    kontekst_bez_strefy: bool = False
     # True: the signal is only an hour that comes every working day. Random strategies then draw other
     # hours, because the same hour in another week would be the same strategy.
     zegar: Callable[[dict], bool] | None = None
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
-    opis_sl: str = ""
-    opis_tp: str = ""
+    opis_sl: str | Callable[[dict], str] = ""  # a function when one sentence does not fit every setting
+    opis_tp: str | Callable[[dict], str] = ""
+
+    def opis_poziomu(self, ktory: str, p: dict) -> str:
+        """`ktory`: "sl" or "tp"."""
+        x = self.opis_sl if ktory == "sl" else self.opis_tp
+        return x.format(**p) if isinstance(x, str) else x(p)
 
     def ustawienia(self, podane: dict | None = None) -> dict:
         """Defaults overridden by given settings, checked against the allowed range."""

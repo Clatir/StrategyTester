@@ -15,7 +15,7 @@ from .wersja import skrot_zasad, wersja_kodu
 
 # What counts as a separate idea tried on the data. The rest only checks an existing one.
 PROBY = ("wariant", "ablacja")
-RODZAJE = (*PROBY, "koszty", "losowe", "sejf")
+RODZAJE = (*PROBY, "koszty", "losowe", "opoznienie", "sejf")
 
 
 class BezLicznika(Exception):
@@ -76,6 +76,7 @@ class Licznik:
         koszty: dict,
         dane: str,
         ziarno: int = 0,
+        opoznienie: int = 0,
     ) -> Proba:
         """Called before anything is computed."""
         if rodzaj not in RODZAJE:
@@ -96,7 +97,7 @@ class Licznik:
                 {
                     "typ": "start", "nr": nr, "rodzaj": rodzaj, "strategia": strategia, "zasady": zasady,
                     "definicja": definicja, "zakres": zakres, "koszty": koszty, "dane": dane, "ziarno": ziarno,
-                    "kod": wersja_kodu(), "kod_zasad": kod_zasad,
+                    "kod": wersja_kodu(), "kod_zasad": kod_zasad, **({"opoznienie": opoznienie} if opoznienie else {}),
                 }
             )  # fmt: skip
             return Proba(nr, str(self.historia.plik), str(self.historia.swiadkowie[-1]))

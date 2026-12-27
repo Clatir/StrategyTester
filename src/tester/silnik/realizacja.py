@@ -50,6 +50,7 @@ class Transakcje:
     koszt_poslizg: np.ndarray
     koszt_swap: np.ndarray
     przez_luke: np.ndarray
+    sl_gorzej: np.ndarray  # further loss in R if SL had filled at the worst price of its minute
     odrzucone: dict[str, int]
     otwarta_od: int | None  # entry of a position still open when the data end
 
@@ -149,6 +150,7 @@ def _prowadz(
                 cena_wy, powod = otw, CZAS
             elif j >= 0 and w_stan[j]:
                 cena_wy, powod = otw, SYGNAL
+        na_otwarciu = powod >= 0
         if powod < 0:
             licz_tp = not (limit and i == i0)
             dobra = (h[i] if k > 0 else l[i]) + d_wy
@@ -160,11 +162,11 @@ def _prowadz(
                     k_spread += udzial1 * (d_bid[i] + d_ask[i]) / 2
                     reszta, i1 = 1.0 - udzial1, i
                     if reszta <= 0:
-                        return i, tp1, TP, -1, wynik, k_spread, k_posl, k_swap, przez
+                        return i, tp1, TP, -1, wynik, k_spread, k_posl, k_swap, przez, False
                 if not byl_sl and k * (dobra - tp2) >= -EPS:
                     wynik += reszta * k * (tp2 - cena)
                     k_spread += reszta * (d_bid[i] + d_ask[i]) / 2
-                    return i, tp2, TP, i1, wynik, k_spread, k_posl, k_swap, przez
+                    return i, tp2, TP, i1, wynik, k_spread, k_posl, k_swap, przez, False
             if byl_sl:
                 cena_wy, powod = stop, powod_sl
         if powod >= 0:
@@ -172,8 +174,8 @@ def _prowadz(
             wynik += reszta * k * (cena_wy - cena)
             k_spread += reszta * (d_bid[i] + d_ask[i]) / 2
             k_posl += reszta * posl
-            return i, cena_wy, powod, i1, wynik, k_spread, k_posl, k_swap, przez
-    return -1, np.nan, -1, i1, wynik, k_spread, k_posl, k_swap, przez
+            return i, cena_wy, powod, i1, wynik, k_spread, k_posl, k_swap, przez, na_otwarciu
+    return -1, np.nan, -1, i1, wynik, k_spread, k_posl, k_swap, przez, False
 
 
 @njit(cache=True)
@@ -197,7 +199,7 @@ def _pozycje(
     z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s,
 ):  # fmt: skip
     """One position at a time. Rows of the result follow the entry order."""
-    calk, ulam = np.empty((len(kolej), 5), np.int64), np.empty((len(kolej), 5))
+    calk, ulam = np.empty((len(kolej), 6), np.int64), np.empty((len(kolej), 5))
     ile, wolne_od, zajete, otwarta = 0, -1, 0, -1
     for a in kolej:
         if we[a] <= wolne_od:
@@ -212,8 +214,10 @@ def _pozycje(
         if w[0] < 0:
             otwarta, wolne_od = we[a], len(t)
             continue
-        wolne_od = w[0]
+        # Closed at the open: the rest of that minute is free for the next position.
+        wolne_od = w[0] - 1 if w[9] else w[0]
         calk[ile, 0], calk[ile, 1], calk[ile, 2], calk[ile, 3], calk[ile, 4] = a, w[0], w[2], w[3], int(w[8])
+        calk[ile, 5] = int(w[9])
         ulam[ile, 0], ulam[ile, 1], ulam[ile, 2], ulam[ile, 3], ulam[ile, 4] = w[1], w[4], w[5], w[6], w[7]
         ile += 1
     return calk[:ile], ulam[:ile], zajete, otwarta
@@ -261,7 +265,10 @@ def symuluj(
     )  # fmt: skip
     a, wyj, i1 = calk[:, 0], calk[:, 1], calk[:, 3]
     cena, sl, tp1, tp2 = ceny[a].T
-    ryzyko = z.kier[a] * (cena - sl)
+    k, ryzyko = z.kier[a], z.kier[a] * (cena - sl)
+    najgorsza = np.where(k > 0, d.l[wyj] - d_bid[wyj], d.h[wyj] + d_ask[wyj]) - k * posl
+    w_srodku = np.isin(calk[:, 2], (SL, SL_KROCZACY)) & (calk[:, 5] == 0)
+    zostalo = np.where(i1 >= 0, 1 - z.udzial1[a], 1.0)
     ile = np.bincount(powod[powod >= 0], minlength=len(ODRZUCENIA))
     ile[ZAJETE] = zajete
     return Transakcje(
@@ -270,6 +277,7 @@ def symuluj(
         wyjscie_t=d.t[wyj], wyjscie=ulam[:, 0], powod=calk[:, 2],
         r=(ulam[:, 1] - ulam[:, 4]) / ryzyko, koszt_spread=ulam[:, 2] / ryzyko, koszt_poslizg=ulam[:, 3] / ryzyko,
         koszt_swap=ulam[:, 4] / ryzyko, przez_luke=calk[:, 4].astype(bool),
+        sl_gorzej=np.where(w_srodku, np.maximum(0, k * (ulam[:, 0] - najgorsza)) * zostalo / ryzyko, 0.0),
         odrzucone={n: int(x) for n, x in zip(ODRZUCENIA, ile, strict=True)},
         otwarta_od=int(d.t[otwarta]) if otwarta >= 0 else None,
     )  # fmt: skip

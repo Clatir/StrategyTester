@@ -57,6 +57,13 @@ async function wyslijTeraz() {
   trwa = false;
 }
 
+/** Waits until everything that is remembered has reached the program; before it is closed. */
+export async function dokonczPamiec() {
+  clearTimeout(zegar);
+  for (let i = 0; i < 20 && trwa; i++) await new Promise((x) => { setTimeout(x, 100); });
+  await wyslijTeraz();
+}
+
 window.addEventListener('pagehide', () => {
   if (Object.keys(czeka).length) zamien('/api/ustawienia', czeka, true).catch(() => {});
 });

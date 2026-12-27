@@ -173,6 +173,12 @@ def serwer(a: argparse.Namespace) -> int:
     )
 
 
+def zamknij(_: argparse.Namespace) -> int:
+    from .web.start import zamknij
+
+    return zamknij()
+
+
 def sprawdz_program(a: argparse.Namespace) -> int:
     from .web.start import sprawdz
 
@@ -221,6 +227,9 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--bez-przegladarki", action="store_true")
     x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
     x.set_defaults(f=serwer)
+    pod.add_parser("zamknij", help="zamknij działający program, jeśli niczego nie liczy").set_defaults(
+        f=zamknij
+    )
     x = pod.add_parser("sprawdz-program", help="samosprawdzenie programu na sztucznych cenach")
     x.add_argument("--plik", default="")
     x.set_defaults(f=sprawdz_program)

@@ -14,6 +14,18 @@ WARIANTY = [
     ("fibo", {"strefa_od": 38.2, "strefa_do": 88.6, "min_atr": 1}),
     ("trend", {"szybka": 5, "wolna": 20}), ("przeciecie", {"szybka": 5, "wolna": 20}),
     ("dywergencja", {"swing": 3}), ("poziom", {"strefa": 1}), ("pin_bar", {"knot": 55}), ("donchian", {"kanal": 8}), ("zakres", {"od": 19, "do": 2}),
+    ("macd", {"zero": "przed"}), ("supertrend", {"okres": 7, "razy": 1.5, "min_sl": 0}), ("keltner", {"tryb": "powrot"}),
+    ("ichimoku", {"tenkan": 5, "kijun": 13, "senkou": 26, "przesuniecie": 13, "chikou": "tak"}), ("stochastic", {"okres": 5, "prog": 30, "min_sl": 0}),
+    ("cci", {"tryb": "wybicie"}), ("sar", {"krok": 0.05, "maks": 0.5, "min_sl": 0}), ("kama", {"filtr": 0}), ("serie", {"tryb": "za", "ile": 2}),
+    ("zmiennosc", {"stan": "nie_wysoka", "okno": 20}), ("zmiennosc", {"stan": "niska", "okno": 20, "miara": "rm"}), ("sciesnienie", {"uklad": "id", "swiece": 3}),
+    ("od_otwarcia", {"miara": "stretch", "k": 1}), ("od_otwarcia", {"miara": "dual"}), ("dzien_nietypowy", {"n": 10, "k": 1}), ("dzien_nietypowy", {"tryb": "po_dniu", "n": 10, "k": 1}),
+    ("luka_weekendowa", {"prog": "atr", "prog_atr": 0.1, "cel": "piatek"}), ("luka_weekendowa", {"kwantyl": 25, "min_weekendow": 5}),
+    ("dzien", {"kalendarz": "koniec_miesiaca"}), ("pora", {"strefa": "America/New_York", "wejscie_g": 18, "wejscie_m": 5, "koniec": "fed"}),
+    ("po_ruchu", {"zmiany": "ebc", "prog": 1, "koniec": "tydzien"}), ("momentum", {"krotki": 5, "sredni": 10, "dlugi": 20, "zgodnosc": "wszystkie"}), ("tydzien", {"dzien": "2", "sl_atr": 2}),
+    ("bollinger", {"wejscie": "od_razu", "okres": 5, "odchylenia": 1}), ("przesada", {"prog": 1.2, "horyzont": 8}),
+    ("trend_phi", {"horyzont": 16}), ("trend_phi", {"horyzont": 16, "tryb": "spokoj"}), ("sila_trendu", {"tryb": "slaby", "prog": 20}),
+    ("okragle", {"siatka": 50, "cel": "poziom", "wyjscie": "brak", "swiezosc": 6}), ("okragle", {"siatka": 50, "tryb": "odbicie", "swiezosc": 6}),
+    ("cofniecie", {"adx": 12, "seria": 3, "min_sl": 1, "kroczacy": 10}), ("cofniecie", {"adx": 12, "seria": 3, "wejscie": "zamkniecie"}),
 ]  # fmt: skip
 
 

@@ -1,7 +1,7 @@
 import { pobierz, wyslij } from './api.js';
 import { el, wymien, potwierdz, ogloś, dialog, laduje, raz } from './dom.js';
 import { liczba, prob, odmien } from './format.js';
-import { wczytajPamiec, wspomnij, zapamietaj, zagrozonySzkic } from './pamiec.js';
+import { wczytajPamiec, dokonczPamiec, wspomnij, zapamietaj, zagrozonySzkic } from './pamiec.js';
 import { pilnujBledow, ramkaBledu, zglosBlad, ustawProgram } from './bledy.js';
 import { panelPostepu, wstawPanel, ileProcent } from './postep.js';
 import * as strategie from './ekrany/strategie.js';
@@ -99,10 +99,12 @@ async function pokaz() {
     clearTimeout(czekam);
   }
   if (moj !== ekran) return;
-  window.scrollTo(0, przewiniecie);
+  // `przewin`: a screen that shows something else than a moment ago says where to start and what to focus
+  const zostaje = tenSam && moj.przewin === undefined;
+  window.scrollTo(0, zostaje ? przewiniecie : moj.przewin || 0);
   if (pierwszy || miejsce.contains(document.activeElement)) return;
-  if (tenSam && fokus) document.getElementById(fokus)?.focus({ preventScroll: true });
-  else if (!tenSam) miejsce.querySelector('h1')?.focus({ preventScroll: true });
+  const cel = document.getElementById(zostaje ? fokus : moj.fokus) || (zostaje ? null : miejsce.querySelector('h1'));
+  cel?.focus({ preventScroll: true });
 }
 
 // --- the job that runs in the background
@@ -290,12 +292,19 @@ async function pokazNowosci() {
     el('button', { type: 'button', class: 'maly', 'aria-label': 'Ukryj „Co nowego”', onclick: () => { zapamietajWersje(); $('tresc').focus({ preventScroll: true }); } }, '×'));
 }
 
+// How much of the top the bar takes; below 900 px it scrolls away with the page.
+new ResizeObserver(() => {
+  const stoi = getComputedStyle($('pasek')).position === 'sticky';
+  document.documentElement.style.setProperty('--pasek', stoi ? `${$('pasek').offsetHeight}px` : '0px');
+}).observe($('pasek'));
+
 // --- closing
 
 $('zamknij').addEventListener('click', raz(async () => {
   // a long count cannot be brought back, so this is asked only while one is running
   if (stan?.praca?.stan === 'trwa' && !await potwierdz('Przerwać pracę i zamknąć program?', `${stan.praca.opis} jeszcze trwa. Policzone próby zostaną w liczniku, a wyniku nie będzie.`, 'Przerwij i zamknij')) return;
   try {
+    await dokonczPamiec();
     const o = await wyslij('/api/zamknij');
     if (!o.zamykam) throw new Error('Tego programu nie da się zamknąć z przeglądarki. Zamknij jego okno.');
     zamkniety = true;

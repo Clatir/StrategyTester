@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "8.2 Supertrend",
+  "uzasadnienie": "Zmiana Supertrendu na H1 w stronę Supertrendu dziennego to wejście w większy ruch, a linia sama prowadzi SL.",
+  "kontekst": [
+    {"klocek": "supertrend_kierunek", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "supertrend", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.razy": 2},
+    {"sygnal.ustawienia.razy": 4},
+    {"kontekst.0.ustawienia.razy": 2},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

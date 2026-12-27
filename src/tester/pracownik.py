@@ -32,6 +32,7 @@ class Praca:
     straznik: bool = True
     wejscia: dict[str, np.ndarray] = field(default_factory=dict)  # pair -> entry times
     ziarno: int = 0
+    opoznienie: int = 0  # minutes added before the entry
     proba: Proba | None = None
 
 
@@ -61,7 +62,7 @@ def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
             continue
         w = policz_pare(
             s, m1, p.koszty, proba=p.proba, przepustka=z.przepustka, rynek=rynek, tasma=tasma, od=z.od,
-            straznik=p.straznik, ziarno=p.ziarno, dane=dane,
+            straznik=p.straznik, ziarno=p.ziarno, dane=dane, opoznienie=p.opoznienie,
         )  # fmt: skip
         x = w.transakcje
         wyniki.append(

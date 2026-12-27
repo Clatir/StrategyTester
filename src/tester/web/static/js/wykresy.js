@@ -1,5 +1,5 @@
 import { el, svg, wymien } from './dom.js';
-import { liczba, r, dzien, czasNY, transakcji } from './format.js';
+import { liczba, r, dzien, dzienNY, czasNY, transakcji } from './format.js';
 
 export function kroki(min, maks, ile = 5) {
   const rozpietosc = maks - min || 1;
@@ -14,6 +14,7 @@ export function kroki(min, maks, ile = 5) {
 }
 
 // Redraws at the real width, so text and line weights never get stretched.
+// Returns a function that draws again at the same width.
 export function dopasuj(kontener, rysuj) {
   let szerokosc = 0;
   const o = new ResizeObserver(() => {
@@ -21,6 +22,7 @@ export function dopasuj(kontener, rysuj) {
     if (s && s !== szerokosc) { szerokosc = s; rysuj(s); }
   });
   o.observe(kontener);
+  return () => { if (szerokosc) rysuj(szerokosc); };
 }
 
 export function dymek(kontener) {
@@ -40,7 +42,7 @@ export function dymek(kontener) {
 
 export function legenda(pozycje) {
   return el('ul', { class: 'legenda' }, pozycje.map((p) => el('li', {},
-    el('span', { class: 'kreska', style: `background:${p.kolor}`, 'aria-hidden': 'true' }), p.nazwa)));
+    el('span', { class: p.pole ? 'kreska pole-tla' : 'kreska', style: `background:${p.kolor}`, 'aria-hidden': 'true' }), p.nazwa)));
 }
 
 function skumuluj(t, rr) {
@@ -66,6 +68,17 @@ function osCzasu(g, x, od, do_, y0, y1, szerokosc) {
   }
 }
 
+/** The deepest fall, with its size and day, next to the place where it happened. */
+function podpiszObsuniecie(s, p, x, y2, W, P) {
+  const naj = p.reduce((a, b) => (b.dol < a.dol ? b : a));
+  if (naj.dol >= 0) return;
+  const [px, py] = [x(naj.t), y2(naj.dol)];
+  const wPrawo = px < W - P - 190;
+  s.append(svg('circle', { cx: px, cy: py, r: 4, fill: 'var(--seria2)', stroke: 'var(--panel)', 'stroke-width': 2 }),
+    svg('text', { x: px + (wPrawo ? 8 : -8), y: py + 3, 'text-anchor': wPrawo ? 'start' : 'end', class: 'wazny', 'data-obsuniecie': true, style: 'paint-order:stroke;stroke:var(--panel);stroke-width:3px' },
+      `największe ${r(naj.dol, 1)}, ${dzienNY(naj.t)}`));
+}
+
 /** Cumulative R over closing time, and under it the fall from the last peak, on one time axis. */
 export function krzywe(serie, { opis }) {
   const kontener = el('div', { class: 'wykres' });
@@ -87,14 +100,17 @@ export function krzywe(serie, { opis }) {
   const d = dymek(kontener);
 
   dopasuj(obraz, (W) => {
-    const L = 54, P = 10, G = 22, H = 250, ODSTEP = 34, H2 = 110;
+    // names at the ends of the lines need room only where there is more than one line and a wide enough chart
+    const podpisy = dane.length > 1 && W > 640;
+    const L = 54, P = podpisy ? 150 : 10, G = 22, H = 250, ODSTEP = 34, H2 = 110;
     const wys = G + H + ODSTEP + H2 + 24;
     const x = (t) => L + ((t - od) / Math.max(1, koniec - od)) * (W - L - P);
     const wszystkie = dane.flatMap((s) => s.p);
     let min = 0, maks = 0, dol = 0;
     for (const p of wszystkie) { min = Math.min(min, p.suma); maks = Math.max(maks, p.suma); dol = Math.min(dol, p.dol); }
     const y = (v) => G + H - ((v - min) / Math.max(1e-9, maks - min)) * H;
-    const y2 = (v) => G + H + ODSTEP + (v / Math.min(-1e-9, dol)) * H2;
+    // a little air under the deepest point, for its label
+    const y2 = (v) => G + H + ODSTEP + (v / Math.min(-1e-9, dol * 1.12)) * H2;
     const s = svg('svg', { height: wys, viewBox: `0 0 ${W} ${wys}`, role: 'img', tabindex: 0, 'aria-label': `${opis} Strzałki w lewo i w prawo przesuwają celownik.` });
     for (const [skala, a, b, ile, tytul, gora] of [[y, min, maks, 5, 'Wynik narastająco, R', G], [y2, Math.min(dol, -1e-9), 0, 3, 'Obsunięcie od szczytu, R', G + H + ODSTEP]]) {
       const k = kroki(a, b, ile);
@@ -116,6 +132,16 @@ export function krzywe(serie, { opis }) {
       if (dane.length === 1) s.append(svg('path', { d: `${spad}V${y2(0)}Z`, fill: 'var(--seria2)', 'fill-opacity': 0.22 }));
       s.append(svg('path', { d: spad, fill: 'none', stroke: dane.length === 1 ? 'var(--seria2)' : seria.kolor, 'stroke-width': 1.5 }),
         svg('path', { d: linia, fill: 'none', stroke: seria.kolor, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    }
+    if (dane.length === 1) podpiszObsuniecie(s, dane[0].p, x, y2, W, P);
+    if (podpisy) {
+      const konce = dane.map((sr) => ({ y: y(sr.p.at(-1).suma), x: x(sr.p.at(-1).t), sr })).sort((a, b) => a.y - b.y);
+      konce.forEach((e, i) => {
+        e.ty = Math.max(e.y, i ? konce[i - 1].ty + 15 : G);
+        const nazwa = e.sr.krotka || e.sr.nazwa;
+        s.append(svg('line', { x1: e.x, y1: e.y, x2: W - P + 8, y2: e.ty, stroke: e.sr.kolor, 'stroke-width': 1 }),
+          svg('text', { x: W - P + 12, y: e.ty + 4, class: 'wazny' }, nazwa.length > 20 ? `${nazwa.slice(0, 19)}…` : nazwa));
+      });
     }
     const krzyz = svg('line', { y1: G, y2: G + H + ODSTEP + H2, stroke: 'var(--tekst)', 'stroke-width': 1, visibility: 'hidden' });
     const kropki = dane.map((sr) => svg('circle', { r: 4, fill: sr.kolor, stroke: 'var(--panel)', 'stroke-width': 2, visibility: 'hidden' }));
@@ -157,20 +183,30 @@ export function krzywe(serie, { opis }) {
   return kontener;
 }
 
-/** Mean R per group as bars around zero; the number of trades stands under every bar. */
-export function slupki(grupy, { opis }) {
+/**
+ * Mean R per group as bars around zero; the number of trades stands under every bar.
+ * `naKlik(grupa)` makes every bar a button; `wybrana()` tells which group is chosen now.
+ */
+export function slupki(grupy, { opis, naKlik, wybrana }) {
   const kontener = el('div', { class: 'wykres' });
   const obraz = el('div', {});
   kontener.append(obraz);
   const d = dymek(kontener);
   const jest = grupy.filter((g) => g.n);
-  dopasuj(obraz, (W) => {
-    const L = 46, G = 18, H = 130, wys = G + H + 58;
+  const odNowa = dopasuj(obraz, (W) => {
+    const teraz = wybrana?.();
+    const L = 46, G = 18, H = 130;
+    const pas = (W - L) / grupy.length;
+    const nazwa = (g) => String(g.krotka ?? g.etykieta);
+    // names wider than their bar go to two lines, all of them, so that the counts stay in one row
+    const dwie = grupy.some((g) => nazwa(g).length * 6.8 > pas - 4 && nazwa(g).includes(' '));
+    const podzielona = (t) => { const i = t.lastIndexOf(' '); return dwie && i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t]; };
+    const ileY = G + H + (dwie ? 47 : 34);
+    const wys = ileY + 24;
     let min = Math.min(0, ...jest.map((g) => g.srednia));
     let maks = Math.max(0, ...jest.map((g) => g.srednia));
     if (min === maks) { min = -1; maks = 1; }
     const y = (v) => G + H - ((v - min) / (maks - min)) * H;
-    const pas = (W - L) / grupy.length;
     const grubosc = Math.max(3, Math.min(36, pas - 4));
     const s = svg('svg', { height: wys, viewBox: `0 0 ${W} ${wys}`, role: 'group', 'aria-label': opis });
     const k = kroki(min, maks, 4);
@@ -181,8 +217,10 @@ export function slupki(grupy, { opis }) {
     const coIle = Math.ceil(30 / pas);
     grupy.forEach((g, i) => {
       const sx = L + pas * i + pas / 2;
-      const tekst = `${g.etykieta}: ${g.n ? `średnio ${r(g.srednia)}, razem ${r(g.suma)}, ${transakcji(g.n)}` : 'brak transakcji'}`;
-      const slup = svg('g', { tabindex: 0, role: 'img', 'aria-label': tekst });
+      const tekst = `${g.etykieta}: ${g.n ? `średnio ${r(g.srednia, 2, 0)}, razem ${r(g.suma)}, ${transakcji(g.n)}` : 'brak transakcji'}`;
+      const klik = naKlik && g.n;
+      const przygaszony = teraz !== undefined && teraz !== g.grupa;
+      const slup = svg('g', { tabindex: 0, role: klik ? 'button' : 'img', 'aria-label': klik ? `${tekst}. Pokaż te transakcje` : tekst, 'aria-pressed': klik ? String(teraz === g.grupa) : null, class: klik ? 'klikalny' : null, 'fill-opacity': przygaszony ? 0.35 : null, 'data-grupa': g.grupa });
       if (g.n) {
         const h = Math.abs(y(g.srednia) - y(0));
         const z = Math.min(4, h, grubosc / 2);
@@ -194,22 +232,28 @@ export function slupki(grupy, { opis }) {
         slup.append(svg('path', { d: sciezka, fill: g.srednia >= 0 ? 'var(--seria1)' : 'var(--seria2)' }));
       }
       slup.append(svg('rect', { x: L + pas * i, y: G, width: pas, height: H, fill: 'transparent' }));
-      const pokaz = () => d.pokaz(sx, G, tekst.replace(': ', '\n').replaceAll(', ', '\n'));
+      const pokaz = () => d.pokaz(sx, G, `${tekst.replace(': ', '\n').replaceAll(', ', '\n')}${klik ? '\nKliknij: pokaż te transakcje' : ''}`);
       slup.addEventListener('pointerenter', pokaz);
       slup.addEventListener('focus', pokaz);
       slup.addEventListener('pointerleave', d.schowaj);
       slup.addEventListener('blur', d.schowaj);
+      if (klik) {
+        slup.addEventListener('click', () => naKlik(g.grupa));
+        slup.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); naKlik(g.grupa); } });
+      }
       s.append(slup);
       if (i % coIle === 0) {
-        s.append(svg('text', { x: sx, y: G + H + 18, 'text-anchor': 'middle', class: 'wazny' }, g.krotka ?? g.etykieta),
-          svg('text', { x: sx, y: G + H + 34, 'text-anchor': 'middle' }, liczba(g.n)));
+        s.append(svg('text', { y: G + H + 18, 'text-anchor': 'middle', class: 'wazny' }, podzielona(nazwa(g)).map((t, j) => svg('tspan', { x: sx, dy: j ? 13 : 0 }, t))),
+          svg('text', { x: sx, y: ileY, 'text-anchor': 'middle' }, liczba(g.n)));
       }
     });
-    s.append(svg('text', { x: 0, y: G + H + 34 }, 'ile'),
+    s.append(svg('text', { x: 0, y: ileY }, 'ile'),
       svg('text', { x: 0, y: 11 }, 'średnio, R'));
+    const fokus = obraz.contains(document.activeElement) ? document.activeElement.dataset.grupa : undefined;
     wymien(obraz, s);
+    if (fokus !== undefined) [...s.querySelectorAll('[data-grupa]')].find((e) => e.dataset.grupa === fokus)?.focus({ preventScroll: true });
   });
-  return kontener;
+  return { wezel: kontener, odNowa };
 }
 
 /** Common scale for interval cells; zero is always inside. */
@@ -235,7 +279,8 @@ export function przedzialObraz(p, [min, maks]) {
 
 export function osPrzedzialu([min, maks]) {
   const s = svg('svg', { class: 'przedzial', 'aria-hidden': 'true' });
-  const k = kroki(min, maks, 3);
+  let k = kroki(min, maks, 3);
+  for (let ile = 4; k.w.length < 2 && ile < 8; ile++) k = kroki(min, maks, ile); // zero alone is not a scale
   for (const v of k.w) {
     s.append(svg('text', { x: `${((v - min) / (maks - min)) * 100}%`, y: 14, 'text-anchor': 'middle' }, liczba(v, k.miejsc)));
   }

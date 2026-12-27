@@ -7,9 +7,11 @@ export const znak = (w) => el('span', { class: `znak ${ZNAKI[w] || ''}`, 'aria-h
 export const WERDYKTY = ['Obiecująca', 'Potwierdzona w sejfie', 'Brak przewagi', 'Za mało danych'];
 export const opisDanych = (d) => (d === 'syntetyczne' ? 'sztuczne ceny (tryb próbny)' : 'ceny z EODHD');
 
-const PROG_LOSOWYCH = 95;
 const PROG_HOLMA = 0.05;
 const losowe = (s) => s.losowe?.lepsza_od ?? s.lepsza_od ?? null;
+// down to one decimal, exactly as in the verdict, so that 94,96 never reads as 95
+const wDol = (x) => { const d = Math.floor(x * 10 + 1e-9) / 10; return procent(d, d % 1 ? 1 : 0); };
+const bezZnaku = (x, m) => `${liczba(x, m)}\u00a0R`;
 const dni = (n) => `${liczba(n)} ${odmien(n, 'dzień', 'dni', 'dni')}`;
 
 /** `pokaz(s)`: value as text, `ile(s)`: number to sort by, `opis(s, w)`: what it means. */
@@ -32,7 +34,7 @@ export const MIARY = {
   },
   obsuniecie: {
     nazwa: 'Największe obsunięcie', ile: (s) => (s.n ? -s.obsuniecie : null), pokaz: (s) => r(s.n ? -s.obsuniecie : null, 1),
-    opis: () => 'Największy spadek od dotychczasowego szczytu krzywej.',
+    opis: (s) => `Największy spadek od szczytu w historii.${Number.isFinite(s.obsuniecie_mozliwe?.p95) ? ` Przy innej kolejności tygodni w 95 na 100 przypadków nie przekraczał ${bezZnaku(s.obsuniecie_mozliwe.p95, 1)}.` : ''}`,
   },
   // never shown without the mean: on its own it says nothing about profit
   trafnosc: {
@@ -40,7 +42,7 @@ export const MIARY = {
     opis: () => 'Jaka część transakcji skończyła się plusem. Bez średniego wyniku niewiele mówi.',
   },
   losowe: {
-    nazwa: 'Lepsza od losowych', ile: losowe, pokaz: (s) => (losowe(s) === null ? BRAK : `od ${procent(losowe(s), 0, PROG_LOSOWYCH)}`),
+    nazwa: 'Lepsza od losowych', ile: losowe, pokaz: (s) => (losowe(s) === null ? BRAK : `od ${wDol(losowe(s))}`),
     opis: (s, w) => `${w?.ile_losowych ? `Porównanie z ${liczba(w.ile_losowych)} ${odmien(w.ile_losowych, 'strategią', 'strategiami', 'strategiami')}, które wchodzą w przypadkowych chwilach${s.losowe ? ` (średnio ${r(s.losowe.srednia)})` : ''}.` : 'Porównanie ze strategiami, które wchodzą w przypadkowych chwilach.'} Potrzeba ${PROG_LOSOWYCH}%.`,
   },
   drozej: {
@@ -54,6 +56,10 @@ export const MIARY = {
   tempo: {
     nazwa: 'Transakcji na miesiąc', ile: (s) => s.serie?.na_miesiac, pokaz: (s) => (s.serie && s.n ? liczba(s.serie.na_miesiac, 1) : BRAK),
     opis: () => 'Średnio, ze wszystkich wybranych par razem.',
+  },
+  naraz: {
+    nazwa: 'Najwięcej pozycji naraz', ile: (s) => s.serie?.naraz, pokaz: (s) => (Number.isFinite(s.serie?.naraz) && s.n ? liczba(s.serie.naraz) : BRAK),
+    opis: () => 'Tyle pozycji było otwartych jednocześnie, licząc wszystkie pary.',
   },
   czekanie: {
     nazwa: 'Najdłużej bez nowego szczytu', ile: (s) => s.serie?.bez_szczytu_dni, pokaz: (s) => (Number.isFinite(s.serie?.bez_szczytu_dni) && s.n ? dni(s.serie.bez_szczytu_dni) : BRAK),

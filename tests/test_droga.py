@@ -239,3 +239,19 @@ def test_bez_harmonicznej_fibo_mierzy_zwykle_odbicie():
     d = bez_klocka(wczytaj(_z_potwierdzeniami(*fibo)).slownik(), "sygnal", 0)
     assert [x["ustawienia"]["pomiar"] for x in (d["sygnal"], *d["potwierdzenie"])] == ["odbicie", "odbicie"]
     wczytaj(d, ablacja=True)
+
+
+def test_kontekst_bez_strefy_pasuje_do_sygnalu_przy_kazdej_cenie(dane, monkeypatch):
+    """A swept low is over once price has come back, so as a context it must not ask where price is now."""
+    from dataclasses import replace
+
+    from tester.klocki import REJESTR
+    from tester.strategia import Rynek, zbuduj
+
+    d = json.loads((STRATEGIE / "6.4-pin-bar-na-poziomie-d.json").read_text(encoding="utf-8"))
+    rynek = Rynek(dane["EURUSD"])
+    zwykle = zbuduj(wczytaj(d), rynek)
+    monkeypatch.setitem(REJESTR, "poziom", replace(REJESTR["poziom"], kontekst_bez_strefy=True))
+    wszedzie = zbuduj(wczytaj(d), rynek)
+    assert wszedzie.lejek["bez kontekstu"] < zwykle.lejek["bez kontekstu"]
+    assert np.isinf(wszedzie.konteksty[0].strefa_do).all()

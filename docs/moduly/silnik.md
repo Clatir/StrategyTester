@@ -56,7 +56,7 @@ Przeglądamy minuty od pierwszej z `t >= sygnal`, dopóki `t <= wazne_do` i `t <
 - poziom kroczącego SL, znany w chwili `t`, nie jest przekroczony na otwarciu i leży po stronie straty względem ceny wejścia, tak samo jak SL (powód dla tych dwóch punktów: „warunek wyjścia już spełniony”).
 
 ## Jedna pozycja naraz
-Dla każdego zlecenia minuta wejścia jest liczona niezależnie. Potem zlecenia idą w kolejności: minuta wejścia, `gotowe`, kolejność na liście. Zlecenie, którego minuta wejścia nie jest późniejsza niż minuta zamknięcia poprzedniej transakcji, przepada.
+Dla każdego zlecenia minuta wejścia jest liczona niezależnie. Potem zlecenia idą w kolejności: minuta wejścia, `gotowe`, kolejność na liście. Zlecenie, którego minuta wejścia nie jest późniejsza niż minuta zamknięcia poprzedniej transakcji, przepada. Wyjątek: gdy poprzednia zamknęła się na **otwarciu** minuty (sygnał wyjścia, luka przez SL, weekend, limit czasu), nowa może wejść w tej samej minucie. Bez tego strategie, które odwracają pozycję, traciły zlecenia.
 
 ## Prowadzenie pozycji
 Kolejne minuty, od minuty wejścia włącznie. W każdej, w tej kolejności:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import subprocess
@@ -12,6 +13,18 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 _CIAGLE, _SYSTEM = 0x80000000, 0x00000001
 _CZEKANIE = 0x00100000  # the right to wait for the end of a process
+
+
+def wyjscie_utf8() -> None:
+    """Output sent to a file or to an installer has the code page of Windows, which may lack Polish letters.
+
+    The built program ignores PYTHONUTF8, and without a console it has no output at all.
+    """
+    if sys.stdout is None:
+        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    for wyjscie in (sys.stdout, sys.stderr):
+        if isinstance(wyjscie, io.TextIOWrapper):
+            wyjscie.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _windll():  # type: ignore[no-untyped-def]

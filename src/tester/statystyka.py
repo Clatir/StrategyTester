@@ -24,6 +24,30 @@ def obsuniecie(r: np.ndarray) -> float:
     return float((np.maximum.accumulate(k) - k).max())
 
 
+def mozliwe_obsuniecie(
+    r: np.ndarray, tydzien: np.ndarray, od: int, do: int, *, ziarno: int = 0, probki: int = PROBKI
+) -> dict[str, float]:
+    """Falls that the same weeks would give in another order: the median and the 95th percentile, in R.
+
+    History shows one order of many. Whole weeks are drawn, trades inside a week keep their order.
+    """
+    n = do - od + 1
+    kolej = np.argsort(tydzien, kind="stable")
+    r, granice = r[kolej], np.searchsorted(tydzien[kolej], np.arange(od, do + 2))
+    suma, dol, gora, wewnatrz = np.zeros((4, n))
+    for i in range(n):
+        k = np.r_[0.0, np.cumsum(r[granice[i] : granice[i + 1]])]
+        suma[i], dol[i], gora[i], wewnatrz[i] = k[-1], k.min(), k.max(), obsuniecie(np.diff(k))
+    g = np.random.default_rng(ziarno)
+    wynik = []
+    for ile in [500] * (probki // 500) + [probki % 500] * (probki % 500 > 0):
+        x = g.integers(0, n, (ile, n))
+        przed = np.cumsum(suma[x], axis=1) - suma[x]
+        szczyt = np.maximum.accumulate(np.c_[np.zeros(ile), przed + gora[x]], axis=1)[:, :-1]
+        wynik.append(np.maximum(szczyt - (przed + dol[x]), wewnatrz[x]).max(axis=1))
+    return {k: float(v) for k, v in zip(("mediana", "p95"), np.quantile(np.concatenate(wynik), [0.5, 0.95]), strict=True)}  # fmt: skip
+
+
 @dataclass(frozen=True)
 class Niepewnosc:
     srednia: float | None

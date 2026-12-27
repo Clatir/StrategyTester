@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "7.12 Pierwsze cofnięcie",
+  "uzasadnienie": "W silnym trendzie pierwszy powrót do średniej to miejsce, w którym dołączają spóźnieni, a przebicie szczytu świecy cofnięcia pokazuje, że ruch wraca.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "cofniecie", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [["02:00", "12:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.adx": 25},
+    {"tp": {"typ": "r", "razy": 2}},
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
+    {"sygnal.ustawienia.kroczacy": 10}
+  ]
+}

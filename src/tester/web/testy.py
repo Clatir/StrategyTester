@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import math
 import pickle
 import re
 import shutil
@@ -12,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import czas, protokol, sciezki
+from .. import czas, protokol, sciezki, zegar
 from ..badanie import Badana, Liczenie, Ustawienia, _dodatkowe, okna_lat, zbadaj
 from ..bledy import BladUzytkownika
 from ..dane.jakosc import SKAZONE_OD
@@ -24,8 +23,7 @@ from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..strategia import wczytaj
 from ..syntetyczne import Syntetyczne
-from ..wersja import skrot_zasad, wersja_kodu
-from ..zegar import teraz
+from ..wersja import skrot_zasad, wersja_metody
 from . import strategie, wyniki
 from .praca import Praca
 
@@ -35,7 +33,7 @@ PROBNE_OD, PROBNE_DO = "2012-01-02", "2018-01-01"
 PROBNE_CENY = Syntetyczne(7, True, czas.z_utc(PROBNE_OD), czas.z_utc(PROBNE_DO))
 LATA_NAUKI = 3
 MIN_DNI = 180
-MAKS_STRATEGII = 14
+MAKS_STRATEGII = 40  # all the shipped ones fit in one test
 MAKS_KOSZT = 50
 CZESCIOWE_DNI = 14  # an interrupted test can be taken up again for so long
 
@@ -58,7 +56,7 @@ class Zlecony:
         return wyniki.zlecenie(
             [list(b.warianty) for b in self.badane],
             {"zakres": u.zakres.slownik(), "okna": [list(o) for o in u.okna], "koszty": u.koszty.slownik(),
-             "ile_losowych": u.ile_losowych, "ziarno": u.ziarno, "dane": dane, "kod": wersja_kodu()},
+             "ile_losowych": u.ile_losowych, "ziarno": u.ziarno, "dane": dane, "metoda": wersja_metody()},
         )  # fmt: skip
 
 
@@ -88,10 +86,10 @@ def _slownik(x: object, co: str) -> dict:
 
 
 def _pipsy(x: object, nazwa: str, pole: str) -> float:
-    dobra = isinstance(x, int | float) and not isinstance(x, bool) and math.isfinite(x)
-    if not dobra or not 0 <= x <= MAKS_KOSZT:  # type: ignore[operator]
+    # Not a number and infinity fail the comparison too.
+    if not isinstance(x, int | float) or isinstance(x, bool) or not 0 <= x <= MAKS_KOSZT:
         raise ZlyTest(f"{nazwa}: wpisz liczbę pipsów od 0 do {MAKS_KOSZT}, na przykład 1,2.", pole)
-    return float(x)  # type: ignore[arg-type]
+    return float(x)
 
 
 def _koszty(x: object) -> Koszty:
@@ -246,7 +244,7 @@ def _czesciowe(skrot: str) -> Path:
     """Finished pairs of an interrupted test. Old ones go: nobody will come back for them."""
     korzen = sciezki.wyniki() / "czesciowe"
     for p in korzen.iterdir() if korzen.exists() else ():
-        if p.name != skrot and p.stat().st_mtime < teraz() - CZESCIOWE_DNI * 86400:
+        if p.name != skrot and p.stat().st_mtime < zegar.teraz() - CZESCIOWE_DNI * 86400:
             shutil.rmtree(p, ignore_errors=True)
     return korzen / skrot
 

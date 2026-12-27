@@ -232,8 +232,8 @@ def opisz(s: Strategia) -> str:
     okna = " i ".join(f"{a}–{b}" for a, b in s.godziny)
     zdania.append(f"Wchodzę w godzinach {okna} czasu nowojorskiego." if okna else "Wchodzę przez całą dobę.")
     k, p = s.sygnal.klocek, s.sygnal.ustawienia
-    sl = k.opis_sl.format(**p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
-    tp = k.opis_tp.format(**p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
+    sl = k.opis_poziomu("sl", p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
+    tp = k.opis_poziomu("tp", p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
     zdania.append(f"SL: {sl}. TP: {tp}.")
     zdania.append(
         "W piątek o 16:00 czasu nowojorskiego zamykam pozycję. Dla short wszystko działa odwrotnie."
@@ -359,7 +359,10 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
     # A waiting order must rest on what was known before the touch.
     kiedy = np.where(z_poziomu, dotyk, syg.znane)
     ok = np.ones(len(syg), bool)
-    konteksty = tuple(rynek.zdarzenia(w) for w in s.kontekst)
+    konteksty = tuple(
+        rynek.zdarzenia(w).bez_strefy() if w.klocek.kontekst_bez_strefy else rynek.zdarzenia(w)
+        for w in s.kontekst
+    )
     nr_k = np.full((len(syg), len(konteksty)), -1)
     for i, k in enumerate(konteksty):
         nr_k[:, i] = _aktywny(

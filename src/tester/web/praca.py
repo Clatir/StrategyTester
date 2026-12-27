@@ -8,10 +8,10 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Executor
 
+from .. import zegar
 from ..bledy import BladUzytkownika
 from ..przebieg import Przerwane
 from ..rownolegle import pula, zamknij
-from ..zegar import teraz
 from . import system
 from .bledy import po_ludzku
 
@@ -62,7 +62,7 @@ class Praca:
                 raise Zajete(f"Trwa już: {self._stan['opis']}. Poczekaj albo przerwij.")
             self._stop.clear()
             self._stan = {
-                "stan": "trwa", "rodzaj": rodzaj, "opis": opis, "etap": "Przygotowanie", "udzial": 0.0, "od": teraz(),
+                "stan": "trwa", "rodzaj": rodzaj, "opis": opis, "etap": "Przygotowanie", "udzial": 0.0, "od": zegar.teraz(),
                 "mozna_przerwac": mozna_przerwac,
             }  # fmt: skip
             self._start = self._ostatni = time.monotonic()
