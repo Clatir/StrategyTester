@@ -21,6 +21,9 @@ class SwieceSurowe:
     def __len__(self) -> int:
         return len(self.t)
 
+    def wybierz(self, maska: np.ndarray) -> SwieceSurowe:
+        return SwieceSurowe(*(x[maska] for x in (self.t, self.o, self.h, self.l, self.c)))
+
     @staticmethod
     def puste() -> SwieceSurowe:
         z = np.empty(0)

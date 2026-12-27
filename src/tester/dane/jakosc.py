@@ -25,6 +25,8 @@ SKAZONE_DO = czas.z_utc("2024-08-01")
 # An isolated bad tick: a wick this many times longer than recent candles and at least
 # this many pips, not confirmed by either neighbour.
 KNOT_KROTNOSC, KNOT_PIPSY, KNOT_OKNO = 15.0, 30.0, 60
+# Smaller lone wicks are left in the data, but a day with several of them is not trusted.
+MALY_KROTNOSC, MALY_PIPSY, MALE_NA_DZIEN = 8.0, 10.0, 3
 
 
 def popraw_zegar(s: SwieceSurowe) -> SwieceSurowe:
@@ -42,13 +44,19 @@ def popraw_zegar(s: SwieceSurowe) -> SwieceSurowe:
     )
 
 
-def kolce(s: SwieceSurowe, pip: float) -> np.ndarray:
-    """Mask of candles with an isolated false tick."""
+def kolce(
+    s: SwieceSurowe, pip: float, krotnosc: float = KNOT_KROTNOSC, pipsy: float = KNOT_PIPSY
+) -> np.ndarray:
+    """Mask of candles with an isolated false tick.
+
+    The next candle is needed to recognise one, so every day with a removed tick is also
+    a day without entries (`dni_z_kolcami`): no decision can depend on this knowledge.
+    """
     n = len(s)
     if n < KNOT_OKNO + 2:
         return np.zeros(n, bool)
     gora, dol = np.maximum(s.o, s.c), np.minimum(s.o, s.c)
-    kand = np.flatnonzero(np.maximum(s.h - gora, dol - s.l) > KNOT_PIPSY * pip)
+    kand = np.flatnonzero(np.maximum(s.h - gora, dol - s.l) > pipsy * pip)
     maska = np.zeros(n, bool)
     zakres = s.h - s.l
     for i in kand:
@@ -56,10 +64,10 @@ def kolce(s: SwieceSurowe, pip: float) -> np.ndarray:
         if i == a:
             continue
         typowy = max(float(np.median(zakres[a:i])), 0.5 * pip)
-        prog = KNOT_KROTNOSC * typowy
+        prog = krotnosc * typowy
         sasiedzi = [j for j in (i - 1, i + 1) if 0 <= j < n]
         for knot, skrajna, znak in ((s.h[i] - gora[i], s.h, 1.0), (dol[i] - s.l[i], s.l, -1.0)):
-            if knot <= max(prog, KNOT_PIPSY * pip):
+            if knot <= max(prog, pipsy * pip):
                 continue
             # A real shock reaches into the neighbouring minute at least half-way.
             polowa = (gora[i] + knot / 2) if znak > 0 else (dol[i] - knot / 2)
@@ -68,9 +76,26 @@ def kolce(s: SwieceSurowe, pip: float) -> np.ndarray:
     return maska
 
 
+def dni_z_kolcami(s: SwieceSurowe, pip: float) -> list[int]:
+    """FX days of the newer source with a removed false tick or several smaller ones."""
+    w = s.t >= SKAZONE_OD
+    doba = czas.numer_doby_fx(s.t)
+    duze = np.unique(doba[kolce(s, pip) & w])
+    dni, ile = np.unique(doba[kolce(s, pip, MALY_KROTNOSC, MALY_PIPSY) & w], return_counts=True)
+    return sorted({int(x) for x in duze} | {int(x) for x in dni[ile >= MALE_NA_DZIEN]})
+
+
 def zakaz_wejsc(t: np.ndarray, zle_dni: np.ndarray | None = None) -> np.ndarray:
-    """M1 candles on which no trade may start because the prices cannot be trusted."""
-    z = (t >= SKAZONE_OD) & (t < SKAZONE_DO)
+    """M1 candles on which no trade may start because it would live through untrusted prices.
+
+    Trades end before the weekend, so the ban also covers earlier days of the same FX week.
+    """
+    tydzien = czas.numer_tygodnia_fx(t)
+    z = (tydzien >= czas.numer_tygodnia_fx(np.array([SKAZONE_OD]))[0]) & (t < SKAZONE_DO)
     if zle_dni is not None and len(zle_dni):
-        z |= np.isin(czas.numer_doby_fx(t), zle_dni)
+        doba = czas.numer_doby_fx(t)
+        zle = np.sort(zle_dni)
+        i = np.searchsorted(zle, doba)
+        nastepny = zle[np.minimum(i, len(zle) - 1)]
+        z |= (i < len(zle)) & ((nastepny + 3) // 7 == tydzien)
     return z

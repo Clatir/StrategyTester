@@ -78,6 +78,17 @@ def rynek_otwarty(t: np.ndarray) -> np.ndarray:
     return (numer_doby_fx(t) + 3) % 7 < 5
 
 
+def minuty_rynku(t: np.ndarray) -> np.ndarray:
+    """Open-market minutes counted from a fixed point; weekends add nothing."""
+    l = lokalny(t) + PRZESUNIECIE_DOBY + 3 * DOBA
+    return (l // TYDZIEN) * 5 * 1440 + np.minimum(l % TYDZIEN, 5 * DOBA) // MINUTA
+
+
+def braki_minut(t: np.ndarray) -> np.ndarray:
+    """Open-market minutes missing before each M1 candle."""
+    return np.diff(minuty_rynku(t), prepend=minuty_rynku(t[:1]) - 1) - 1
+
+
 def poczatek_swiecy(t: np.ndarray, sekundy: int) -> np.ndarray:
     """UTC open time of the candle that contains t. Candles longer than H1 count from 17:00 NY."""
     t = np.asarray(t, np.int64)

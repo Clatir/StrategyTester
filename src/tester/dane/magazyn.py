@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -20,6 +21,11 @@ from .zrodlo import SwieceSurowe, ZrodloDanych
 
 DZIEN = 86400
 POCZATEK_HISTORII = 1230768000  # 2009-01-01 UTC
+ZLE_DNI_OD = 1722470400  # 2024-08-01 UTC, equal to jakosc.SKAZONE_DO
+
+
+class BrakDanych(Exception):
+    """Message for the user: what is missing and where to get it."""
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,10 @@ class Magazyn:
                 poz = nast
             poz = max(poz, z.do)
 
+    def _ma_swiece(self, para: str, interwal: str, z: Zakres) -> bool:
+        plik = self._katalog(para, interwal) / f"{z.od}_{z.do}.parquet"
+        return pl.scan_parquet(plik).select(pl.len()).collect().item() > 0
+
     def zapisz(self, para: str, interwal: str, z: Zakres, s: SwieceSurowe) -> None:
         plik = self._katalog(para, interwal) / f"{z.od}_{z.do}.parquet"
         if plik.exists():
@@ -80,15 +90,36 @@ class Magazyn:
         )
         return SwieceSurowe(*(df[k].to_numpy().copy() for k in "tohlc"))
 
-    def zle_dni(self, para: str) -> np.ndarray:
-        """FX days on which M1 contradicts another EODHD series (see `kontrola`)."""
-        plik = self.folder / "zle_dni.json"
-        if not plik.exists():
-            return np.empty(0, np.int64)
-        return np.array(json.loads(plik.read_text()).get(para, []), np.int64)
+    def poczatek(self, para: str) -> int:
+        """Open time of the first stored M1 candle."""
+        for z in self.pokrycie(para):
+            t = pl.read_parquet(self._katalog(para, "M1") / f"{z.od}_{z.do}.parquet", columns=["t"])["t"]
+            if len(t):
+                return int(t[0])
+        raise BrakDanych(f"Brak świec M1 dla {para}. Pobierz je na ekranie „Dane”.")
 
-    def zapisz_zle_dni(self, dni: dict[str, list[int]]) -> None:
-        (self.folder / "zle_dni.json").write_text(json.dumps(dni))
+    def zle_dni(self, para: str, do: int) -> np.ndarray:
+        """FX days with untrusted prices (see `kontrola`). Needed only for the newer source."""
+        wpis = self._lista_dni().get(para, {"do": 0, "dni": []})
+        if do > ZLE_DNI_OD and wpis["do"] < do:
+            raise BrakDanych(
+                f"Dane {para} nie przeszły jeszcze kontroli jakości. Uruchom ją na ekranie „Dane”."
+            )
+        return np.array(wpis["dni"], np.int64)
+
+    def _lista_dni(self) -> dict:
+        plik = self.folder / "zle_dni.json"
+        return json.loads(plik.read_text()) if plik.exists() else {}
+
+    def zapisz_zle_dni(self, do: int, dni: dict[str, list[int]]) -> None:
+        """A check of a shorter range never removes days found earlier."""
+        lista = self._lista_dni()
+        for para, nowe in dni.items():
+            if lista.get(para, {"do": 0})["do"] <= do:
+                lista[para] = {"do": do, "dni": nowe}
+        tmp = self.folder / "zle_dni.tmp"
+        tmp.write_text(json.dumps(lista))
+        os.replace(tmp, self.folder / "zle_dni.json")
 
     def pobierz_braki(
         self,
@@ -103,15 +134,24 @@ class Magazyn:
         watki: int = 4,
     ) -> int:
         """Downloads only missing ranges. Returns the number of new files."""
+        # A range that has not finished yet would be stored as complete.
+        do = min(do, int(time.time()) // DZIEN * DZIEN)
         dni = maks_dni or zrodlo.maks_dni_m1
         zadania = [(p, z) for p in pary for z in self.braki(p, od, do, dni, interwal)]
+        przed = {p: self.pokrycie(p, interwal) for p in pary}
         gotowe = 0
 
         def jedno(zad: tuple[str, Zakres]) -> str | None:
             para, z = zad
             if przerwij():
                 return None
-            self.zapisz(para, interwal, z, zrodlo.pobierz(para, interwal, z.od, z.do))
+            s = zrodlo.pobierz(para, interwal, z.od, z.do)
+            if not len(s) and any(p.do <= z.od and self._ma_swiece(para, interwal, p) for p in przed[para]):
+                # Stored as empty, a temporary fault would become a silent hole of months.
+                raise BrakDanych(
+                    f"{zrodlo.nazwa} nie oddało świec {para} od {z.od}. Spróbuj ponownie później."
+                )
+            self.zapisz(para, interwal, z, s)
             return para
 
         with ThreadPoolExecutor(watki) as pula:

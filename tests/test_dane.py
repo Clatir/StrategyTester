@@ -4,9 +4,11 @@ import pytest
 from tester import czas
 from tester.czas import z_ny, z_utc
 from tester.dane import jakosc
-from tester.dane.magazyn import DZIEN, Magazyn, Zakres
+from tester.dane.dostep import wczytaj
+from tester.dane.kontrola import luki
+from tester.dane.magazyn import DZIEN, BrakDanych, Magazyn, Zakres
 from tester.dane.zrodlo import SwieceSurowe
-from tester.swiece import oczysc
+from tester.swiece import oczysc, zloz
 
 
 def swiece(t, cena=1.1):
@@ -86,18 +88,107 @@ def test_odosobniony_kolec_znika_tylko_w_nowszym_zrodle():
     assert ile(_z_kolcem("2015-05-13 08:00")) == 200
 
 
-def test_zakaz_wejsc_w_okresie_skazonym_i_w_zlych_dniach():
+def test_kolec_i_dzien_z_kolcem():
+    s = _z_kolcem("2025-05-14 08:00")
+    assert jakosc.dni_z_kolcami(s, 1e-4) == [int(czas.numer_doby_fx(s.t[:1])[0])]
+    s = _z_kolcem("2015-05-13 08:00")
+    assert jakosc.dni_z_kolcami(s, 1e-4) == []
+    male = swiece(z_ny("2025-05-14 08:00") + 60 * np.arange(200))
+    male.l[[50, 90]] -= 0.0015
+    assert jakosc.dni_z_kolcami(male, 1e-4) == []
+    male.l[130] -= 0.0015
+    assert len(jakosc.dni_z_kolcami(male, 1e-4)) == 1
+
+
+def test_bledny_sasiad_nie_potwierdza_kolca():
+    s = _z_kolcem("2025-05-14 08:00")
+    s.l[99] = 0.0
+    s.h[99] = 5.0
+    assert len(oczysc("EURUSD", s, int(s.t[-1]) + 60)) == 198
+
+
+def test_zakaz_obejmuje_wczesniejsze_dni_tego_samego_tygodnia():
     t = np.array(
         [
             z_ny(x)
             for x in (
-                "2021-01-06 10:00",
-                "2022-05-11 10:00",
-                "2024-07-31 10:00",
-                "2024-08-06 10:00",
-                "2024-08-07 10:00",
+                "2024-09-06 10:00",
+                "2024-09-09 10:00",
+                "2024-09-11 10:00",
+                "2024-09-12 10:00",
+                "2024-09-16 10:00",
             )
         ]
     )
-    zle = czas.numer_doby_fx(t[4:])
-    assert list(jakosc.zakaz_wejsc(t, zle)) == [False, True, True, False, True]
+    assert list(jakosc.zakaz_wejsc(t, czas.numer_doby_fx(t[2:3]))) == [False, True, True, False, False]
+    # the week in which the mixed period starts is banned from its Sunday
+    t = np.array([z_ny("2021-01-01 10:00"), z_ny("2021-01-03 17:00")])
+    assert list(jakosc.zakaz_wejsc(t)) == [False, True]
+
+
+def test_zakaz_wejsc_w_okresie_skazonym():
+    dni = ("2020-12-30 10:00", "2022-05-11 10:00", "2024-07-31 10:00", "2024-08-06 10:00")
+    assert list(jakosc.zakaz_wejsc(np.array([z_ny(x) for x in dni]))) == [False, True, True, False]
+
+
+def test_nieskonczony_dzien_nie_jest_zapisywany_jako_pelny(tmp_path):
+    import time
+
+    m = Magazyn(tmp_path)
+    dzis = int(time.time()) // DZIEN * DZIEN
+    m.pobierz_braki(Zrodlo(), ["EURUSD"], dzis - 5 * DZIEN, dzis + 20 * DZIEN)
+    assert m.pokrycie("EURUSD")[-1].do == dzis
+
+
+def test_pusta_odpowiedz_po_pierwszych_swiecach_jest_bledem(tmp_path):
+    class Puste(Zrodlo):
+        def pobierz(self, para, interwal, od, do):
+            return SwieceSurowe.puste()
+
+    m = Magazyn(tmp_path)
+    m.pobierz_braki(Puste(), ["EURUSD"], 0, 10 * DZIEN)  # before the first candle: normal
+    m.pobierz_braki(Zrodlo(), ["EURUSD"], 0, 20 * DZIEN)
+    with pytest.raises(BrakDanych):
+        m.pobierz_braki(Puste(), ["EURUSD"], 0, 30 * DZIEN)
+    assert m.pokrycie("EURUSD")[-1].do == 20 * DZIEN
+
+
+def _pelny_magazyn(tmp_path, od, do):
+    m = Magazyn(tmp_path)
+    m.zapisz("EURUSD", "M1", Zakres(od, do), swiece(np.arange(od, do, 60)))
+    return m
+
+
+def test_silnik_nie_dostaje_niepelnych_danych(tmp_path):
+    od, do = z_utc("2022-05-02"), z_utc("2022-05-20")
+    m = _pelny_magazyn(tmp_path, od, do)
+    assert len(wczytaj(m, "EURUSD", od, do))
+    with pytest.raises(BrakDanych):
+        wczytaj(m, "EURUSD", od, do + DZIEN)
+
+
+def test_pierwsza_ucieta_swieca_nie_powstaje(tmp_path):
+    m = _pelny_magazyn(tmp_path, z_utc("2022-05-02"), z_utc("2022-05-20"))
+    d = zloz(wczytaj(m, "EURUSD", z_utc("2022-05-10"), z_utc("2022-05-14")), "D")
+    assert czas.tekst_ny(d.t[0]) == "2022-05-10 17:00" and (d.n == 1440).all()
+
+
+def test_nowsze_dane_wymagaja_kontroli_jakosci(tmp_path):
+    od, do = z_utc("2023-12-20"), z_utc("2023-12-22")
+    m = _pelny_magazyn(tmp_path, od, do)
+    m.zapisz_zle_dni(z_utc("2026-01-01"), {"EURUSD": [5]})
+    m.zapisz_zle_dni(z_utc("2024-01-01"), {"EURUSD": []})  # a shorter check changes nothing
+    assert list(m.zle_dni("EURUSD", z_utc("2025-01-01"))) == [5]
+    with pytest.raises(BrakDanych):
+        m.zle_dni("EURUSD", z_utc("2026-02-01"))
+
+
+def test_luka_przez_weekend_jest_w_raporcie():
+    a = np.arange(z_ny("2016-09-12 10:00"), z_ny("2016-09-13 20:00"), 60)
+    b = np.arange(z_ny("2016-09-26 10:00"), z_ny("2016-09-26 12:00"), 60)
+    c = np.arange(z_ny("2016-09-30 16:00"), z_ny("2016-09-30 17:00"), 60)
+    e = np.arange(z_ny("2016-10-02 17:00"), z_ny("2016-10-02 18:00"), 60)
+    s = swiece(np.r_[a, b, c, e])
+    l = luki(oczysc("EURUSD", s, int(s.t[-1]) + 60))
+    # Tue 20:00 to Mon 10:00 thirteen days later, minus two weekends; the plain weekend is not a gap
+    assert [x.minuty for x in l] == [(13 * 24 - 10 - 2 * 48) * 60, (4 * 24 + 4) * 60]

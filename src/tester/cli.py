@@ -10,8 +10,9 @@ import numpy as np
 
 from . import __version__, sciezki
 from .dane.eodhd import MAKS_DNI, BladEODHD, KlientEODHD, LicznikWywolan
-from .dane.magazyn import Magazyn
+from .dane.magazyn import BrakDanych, Magazyn
 from .rownolegle import pula
+from .swiece import oczysc
 
 PARY = ("EURUSD", "AUDUSD", "EURAUD", "EURGBP", "USDCHF")
 
@@ -60,7 +61,8 @@ def _kontrola_pary(para: str, do: int) -> tuple[list[str], list[int], bool]:
     from .dane import jakosc, kontrola
 
     m = Magazyn(sciezki.dane())
-    x = kontrola.dane_do_kontroli(m, para, do)
+    s = kontrola.surowe_utc(m, para, do)
+    x = oczysc(para, s, do)
     l, lata = kontrola.luki(x), np.unique(kontrola.rok(x.t))
     rok_luki = kontrola.rok(np.array([y.od for y in l]))
     czyste = float((~x.zakaz).sum()) / (60 * 24 * 5 * 52.1)
@@ -82,7 +84,7 @@ def _kontrola_pary(para: str, do: int) -> tuple[list[str], list[int], bool]:
     ):
         z = kontrola.zgodnosc_h1(m, x, od, dd)
         w += [
-            f"- H1 z EODHD, {nazwa}: tygodnie {z.tygodnie}, zegar przesunięty: {z.zle_przesuniete or 'żaden'}"
+            f"- H1 z EODHD, {nazwa}: tygodnie {z.tygodnie} (pominięte {z.pominiete}), zegar przesunięty: {z.zle_przesuniete or 'żaden'}"
         ]
         w += [
             f"  - tygodnie różnych zegarów USA i Europy: {z.tygodnie_zmian}, "
@@ -90,15 +92,16 @@ def _kontrola_pary(para: str, do: int) -> tuple[list[str], list[int], bool]:
         ]
         w += [f"  - korelacja zwrotów {z.korelacja:.3f}, mediana różnicy w pipsach: "
               + ", ".join(f"{k} {v:.2f}" for k, v in z.roznica.items())]  # fmt: skip
-        dobrze &= not z.zle_przesuniete
-    return w, kontrola.dni_sprzeczne_z_h1(m, x, do), dobrze
+        dobrze &= z.tygodnie > 0 and not z.zle_przesuniete
+    zle = set(kontrola.dni_sprzeczne_z_h1(m, x, do)) | set(jakosc.dni_z_kolcami(s, x.pip))
+    return w, sorted(zle), dobrze
 
 
 def _kontrola_trojkata(do: int) -> tuple[list[str], list[int]]:
     from .dane import kontrola
 
     m = Magazyn(sciezki.dane())
-    a, b, c = (kontrola.dane_do_kontroli(m, p, do) for p in ("EURAUD", "EURUSD", "AUDUSD"))
+    a, b, c = (oczysc(p, kontrola.surowe_utc(m, p, do), do) for p in ("EURAUD", "EURUSD", "AUDUSD"))
     x = kontrola.Trojkat.licz(a, b, c)
     w = ["## Bid czy mid", "Mediana EURAUD − EURUSD/AUDUSD w pipsach (0 oznacza mid, wyraźny minus bid):"]
     w += [f"- {r}: {o:.2f}" for r, o in x.mediany_lat().items()]
@@ -117,14 +120,18 @@ def kontrola_danych(a: argparse.Namespace) -> int:
     w = ["# Kontrola danych M1 z EODHD", ""]
     for p, (linie, dni, _) in wyn.items():
         zle[p] = sorted(set(dni) | (set(dni_t) if p in ("EURAUD", "EURUSD", "AUDUSD") else set()))
-        w += [*linie, f"- dni ze sprzecznymi źródłami (bez wejść): {len(zle[p])}", ""]
-    Magazyn(sciezki.dane()).zapisz_zle_dni(zle)
+        w += [
+            *linie,
+            f"- dni z niepewnymi cenami od 2021 (bez wejść, razem z wcześniejszymi dniami tygodnia): {len(zle[p])}",
+            "",
+        ]
+    Magazyn(sciezki.dane()).zapisz_zle_dni(do, zle)
     _zapisz("kontrola_danych.md", "\n".join([*w, *wt]) + "\n")
     dobrze = all(x[2] for x in wyn.values())
     print(
         "Zegar M1 i H1 zgodny we wszystkich tygodniach."
         if dobrze
-        else "UWAGA: przesunięty zegar w części tygodni."
+        else "UWAGA: zegar niezgodny lub niesprawdzony w części tygodni."
     )
     return 0
 
@@ -146,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         return a.f(a)
-    except BladEODHD as e:
+    except (BladEODHD, BrakDanych) as e:
         print(f"Błąd: {e}", file=sys.stderr)
         return 2
 

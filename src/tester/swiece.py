@@ -31,6 +31,7 @@ class DaneM1:
     wiedza_do: int
     prawdziwe: bool
     zakaz: np.ndarray  # no entries here: prices cannot be trusted
+    wiedza_od: int = -(2**62)  # moment from which the data are complete
 
     def __len__(self) -> int:
         return len(self.t)
@@ -44,7 +45,7 @@ class DaneM1:
         n = int(np.searchsorted(self.t, chwila - 60, side="right"))
         return DaneM1(
             self.para, self.t[:n], self.o[:n], self.h[:n], self.l[:n], self.c[:n],
-            min(chwila, self.wiedza_do), self.prawdziwe, self.zakaz[:n],
+            min(chwila, self.wiedza_do), self.prawdziwe, self.zakaz[:n], self.wiedza_od,
         )  # fmt: skip
 
 
@@ -81,19 +82,31 @@ class Swiece:
 
 
 def oczysc(
-    para: str, s: SwieceSurowe, wiedza_do: int, *, prawdziwe: bool = True, zle_dni: np.ndarray | None = None
+    para: str,
+    s: SwieceSurowe,
+    wiedza_do: int,
+    *,
+    prawdziwe: bool = True,
+    zle_dni: np.ndarray | None = None,
+    od: int | None = None,
 ) -> DaneM1:
     """Cleaning in memory; raw files stay untouched.
 
-    `s` must already be in UTC (see `jakosc.popraw_zegar`). Drops impossible candles,
-    isolated false ticks and quotes from the weekend.
+    `s` must already be in UTC (see `jakosc.popraw_zegar`). Drops impossible candles and
+    weekend quotes, then isolated false ticks. `od` cuts the margin needed to judge the first ticks.
     """
-    m = sprawdz_swiece(s) & czas.rynek_otwarty(s.t)
+    s = s.wybierz(sprawdz_swiece(s) & czas.rynek_otwarty(s.t))
     if prawdziwe:
         # The older source has no false ticks; there a lone wick is a real, fast move.
-        m &= ~(jakosc.kolce(s, pip(para)) & (s.t >= jakosc.SKAZONE_OD))
-    zakaz = jakosc.zakaz_wejsc(s.t[m], zle_dni) if prawdziwe else np.zeros(int(m.sum()), bool)
-    return DaneM1(para, s.t[m], s.o[m], s.h[m], s.l[m], s.c[m], wiedza_do, prawdziwe, zakaz)
+        s = s.wybierz(~(jakosc.kolce(s, pip(para)) & (s.t >= jakosc.SKAZONE_OD)))
+    poczatek = int(s.t[0]) if len(s) else wiedza_do
+    if od is not None:
+        s = s.wybierz(s.t >= od)
+        poczatek = max(od, poczatek)
+    zakaz = jakosc.zakaz_wejsc(s.t, zle_dni) if prawdziwe else np.zeros(len(s), bool)
+    return DaneM1(
+        para, s.t, s.o, s.h, s.l, s.c, wiedza_do, prawdziwe, zakaz, poczatek if prawdziwe else -(2**62)
+    )
 
 
 def zloz(m1: DaneM1, interwal: str) -> Swiece:
@@ -109,8 +122,10 @@ def zloz(m1: DaneM1, interwal: str) -> Swiece:
     znane = t + sek
     # An open candle would leak the future: it appears only after its close.
     k = int(np.searchsorted(znane, m1.wiedza_do, side="right"))
+    # A first candle cut by the start of the range would have a false open, high and low.
+    a = min(k, int(np.searchsorted(t, m1.wiedza_od)))
     return Swiece(
-        m1.para, interwal, t[:k], znane[:k], m1.o[poz][:k],
-        np.maximum.reduceat(m1.h, poz)[:k], np.minimum.reduceat(m1.l, poz)[:k],
-        m1.c[konce][:k], (konce - poz + 1)[:k],
+        m1.para, interwal, t[a:k], znane[a:k], m1.o[poz][a:k],
+        np.maximum.reduceat(m1.h, poz)[a:k], np.minimum.reduceat(m1.l, poz)[a:k],
+        m1.c[konce][a:k], (konce - poz + 1)[a:k],
     )  # fmt: skip

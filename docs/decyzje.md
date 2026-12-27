@@ -32,7 +32,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T5** (27.12.2026) Ceny traktujemy jako bid: kupno po bid + spread, sprzedaż po bid. Poziomy SL i TP shortów sprawdzamy na ask. | mid z połową spreadu | Test trójkąta walut wskazuje bid w latach 2009–2025. Łączny koszt jest taki sam jak dla mid. | Parametr `udzial_bid` w kosztach.
 
-**T6** (27.12.2026) Dni, w których M1 przeczy H1 z EODHD o ponad 5 pipsów albo trójkąt walut nie zgadza się o ponad 10 pipsów, są bez wejść. | zostawić | Nie wiadomo, które źródło kłamie. Dotyczy głównie danych od sierpnia 2024. | `kontrola.py`.
+**T6** (27.12.2026) Dni, w których M1 przeczy H1 z EODHD o ponad 5 pipsów albo trójkąt walut nie zgadza się o ponad 10 pipsów, są bez wejść. Tak samo dni z fałszywymi kwotowaniami (T7). Zakaz obejmuje też wcześniejsze dni tego samego tygodnia, żeby otwarta pozycja nie trafiła na złe ceny. | zostawić | Nie wiadomo, które źródło kłamie. Dotyczy tylko danych od sierpnia 2024, czyli sejfu. | `kontrola.py`, `jakosc.zakaz_wejsc`.
 
 **T7** (27.12.2026) Pojedyncze fałszywe kwotowania (knot ponad 30 pipsów i 15 razy dłuższy niż typowa świeca, bez śladu u sąsiadów) usuwamy tylko z danych od 2021. | usuwać wszędzie; nie usuwać | W starszym źródle ich nie ma, a usuwanie prawdziwych szpilek zawyżałoby wyniki. | `jakosc.kolce`.
 

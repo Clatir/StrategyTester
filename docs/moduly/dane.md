@@ -16,7 +16,10 @@ Pliki: `src/tester/dane/`, `czas.py`, `swiece.py`, `sejf.py`. Pełny raport licz
 - **H1 z EODHD** to inny strumień: EURUSD i AUDUSD są tam odwrotnością zaokrąglonych kursów. Nadaje się do kontroli zegara, nie do kontroli cen co do pipsa.
 - **Weekend:** od 2021 są notowania z soboty i niedzieli. Wycinamy wszystko poza niedziela 17:00 – piątek 17:00 NY.
 
+- **Dziury:** są wielodniowe braki po stronie EODHD (AUDUSD 04.2011, 04.2014, 05.2020; EURAUD 05.2011; EURGBP 11.2013, 09.2016; USDCHF 05.2021). Ponowne zapytania też zwracają zero świec.
+
 ## Pułapki
+- Po pobraniu nowych danych uruchom `tester kontrola-danych`. Bez niej `wczytaj` odmawia zakresu po 1.08.2024.
 - Polars i `fork` się nie lubią: procesy uruchamiaj przez `rownolegle.pula` (spawn).
 - `magazyn.czytaj_surowe` omija sejf. Wolno go używać tylko w `dane/` (pilnuje tego test).
 - `kolce` działa tylko na danych od 2021. W starszym źródle pojedynczy długi knot to prawdziwy ruch.

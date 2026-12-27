@@ -12,35 +12,35 @@ from dataclasses import dataclass
 import numpy as np
 
 from .. import czas
-from ..swiece import DaneM1, oczysc, zloz
+from ..czas import braki_minut
+from ..swiece import DaneM1, zloz
 from . import jakosc
-from .magazyn import Magazyn
+from .magazyn import BrakDanych, Magazyn, sprawdz_swiece
+from .zrodlo import SwieceSurowe
 
 LUKA_MIN = 30  # minutes without M1 inside the trading week
 ZGODNOSC_PIPSY = 5.0
 DNI_PROBNE = ("2009-10-14", "2012-03-14", "2016-03-16", "2020-03-18", "2026-03-18")
 
 
-def dane_do_kontroli(m: Magazyn, para: str, do: int, zle: bool = False) -> DaneM1:
+def surowe_utc(m: Magazyn, para: str, do: int) -> SwieceSurowe:
     s = jakosc.popraw_zegar(m.czytaj_surowe(para, "M1", 0, do))
-    return oczysc(para, s, do, zle_dni=m.zle_dni(para) if zle else None)
+    if not len(s):
+        raise BrakDanych(f"Brak świec M1 dla {para}. Najpierw je pobierz.")
+    return s.wybierz(sprawdz_swiece(s) & czas.rynek_otwarty(s.t))
 
 
 @dataclass(frozen=True)
 class Luka:
     od: int
     do: int
-
-    @property
-    def minuty(self) -> int:
-        return (self.do - self.od) // 60
+    minuty: int  # open-market minutes without a candle
 
 
 def luki(d: DaneM1, minuty: int = LUKA_MIN) -> list[Luka]:
-    """Gaps inside one FX week; the weekend itself is not a gap."""
-    r = np.diff(d.t) - 60
-    ten_sam = np.diff(czas.numer_tygodnia_fx(d.t)) == 0
-    return [Luka(int(d.t[i]) + 60, int(d.t[i + 1])) for i in np.flatnonzero((r >= minuty * 60) & ten_sam)]
+    """Missing candles while the market is open, also when the hole runs across a weekend."""
+    brak = braki_minut(d.t)
+    return [Luka(int(d.t[i - 1]) + 60, int(d.t[i]), int(brak[i])) for i in np.flatnonzero(brak >= minuty)]
 
 
 def rok(t: np.ndarray) -> np.ndarray:
@@ -50,6 +50,7 @@ def rok(t: np.ndarray) -> np.ndarray:
 @dataclass(frozen=True)
 class ZgodnoscH1:
     tygodnie: int
+    pominiete: int
     zle_przesuniete: list[str]
     korelacja: float
     roznica: dict[str, float]
@@ -65,10 +66,11 @@ def zgodnosc_h1(m: Magazyn, d: DaneM1, od: int, do: int) -> ZgodnoscH1:
     rt, rz = r.t[ruch], np.log(r.c[ruch] / r.o[ruch])
     zz = np.log(z.c / z.o)
     nr = czas.numer_tygodnia_fx(rt)
-    zle, kor, zmiany, zle_zm = [], [], 0, []
+    zle, kor, zmiany, zle_zm, pominiete = [], [], 0, [], 0
     for ty in np.unique(nr):
         w = nr == ty
         if w.sum() < 60:
+            pominiete += 1
             continue
         p, q = np.searchsorted(z.t, [rt[w][0] - 7 * 3600, rt[w][-1] + 7 * 3600])
         wynik = {}
@@ -77,6 +79,7 @@ def zgodnosc_h1(m: Magazyn, d: DaneM1, od: int, do: int) -> ZgodnoscH1:
             if len(i) > 40:
                 wynik[g] = float(np.corrcoef(rz[w][i], zz[p:q][j])[0, 1])
         if not wynik:
+            pominiete += 1
             continue
         poniedzialek = dt.datetime.fromtimestamp(int(rt[w][-1]), dt.UTC).date().isoformat()
         najl = max(wynik, key=lambda g: wynik[g])
@@ -89,7 +92,7 @@ def zgodnosc_h1(m: Magazyn, d: DaneM1, od: int, do: int) -> ZgodnoscH1:
                 zle_zm.append(poniedzialek)
     _, i, j = np.intersect1d(r.t, z.t, return_indices=True)
     rozn = {k: float(np.median(np.abs(getattr(r, k)[i] - getattr(z, k)[j]))) / d.pip for k in "ohlc"}
-    return ZgodnoscH1(len(kor), zle, float(np.median(kor)) if kor else 0.0, rozn, zmiany, zle_zm)
+    return ZgodnoscH1(len(kor), pominiete, zle, float(np.median(kor)) if kor else 0.0, rozn, zmiany, zle_zm)
 
 
 def _tydzien_roznych_zegarow(t: int) -> bool:
