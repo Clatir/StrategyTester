@@ -14,7 +14,8 @@ FOLDER = Path(__file__).parent
 GOTOWA = FOLDER / "_wersja.json"  # written by the .exe build, where sources are not shipped
 # Everything besides the blocks themselves that decides what a strategy does.
 WSPOLNE = (
-    "czas.py", "swiece.py", "strategia.py", "przebieg.py", "dane/jakosc.py", "silnik/*.py",
+    "czas.py", "swiece.py", "strategia.py", "przebieg.py", "dane/jakosc.py", "dane/kontrola.py",
+    "dane/magazyn.py", "dane/dostep.py", "silnik/*.py",
     "klocki/baza.py", "klocki/narzedzia.py",
 )  # fmt: skip
 
@@ -51,11 +52,18 @@ def _z_zaleznymi(modul: str) -> set[str]:
     return znane
 
 
+def _bez_zrodel() -> bool:
+    return not (FOLDER / "wersja.py").exists()
+
+
 @lru_cache(1)
 def _opis() -> dict:
+    # The file may be left over from a build, so sources always win.
+    return json.loads(GOTOWA.read_text(encoding="utf-8")) if _bez_zrodel() else _ze_zrodel()
+
+
+def _ze_zrodel() -> dict:
     """What a build needs to keep, because it ships no sources."""
-    if GOTOWA.exists():
-        return json.loads(GOTOWA.read_text(encoding="utf-8"))
     from .klocki import REJESTR
 
     wspolne = sorted(p for w in WSPOLNE for p in FOLDER.glob(w))
@@ -72,7 +80,7 @@ def _opis() -> dict:
 
 
 def zapisz_do_wydania() -> None:
-    GOTOWA.write_text(json.dumps(_opis()), encoding="utf-8")
+    GOTOWA.write_text(json.dumps(_ze_zrodel()), encoding="utf-8")
 
 
 def wersja_kodu() -> str:
@@ -90,7 +98,7 @@ def skrot_zasad(klocki: Collection[str] = ()) -> str:
 
 def skrot_kompilacji() -> str:
     """Changes with every file that holds compiled code or constants built into it."""
-    if GOTOWA.exists():
+    if _bez_zrodel():
         return wersja_kodu()
     return _skrot(p for p in FOLDER.rglob("*.py") if p.name == "stale.py" or b"njit" in p.read_bytes())
 

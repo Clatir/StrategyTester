@@ -191,3 +191,10 @@ def test_raport_mowi_o_transakcji_otwartej_na_koncu(dane, tmp_path):
     w = uruchom(s, lambda p: m1, Zakres(("EURUSD",), int(m1.t[0]), srodek), Koszty(), licznik)
     assert len(w.tabela()["r"]) == 5
     assert "otwarta transakcja: EURUSD" in raport(w, licznik)
+
+
+def test_wlasny_kod_nie_dziala_na_prawdziwych_cenach(dane):
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="syntetycznych"):
+        policz_pare(strategia(), replace(dane["EURUSD"], prawdziwe=True), Koszty(), buduj=lambda m1: None)

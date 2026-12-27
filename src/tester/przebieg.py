@@ -94,6 +94,8 @@ def policz_pare(
 
     `buduj` replaces the blocks with own code; the guard and the engine stay the same.
     """
+    if buduj and m1.prawdziwe:
+        raise ValueError("Własny kod zamiast klocków działa tylko na danych syntetycznych.")
     skrot = sejf.skrot_definicji(s.slownik())
     sejf.pilnuj(m1.wiedza_do, m1.prawdziwe, przepustka, skrot)
     rynek = rynek or Rynek(m1)

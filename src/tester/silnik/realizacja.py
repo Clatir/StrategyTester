@@ -118,7 +118,7 @@ def _wejscie(
 @njit(cache=True)
 def _prowadz(
     i0, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, n,
-    k, cena, sl, tp1, tp2, udzial1, limit, moneta, w_znane, w_stan, w_sl,
+    k, cena, sl, tp1, tp2, udzial1, limit, moneta, maks_czas, w_znane, w_stan, w_sl,
 ):  # fmt: skip
     """Follows one position to its end. Returns (minute or -1, price, reason, tp1 minute, r, costs, gap)."""
     reszta, wynik, i1 = 1.0, 0.0, -1
@@ -145,7 +145,7 @@ def _prowadz(
                 cena_wy, powod = otw, powod_sl
             elif t[i] >= piatek[i0]:
                 cena_wy, powod = otw, WEEKEND
-            elif t[i] >= t[i0] + MAKS_CZAS:
+            elif t[i] >= t[i0] + maks_czas:
                 cena_wy, powod = otw, CZAS
             elif j >= 0 and w_stan[j]:
                 cena_wy, powod = otw, SYGNAL
@@ -206,7 +206,7 @@ def _pozycje(
         k = z_i[4, a]
         w = _prowadz(
             we[a], t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
-            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], not np.isnan(z_f[0, a]), moneta[a],
+            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], not np.isnan(z_f[0, a]), moneta[a], MAKS_CZAS,
             w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s,
         )  # fmt: skip
         if w[0] < 0:
@@ -235,7 +235,8 @@ def symuluj(
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
     if d.prawdziwe:
-        licznik.pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=d.para, do=d.wiedza_do)
+        od = int(zlecenia.sygnal.min()) if len(zlecenia) else d.wiedza_do
+        licznik.pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=d.para, od=od, do=d.wiedza_do)
     if konflikt not in ("strata", "losowo"):
         raise ValueError("konflikt: „strata” albo „losowo”")
     wy = wyjscia or Wyjscia.brak()

@@ -25,3 +25,6 @@ dist/
 node_modules/
 *.log
 .playwright-mcp/
+
+# Written by the .exe build
+src/tester/_wersja.json

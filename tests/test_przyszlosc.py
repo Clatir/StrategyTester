@@ -26,7 +26,10 @@ def dane():
     return bladzenie(OD, 700, 5, krok=0.0002)
 
 
-def strategia(plik=STRATEGIE[0]):
+SREDNIE = next(p for p in STRATEGIE if p.name.startswith("5.4"))
+
+
+def strategia(plik=SREDNIE):
     return wczytaj(json.loads(plik.read_text(encoding="utf-8")))
 
 
@@ -227,3 +230,18 @@ def test_sygnal_m5_skasowany_w_tej_samej_godzinie(dane):
     for ziarno in range(4):
         with pytest.raises(CzytaPrzyszlosc):
             policz_pare(s, dane, Koszty(), buduj=buduj, ziarno=ziarno)
+
+
+def test_seria_zamkniec_obejmuje_tez_swiece_dzienne(dane):
+    """A daily signal deleted two candles later: hours alone would cover two days only."""
+
+    def buduj(d):
+        s = zloz(d, "D")
+        i = np.arange(5, len(s), 6)
+        pozniej = np.minimum(i + 2, len(s) - 1)
+        zostaje = (i + 2 >= len(s)) | (s.c[pozniej] >= s.c[i])
+        return plan(d, s.znane[i[zostaje]], np.ones(zostaje.sum()))
+
+    for ziarno in range(4):
+        with pytest.raises(CzytaPrzyszlosc):
+            sprawdz(buduj, dane, buduj(dane), ile=1, kroki={86400}, ziarno=ziarno)

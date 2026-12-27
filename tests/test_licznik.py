@@ -8,7 +8,7 @@ import pytest
 from tester import zamek as modul_zamka
 from tester.historia import HistoriaNaruszona
 from tester.licznik import BezLicznika, Licznik, pilnuj
-from tester.sejf import skrot_definicji
+from tester.sejf import SEJF_OD, skrot_definicji
 from tester.wersja import wersja_kodu
 from tester.zamek import ZajetyPlik, zamek
 
@@ -167,7 +167,7 @@ def test_zamek_wpuszcza_jednego_i_nie_zostaje_po_zabitym_procesie(tmp_path):
 def test_przebieg_pomocniczy_wymaga_policzonej_proby(licznik):
     for rodzaj in ("koszty", "losowe", "sejf"):
         with pytest.raises(BezLicznika):
-            start(licznik, 1, rodzaj=rodzaj)
+            start(licznik, 1, rodzaj=rodzaj, od=SEJF_OD)
     start(licznik, 1)
     assert start(licznik, 1, rodzaj="koszty").nr == 2 and licznik.proby() == 1
 
@@ -177,11 +177,13 @@ def test_przebieg_pomocniczy_tylko_na_tym_samym_zakresie_i_kodzie(licznik, monke
     start(licznik, rodzaj="koszty", od="2010")
     with pytest.raises(BezLicznika):
         start(licznik, rodzaj="koszty", od="2011")
-    start(licznik, rodzaj="sejf", od="2024")  # the vault is another range by nature
+    start(licznik, rodzaj="sejf", od=SEJF_OD)  # the vault is another range by nature
+    with pytest.raises(BezLicznika):  # but only the vault
+        start(licznik, rodzaj="sejf", od=SEJF_OD - 1)
     monkeypatch.setattr("tester.licznik.skrot_zasad", lambda klocki: "inne")
     for rodzaj in ("koszty", "sejf"):
         with pytest.raises(BezLicznika):
-            start(licznik, rodzaj=rodzaj, od="2010")
+            start(licznik, rodzaj=rodzaj, od="2010" if rodzaj == "koszty" else SEJF_OD)
 
 
 def test_zmiana_zasad_w_kodzie_to_nowa_proba(licznik, monkeypatch):
@@ -191,13 +193,13 @@ def test_zmiana_zasad_w_kodzie_to_nowa_proba(licznik, monkeypatch):
     assert licznik.proby() == 2
 
 
-def test_prawdziwe_ceny_tylko_dla_policzonego_przebiegu(licznik):
+def test_prawdziwe_ceny_tylko_dla_policzonego_przebiegu(licznik, monkeypatch):
     zasady = skrot_definicji({"x": 1})
-    dobre = dict(zasady=zasady, koszty={}, para="EURUSD", do=100)
-    p = start(licznik, pary=["EURUSD"], do=100)
+    dobre = dict(zasady=zasady, koszty={}, para="EURUSD", od=50, do=100)
+    p = start(licznik, pary=["EURUSD"], od=50, do=100)
     pilnuj(p, **dobre)
     zle = (
-        {"zasady": skrot_definicji({"x": 2})}, {"koszty": {"swap": 0}}, {"para": "AUDUSD"}, {"do": 101},
+        {"zasady": skrot_definicji({"x": 2})}, {"koszty": {"swap": 0}}, {"para": "AUDUSD"}, {"do": 101}, {"od": 49},
     )  # fmt: skip
     for inne in zle:  # one counted run does not open real prices for anything else
         with pytest.raises(BezLicznika):
@@ -205,6 +207,11 @@ def test_prawdziwe_ceny_tylko_dla_policzonego_przebiegu(licznik):
     for proba in (None, replace(p, nr=p.nr + 1)):
         with pytest.raises(BezLicznika):
             pilnuj(proba, **dobre)
+    with monkeypatch.context() as m:  # code edited while the study is running
+        m.setattr("tester.licznik.skrot_zasad", lambda klocki: "inne")
+        with pytest.raises(BezLicznika):
+            pilnuj(p, **dobre)
+    pilnuj(p, **dobre)
     licznik.zakoncz(p, {})
     with pytest.raises(BezLicznika):
         pilnuj(p, **dobre)
@@ -236,10 +243,14 @@ def test_pierwszy_wpis_miedzy_odczytem_dwoch_plikow(licznik, monkeypatch):
         if not razy:
             razy.append(1)
             start(Licznik(h.plik.parent))  # another window writes right now
+        elif len(razy) == 1:
+            razy.append(1)
+            start(Licznik(h.plik.parent), 2)  # and once more before the second look
+            return prawdziwe()
         return w
 
     monkeypatch.setattr(h, "_swiadectwa", swiadectwa)
-    assert len(h.wpisy()) == 1
+    assert len(h.wpisy()) == 2
 
 
 def test_zajety_plik_kontrolny_nie_przerywa_zapisu(licznik, monkeypatch):

@@ -31,7 +31,12 @@ def test_skrot_zasad_zmienia_sie_tylko_z_zasadami(kopia):
     assert kopia("klocki/trend.py", '"""', '"""New words. ') == a
     assert kopia("klocki/trend.py", "\nimport numpy as np\n", "\n\nimport numpy as np  # why\n") == a
     assert kopia("raport.py", "wiersze = [", "wiersze = [*[],") == a
-    for plik, x in (("czas.py", "MINUTA"), ("silnik/stale.py", "NIGDY = "), ("klocki/trend.py", "NURT = ")):
+    for plik, x in (
+        ("czas.py", "MINUTA"),
+        ("silnik/stale.py", "NIGDY = "),
+        ("dane/kontrola.py", "ZGODNOSC_PIPSY"),
+        ("klocki/trend.py", "NURT = "),
+    ):
         b = kopia(plik, f"\n{x}", f"\nNOWA = 1\n{x}")
         assert b != a
         a = b
@@ -43,6 +48,15 @@ def test_wydanie_bez_zrodel_ma_ten_sam_skrot(kopia):
     for p in wersja.FOLDER.rglob("*.py"):
         p.unlink()
     assert kopia() == a and wersja.wersja_kodu() == w
+
+
+def test_plik_z_poprzedniej_budowy_nie_zamraza_wersji(kopia):
+    a, w = kopia(), wersja.wersja_kodu()
+    wersja.zapisz_do_wydania()
+    b = kopia("klocki/narzedzia.py", "BUFOR = 0.1", "BUFOR = 0.9")
+    assert b != a and wersja.wersja_kodu() != w
+    wersja.zapisz_do_wydania()
+    assert w not in wersja.GOTOWA.read_text()
 
 
 def test_pamiec_kompilacji_zalezy_od_wersji_takze_we_wskazanym_folderze(monkeypatch, tmp_path):

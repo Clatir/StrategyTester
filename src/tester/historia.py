@@ -71,10 +71,10 @@ class Historia:
         swiadectwa = self._swiadectwa()
         dane = _ponawiaj(self.plik.read_bytes) if self.plik.exists() else b""
         if not swiadectwa and dane:
-            swiadectwa = self._swiadectwa()  # the very first entry may have come in between
-            if not swiadectwa:
-                braki = " ani ".join(map(str, self.swiadkowie))
-                raise self._blad(f"nie ma pliku kontrolnego {braki}", self.swiadkowie[0])
+            if self._swiadectwa():  # the very first entry came in between: read both again
+                return self._czytaj()
+            braki = " ani ".join(map(str, self.swiadkowie))
+            raise self._blad(f"nie ma pliku kontrolnego {braki}", self.swiadkowie[0])
         if not swiadectwa:
             return [], 0
         wpisy: list[dict] = []

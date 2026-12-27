@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import sciezki
 from .historia import Historia, HistoriaNaruszona, skrot
-from .sejf import skrot_definicji
+from .sejf import SEJF_OD, skrot_definicji
 from .wersja import skrot_zasad, wersja_kodu
 
 # What counts as a separate idea tried on the data. The rest only checks an existing one.
@@ -31,15 +31,19 @@ class Proba:
     swiadek: str
 
 
-def pilnuj(proba: Proba | None, *, zasady: str | None, koszty: dict, para: str, do: int) -> None:
-    """Called for real prices: this very computation has to be written down and still running."""
+def pilnuj(proba: Proba | None, *, zasady: str | None, koszty: dict, para: str, od: int, do: int) -> None:
+    """Called for real prices: this very computation has to be written down and still running.
+
+    `od`: the earliest signal, `do`: end of the data used.
+    """
     if proba:
         wpisy = Licznik(Path(proba.plik).parent, Path(proba.swiadek)).wpisy()
         moje = {w["typ"]: w for w in wpisy if w["nr"] == proba.nr}
         s = moje.get("start")
         if s and "koniec" not in moje and (s["zasady"], s["koszty"]) == (zasady, koszty):
             z = s["zakres"]
-            if para in z["pary"] and do <= z["do"]:
+            ten_kod = s["kod_zasad"] == skrot_zasad(_klocki(s["definicja"]))
+            if para in z["pary"] and z["od"] <= od and do <= z["do"] and ten_kod:
                 return
     raise BezLicznika(
         "Wynik na prawdziwych cenach można policzyć tylko przez licznik prób, "
@@ -79,6 +83,8 @@ class Licznik:
         with self.historia.zamek():
             starty = [w for w in self.wpisy() if w["typ"] == "start"]
             zasady, kod_zasad = skrot_definicji(definicja), skrot_zasad(_klocki(definicja))
+            if rodzaj == "sejf" and zakres["od"] < SEJF_OD:
+                raise BezLicznika("Przebieg „sejf” może obejmować tylko okres zamknięty w sejfie.")
             # The vault has its own range by nature; the other checks repeat a counted run exactly.
             dawne = {
                 (w["zasady"], w["kod_zasad"])

@@ -7,12 +7,12 @@ no result is produced.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection
 from dataclasses import fields, replace
 
 import numpy as np
 
-from .czas import tekst_ny
+from .czas import poczatek_swiecy, tekst_ny
 from .silnik import Wyjscia, Zlecenia
 from .silnik.stale import NIGDY
 from .strategia import Budowniczy, Plan
@@ -120,7 +120,7 @@ def sprawdz(
     szybko: Callable[[int], Plan] | None = None,
     ile: int = KONTROLE,
     gesto: int = GESTO,
-    kroki: Iterable[int] = (3600,),
+    kroki: Collection[int] = (3600,),
     ziarno: int = 0,
 ) -> None:
     """Raises `CzytaPrzyszlosc`. `szybko`: the same plan at a moment, built from ready candles.
@@ -135,8 +135,9 @@ def sprawdz(
         x = np.unique(zrodlo[(zrodlo <= m1.wiedza_do) & (zrodlo > m1.t[0])])
         chwile |= {int(v) for v in g.choice(x, min(len(x), ile), replace=False)}
     chwile |= {int(v) for v in m1.t[g.integers(0, len(m1), ile)]}
-    for krok in {min(k, 3600) for k in kroki}:  # at most an hour, to see inside H4 and D too
-        zamkniecia = m1.t[m1.t % krok == 0]
+    # Besides its own candles also every hour, to see inside H4 and D.
+    for krok in {*kroki, min(*kroki, 3600)}:
+        zamkniecia = np.unique(poczatek_swiecy(m1.t, krok))
         od = int(g.integers(0, max(1, len(zamkniecia) - gesto)))
         chwile |= {int(v) for v in zamkniecia[od : od + gesto]}
     kolejne = g.permutation(sorted(chwile))
