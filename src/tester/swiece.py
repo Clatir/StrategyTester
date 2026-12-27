@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from numba import njit
 
 from . import czas
 from .dane import jakosc
@@ -62,6 +63,8 @@ class Swiece:
     l: np.ndarray
     c: np.ndarray
     n: np.ndarray  # M1 candles inside
+    h_t: np.ndarray  # minute of the high and of the low; of equal ones the last
+    l_t: np.ndarray
 
     def __len__(self) -> int:
         return len(self.t)
@@ -71,7 +74,7 @@ class Swiece:
         return pip(self.para)
 
     def _wytnij(self, a: int, b: int) -> Swiece:
-        pola = (self.t, self.znane, self.o, self.h, self.l, self.c, self.n)
+        pola = (self.t, self.znane, self.o, self.h, self.l, self.c, self.n, self.h_t, self.l_t)
         return Swiece(self.para, self.interwal, *(x[a:b] for x in pola))
 
     def pierwsze(self, ile: int) -> Swiece:
@@ -109,12 +112,24 @@ def oczysc(
     )
 
 
+@njit(cache=True)
+def _skrajne(h, l, poz, konce):
+    w, m = poz.copy(), poz.copy()
+    for e in range(len(poz)):
+        for i in range(poz[e], konce[e] + 1):
+            if h[i] >= h[w[e]]:
+                w[e] = i
+            if l[i] <= l[m[e]]:
+                m[e] = i
+    return w, m
+
+
 def zloz(m1: DaneM1, interwal: str) -> Swiece:
     sek = INTERWALY[interwal]
     if len(m1) == 0:
         z = np.empty(0)
         i = np.empty(0, np.int64)
-        return Swiece(m1.para, interwal, i, i, z, z, z, z, i)
+        return Swiece(m1.para, interwal, i, i, z, z, z, z, i, i, i)
     start = czas.poczatek_swiecy(m1.t, sek)
     poz = np.flatnonzero(np.r_[True, start[1:] != start[:-1]])
     konce = np.r_[poz[1:], len(start)] - 1
@@ -124,8 +139,9 @@ def zloz(m1: DaneM1, interwal: str) -> Swiece:
     k = int(np.searchsorted(znane, m1.wiedza_do, side="right"))
     # A first candle cut by the start of the range would have a false open, high and low.
     a = min(k, int(np.searchsorted(t, m1.wiedza_od)))
+    w, m = _skrajne(m1.h, m1.l, poz, konce)
     return Swiece(
         m1.para, interwal, t[a:k], znane[a:k], m1.o[poz][a:k],
         np.maximum.reduceat(m1.h, poz)[a:k], np.minimum.reduceat(m1.l, poz)[a:k],
-        m1.c[konce][a:k], (konce - poz + 1)[a:k],
+        m1.c[konce][a:k], (konce - poz + 1)[a:k], m1.t[w][a:k], m1.t[m][a:k],
     )  # fmt: skip

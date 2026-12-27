@@ -136,6 +136,24 @@ def kontrola_danych(a: argparse.Namespace) -> int:
     return 0
 
 
+def przyklady(a: argparse.Namespace) -> int:
+    """Random examples of every block on real candles, for checking by eye."""
+    from .przyklady import PRZYKLADY, narysuj
+
+    folder = sciezki.wyniki() / "przyklady"
+    wybrane = [x for x in PRZYKLADY if not a.klocki or x[0] in a.klocki]
+    with pula(4) as procesy:
+        prace = [procesy.submit(narysuj, *x, PARY, a.ziarno, folder) for x in wybrane]
+        for f in prace:
+            w = f.result()
+            print(
+                f"{w['klocek']} {w['interwal']}: {w['zdarzen']} zdarzeń; pominięte: {w['pominiete'] or 'brak'}",
+                flush=True,
+            )
+    print(f"Zapisano: {folder}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tester", description="Tester strategii na parach walutowych")
     p.add_argument("--version", action="version", version=__version__)
@@ -150,6 +168,10 @@ def main(argv: list[str] | None = None) -> int:
     x = pod.add_parser("kontrola-danych", help="zasięg, luki, zgodność z H1, bid czy mid")
     x.add_argument("--do", default="2026-12-26")
     x.set_defaults(f=kontrola_danych)
+    x = pod.add_parser("przyklady", help="losowe przykłady każdego klocka na prawdziwych świecach")
+    x.add_argument("--klocki", nargs="+")
+    x.add_argument("--ziarno", type=int, default=1)
+    x.set_defaults(f=przyklady)
     a = p.parse_args(argv)
     try:
         return a.f(a)

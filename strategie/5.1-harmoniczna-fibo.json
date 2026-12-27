@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "nazwa": "5.1 Harmoniczna H4 + Fibo H1",
+  "uzasadnienie": "Formacja harmoniczna wskazuje miejsce zwrotu, a Fibo na niższym interwale ma pokazać, że zwrot już się zaczął.",
+  "kontekst": [],
+  "sygnal": {"klocek": "harmoniczne", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [{"klocek": "fibo", "interwal": "H1", "ustawienia": {"pomiar": "odbicie"}}],
+  "waznosc": {"swiece": 12, "interwal": "H1"},
+  "godziny": [["02:00", "04:40"], ["07:00", "10:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"}
+}
