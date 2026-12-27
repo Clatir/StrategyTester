@@ -25,3 +25,15 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T1** (27.12.2026) Wyniki trafiają do folderu ze zmiennej `TESTER_WYNIKI`, a do właściciela jako pliki w sesji. | `/mnt/project-files`, pliki w sesji | Folderu `/mnt/project-files` w tej sesji nie ma. | Ustawić zmienną na inny folder.
 
 **T2** (27.12.2026) Python 3.12, NumPy i Numba w silniku, Polars tylko do Parquet i czasu, FastAPI z interfejsem w przeglądarce, bez bibliotek do backtestu. | Rust, pandas, gotowe biblioteki backtestowe | Zgodne z propozycją ze specyfikacji; każdą regułę realizacji widać w jednym pliku. | Wymiana modułu `silnik`.
+
+**T3** (27.12.2026) Znaczniki M1 sprzed 8.01.2021 przeliczamy z czasu nowojorskiego na UTC. | zostawić; przesunąć o stałe 5 h | Trzy niezależne dowody (otwarcie tygodnia, NFP, korelacja z H1). Bez tego godziny wejść, H4 i D byłyby przesunięte o 4–5 h przez 11 lat. | `jakosc.popraw_zegar`.
+
+**T4** (27.12.2026) Od 8.01.2021 do 31.07.2024 nie ma wejść; wskaźniki mogą z tych świec korzystać. | wyrzucić okres; „naprawić” dołki; ignorować problem | Dołki M1 pochodzą z drugiego, zaokrąglonego strumienia, więc SL i TP byłyby trafiane fałszywie. Naprawa byłaby zmyślaniem cen. Decyzja zapadła przed jakimkolwiek wynikiem. | Stałe `SKAZONE_OD`, `SKAZONE_DO`.
+
+**T5** (27.12.2026) Ceny traktujemy jako bid: kupno po bid + spread, sprzedaż po bid. Poziomy SL i TP shortów sprawdzamy na ask. | mid z połową spreadu | Test trójkąta walut wskazuje bid w latach 2009–2025. Łączny koszt jest taki sam jak dla mid. | Parametr `udzial_bid` w kosztach.
+
+**T6** (27.12.2026) Dni, w których M1 przeczy H1 z EODHD o ponad 5 pipsów albo trójkąt walut nie zgadza się o ponad 10 pipsów, są bez wejść. | zostawić | Nie wiadomo, które źródło kłamie. Dotyczy głównie danych od sierpnia 2024. | `kontrola.py`.
+
+**T7** (27.12.2026) Pojedyncze fałszywe kwotowania (knot ponad 30 pipsów i 15 razy dłuższy niż typowa świeca, bez śladu u sąsiadów) usuwamy tylko z danych od 2021. | usuwać wszędzie; nie usuwać | W starszym źródle ich nie ma, a usuwanie prawdziwych szpilek zawyżałoby wyniki. | `jakosc.kolce`.
+
+**T8** (27.12.2026) Sejf zaczyna się 24.12.2023 o 17:00 NY i trwa 3 lata, ale wejścia są w nim możliwe dopiero od 1.08.2024, czyli przez 29 miesięcy. | przesunąć sejf wcześniej | D7 każe zamknąć ostatnie 3 lata; skrót wynika z T4. | Stała `SEJF_OD`.
