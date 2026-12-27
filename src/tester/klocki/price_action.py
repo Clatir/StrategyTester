@@ -133,9 +133,8 @@ def objecie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     po, pc = s.o[:-1], s.c[:-1]
     # FX candles open almost exactly at the previous close, so equality needs a small tolerance.
     tol = np.nan_to_num(0.05 * atr(s.h, s.l, s.c, 14)[1:])
-    wiekszy = np.abs(c - o) > np.abs(pc - po)
-    byk = (pc < po) & (c > o) & (o <= pc + tol) & (c >= po) & wiekszy
-    niedz = (pc > po) & (c < o) & (o >= pc - tol) & (c <= po) & wiekszy
+    byk = (pc < po) & (c > o) & (o <= pc + tol) & (o < po) & (c >= po)
+    niedz = (pc > po) & (c < o) & (o >= pc - tol) & (o > po) & (c <= po)
     k = byk.astype(int) - niedz.astype(int)
     i = np.flatnonzero(k) + 1
     return _ze_swiecy(

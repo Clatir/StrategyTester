@@ -127,6 +127,22 @@ def test_dywergencja_wymaga_swingu_rsi_w_tej_samej_swiecy(losowe):
             assert (i, -z.kier[e]) in cena & osc
 
 
+def test_dywergencja_miedzy_sasiednimi_wspolnymi_swingami(losowe):
+    s = zloz(losowe, "H1")
+    r = rsi(s.c, 14)
+    cena, osc = swingi(s.h, s.l, 5), {tuple(x) for x in swingi(r, r, 5)}
+    oczekiwane = set()
+    for typ, x in ((1, s.h), (-1, s.l)):
+        wspolne = [int(i) for i, t in cena if t == typ and (i, t) in osc]
+        for j, i in itertools.pairwise(wspolne):
+            if i - j <= 60 and typ * (x[i] - x[j]) > 0 > typ * (r[i] - r[j]):
+                oczekiwane.add((int(s.t[j]), int(s.t[i]), -typ))
+    z = zdarzenia("dywergencja", losowe)
+    assert {(int(a), int(b), int(k)) for (a, b), k in zip(z.pkt_t, z.kier, strict=True)} == oczekiwane
+    # A price swing without a swing of RSI in between does not separate the pair.
+    assert any(any(t == -k and a < s.t[i] < b for i, t in cena) for a, b, k in oczekiwane)
+
+
 def test_donchian(losowe):
     s, m = zloz(losowe, "H1"), losowe
     z = zdarzenia("donchian", losowe)
@@ -143,6 +159,9 @@ def test_donchian(losowe):
         len(oczekiwane) > 30
         and {(int(t), int(k)) for t, k in zip(z.znane, z.kier, strict=True)} == oczekiwane
     )
+    # Stop: 2 x ATR(20) of the last candle closed before the break.
+    q = np.searchsorted(s.znane, z.znane - 60, side="right") - 1
+    assert np.array_equal(z.sl, 2 * atr(s.h, s.l, s.c, 20)[q])
     w = REJESTR["donchian"].wyjscia(s, {})
     assert w.sl_long[50] == s.l[41:51].min() and w.sl_short[50] == s.h[41:51].max()
 
@@ -171,7 +190,9 @@ def test_zakres_asia():
     assert list(z.kier) == [1, -1] and np.allclose(z.strefa_od, [1.1010, 1.0990])
     assert [czas.tekst_ny(t)[-5:-3] for t in z.znane] == ["03", "09"]
     # High of 1.105 at 18:00 is before the range and does not count.
-    assert (z.sl_typ == 1).all() and (z.sl > 0).all()
+    s = zloz(m1, "H1")
+    q = np.searchsorted(s.znane, z.znane - 60, side="right") - 1
+    assert (z.sl_typ == 1).all() and np.array_equal(z.sl, 2 * atr(s.h, s.l, s.c, 20)[q])
 
 
 def test_zakres_z_dziura_w_danych_nie_powstaje():

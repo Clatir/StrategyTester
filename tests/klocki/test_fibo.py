@@ -95,13 +95,27 @@ def test_potwierdzenie_od_pierwszego_odbicia_ze_strefy_d():
     assert len(p.zlecenia) == 0 and p.lejek["bez potwierdzenia"] >= 1
 
 
-def test_ruch_sprzed_dotkniecia_strefy_nie_potwierdza():
-    # The upward move ends above zone D before the touch, so its later retracement does not count.
-    m1, _ = gartley([(12, 0.0040), (16, 0.0075), (26, 0.0020), (27, 0.0030), (34, 0.0060)])
+def test_ruch_zaczety_w_swiecy_dotkniecia_potwierdza():
+    # A fast fall: the edge of zone D and the low of the move are in one H1 candle.
+    m1, d = gartley([(16, 0.0040), (18.9, 0), (26, 0.0060), (31.2, 0.0018), (40, 0.006)])
     p = zbuduj(wczytaj(strategia()), Rynek(m1))
-    for i in range(len(p.zlecenia)):
-        e = p.nr_potwierdzenia[i, 0]
-        assert p.potwierdzenia[0].start_t[e] > p.sygnaly.znane[p.nr_sygnalu[i]] - 60
+    e = p.nr_potwierdzenia[:, 0]
+    s = zloz(m1, "H1")
+    i = np.searchsorted(s.t, p.potwierdzenia[0].pkt_t[e, 0])
+    assert len(e) == 1 and p.potwierdzenia[0].start_c[e[0]] == pytest.approx(d)
+    assert s.t[i[0]] < p.sygnaly.znane[p.nr_sygnalu[0]] - 60 < s.znane[i[0]]
+
+
+def test_ruch_zaczety_nad_strefa_d_nie_potwierdza():
+    # From D up 40 pips, back 15, up to 70: the retracement to 40 counts for the second move only,
+    # and that one started above zone D.
+    m1, d = gartley([(20, 0), (28, 0.0040), (32, 0.0025), (40, 0.0070), (46, 0.0040), (52, 0.0060)])
+    p = zbuduj(wczytaj(strategia(waznosc=48)), Rynek(m1))
+    g = np.flatnonzero(p.sygnaly.rodzaj == 0)
+    pot = p.potwierdzenia[0]
+    po = pot.wybierz((pot.kier == 1) & (pot.znane > p.sygnaly.znane[g[0]]))
+    assert len(g) == len(po) == 1 and np.allclose(po.start_c, d + 0.0025, atol=1e-4)
+    assert g[0] not in p.nr_sygnalu and p.lejek["bez potwierdzenia"] >= 1
 
 
 def test_pomiar_od_xa_przepuszcza_tylko_gartleya():
@@ -131,6 +145,13 @@ def test_pomiar_z_rozszerzenia_ostatniego_ruchu():
         ]
         plan = zbuduj(wczytaj(strategia("rozszerzenie")), Rynek(sciezka(OD, pkt)))
         assert bool((plan.sygnaly.rodzaj[plan.nr_sygnalu] == 0).any()) == jest
+
+
+def test_rozszerzenie_nie_bierze_ruchu_sprzed_c():
+    # C to D without a pause: the last known move towards D is still A-B, and 127.2% of it is 78.6% of XA.
+    m1, _ = formacja(*PRZYKLADY["Gartley"], noga=40)
+    p = zbuduj(wczytaj(strategia("rozszerzenie")), Rynek(m1))
+    assert (p.sygnaly.rodzaj == 0).any() and len(p.zlecenia) == 0
 
 
 def test_pomiar_xa_wymaga_harmonicznej():
@@ -164,6 +185,16 @@ def test_swieca_bedaca_dolkiem_i_szczytem(lustro):
     assert wynik[None] == [pierwszy, (2, 10, 12, k)]
     assert wynik[True] == [pierwszy, (6, 10, 12, -k), (10, 10, 12, k)]
     assert wynik[False] == [pierwszy, (2, 10, 12, k), (10, 10, 12, -k)]
+
+
+@pytest.mark.parametrize("lustro", [False, True])
+def test_przedluzony_ruch_tez_musi_miec_najmniejsza_dlugosc(lustro):
+    k = -1 if lustro else 1
+    # Up from 10 to 14, a shallow dip, up to 15 when ATR is already 4.
+    h, l = lamana((0, 15), (4, 10), (8, 14), (11, 13), (15, 15), (19, 13))
+    a = np.where(np.arange(20) < 11, 1.0, 4.0)
+    assert ruchy_z(h, l, a, min_atr=2, lustro=lustro) == [(4, 8, 10, k)]
+    assert ruchy_z(h, l, 1.0, min_atr=2, lustro=lustro) == [(4, 8, 10, k), (4, 15, 17, k)]
 
 
 def lamana(*punkty):
@@ -266,6 +297,30 @@ def test_knot_za_poczatkiem_po_szczycie_tej_samej_swiecy_konczy_ruch(knot, jest)
     assert s.l_t[b] < s.h_t[b] and bool(len(zdarzenia(m1))) == jest
 
 
+def test_reakcja_w_swiecy_ktora_potwierdza_koniec_ruchu():
+    # The second candle after the high confirms it and is itself the reaction: both known at its close.
+    spadek = (1.118, 1.118, 1.108, 1.1085)
+    m1 = _swiece(
+        (1.118, 1.12, 1.117, 1.118), spadek, (1.1065, 1.1105, 1.106, 1.11), (1.11, 1.111, 1.109, 1.11)
+    )
+    s, z = zloz(m1, "H1"), zdarzenia(m1)
+    assert list(z.znane) == [s.znane[int(np.argmax(s.h)) + 2]]
+    # One candle earlier nobody could have drawn the move yet.
+    m1 = _swiece(
+        (1.118, 1.12, 1.117, 1.118), (1.1065, 1.1105, 1.106, 1.11), *[(1.11, 1.111, 1.109, 1.11)] * 3
+    )
+    assert len(zdarzenia(m1)) == 0
+
+
+def test_nowe_ekstremum_konczy_ruch():
+    # The reaction follows a wick to `szczyt` at once, before that new high could be confirmed.
+    koniec = [(1.118, 1.12, 1.117, 1.118), SPADEK[0], (1.1125, 1.1126, 1.112, 1.1124)]
+    dalej = [(1.1085, 1.109, 1.108, 1.1082)] * 3
+    for szczyt, ile in ((1.1199, 1), (1.1201, 0)):
+        nawrot = [(1.1125, szczyt, 1.112, 1.1125), (1.1065, 1.109, 1.106, 1.1085)]
+        assert len(zdarzenia(_swiece(*koniec, *nawrot, *dalej))) == ile
+
+
 def test_dwa_rozne_ruchy_moga_zareagowac_w_jednej_swiecy():
     x = [(1.104, 1.106, 1.102, 1.104)] * 16 + [(1.104, 1.104, 1.1, 1.102)]
     x += [(1.102 + 0.004 * i, 1.106 + 0.004 * i, 1.102 + 0.004 * i, 1.106 + 0.004 * i) for i in range(11)]
@@ -279,3 +334,13 @@ def test_dwa_rozne_ruchy_moga_zareagowac_w_jednej_swiecy():
     z = zdarzenia(ze_swiec(OD, x))
     assert len(z) == 2 and len(set(z.znane)) == 1
     assert np.allclose(z.start_c, [1.1, 1.119])
+
+
+def test_reakcja_liczy_sie_najdalej_200_swiec_po_koncu_ruchu():
+    koniec, bok = (1.118, 1.12, 1.117, 1.118), (1.1125, 1.113, 1.112, 1.1124)
+    reakcja = [(1.1065, 1.109, 1.106, 1.1085), (1.1085, 1.109, 1.108, 1.1082)]
+    for ile, jest in ((293, True), (294, False)):  # those from two weekends disappear
+        m1 = _swiece(koniec, SPADEK[0], *[bok] * ile, *reakcja)
+        h = zloz(m1, "H1").h
+        assert len(h) - 2 - np.argmax(h) == (200 if jest else 201)
+        assert bool(len(zdarzenia(m1))) == jest

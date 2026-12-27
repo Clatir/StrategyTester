@@ -28,12 +28,12 @@ def _reakcje(o, h, l, c, h_t, l_t, r, plytko, gleboko):
         po_koncu = k * (l_t[b] - h_t[b]) >= 0  # the opposite extreme of the last candle came after the end
         if k * (c[b] - dalej) < -EPS or (po_koncu and k * ((l[b] if k > 0 else h[b]) - start) < -EPS):
             continue
-        for i in range(b + 1, min(len(c), b + MAKS_SWIEC)):
+        for i in range(b + 1, min(len(c), b + MAKS_SWIEC + 1)):
             przeciw, z_nim = (l[i], h[i]) if k > 0 else (h[i], l[i])
             if k * (z_nim - koniec) > EPS or k * (przeciw - start) < -EPS or k * (c[i] - dalej) < -EPS:
                 break
             # Before the end of the move is confirmed nobody could have drawn it.
-            if i > znany and k * (przeciw - blizej) <= EPS and k * (c[i] - o[i]) > EPS:
+            if i >= znany and k * (przeciw - blizej) <= EPS and k * (c[i] - o[i]) > EPS:
                 w[e] = i
                 break
     return w
@@ -49,15 +49,7 @@ def zniesienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     a, r = _ruchy(s, p)
     plytko, gleboko = p["strefa_od"] / 100, p["strefa_do"] / 100
     i = _reakcje(s.o, s.h, s.l, s.c, s.h_t, s.l_t, r, plytko, gleboko)
-    # An extended move can meet the same reaction candle again: keep the latest version of the move.
-    m = np.zeros(len(r), bool)
-    widziane: set[tuple[int, int, int]] = set()
-    for e in range(len(r) - 1, -1, -1):
-        klucz = (int(i[e]), int(r[e, 0]), int(r[e, 3]))
-        if i[e] >= 0 and klucz not in widziane:
-            widziane.add(klucz)
-            m[e] = True
-    r, i = r[m], i[m]
+    r, i = r[i >= 0], i[i >= 0]
     k = r[:, 3]
     start = np.where(k > 0, s.l[r[:, 0]], s.h[r[:, 0]])
     koniec = np.where(k > 0, s.h[r[:, 1]], s.l[r[:, 1]])
@@ -93,9 +85,10 @@ def wzgledem_harmonicznej(s: Swiece, p: dict, syg: Zdarzenia) -> np.ndarray | No
         e = np.flatnonzero((syg.kier == kier) & (j >= 0))
         x, y = w_strone_d[j[e], 0], w_strone_d[j[e], 1]
         a, b = (s.h[x], s.l[y]) if kier > 0 else (s.l[x], s.h[y])
+        po_c = s.znane[x] > syg.pkt_t[e, 3]  # a move from before C is the leg A-B, not a part of C-D
         for q in ROZSZERZENIA:
             cel = a + q * (b - a)
-            trafia = (cel >= syg.strefa_od[e] - EPS) & (cel <= syg.strefa_do[e] + EPS)
+            trafia = po_c & (cel >= syg.strefa_od[e] - EPS) & (cel <= syg.strefa_do[e] + EPS)
             w[e[trafia]] = syg.znane[e[trafia]]
     return w
 

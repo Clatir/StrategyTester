@@ -166,6 +166,8 @@ def formacje(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     gdzie = [np.searchsorted(m1.t, x) for x in (s.t, s.znane, s.h_t, s.l_t)]
     a, b = _szukaj(s.h, s.l, gora, dol, _w_swiecy(m1.h, m1.l, *gdzie), wzory, p["tolerancja"] / 100, maks)
     pkt, st = np.array(a, np.int64).reshape(-1, 6), np.array(b, float).reshape(-1, 3)
+    # Without rounding the last bit decides between equal formations, differently for long and short.
+    st[:, 2] = np.round(st[:, 2], 9)
     m = _najlepsze(pkt, st)
     pominiete = {"inna formacja z tych samych punktów": int((~m).sum())}
     pkt, st = pkt[m], st[m]

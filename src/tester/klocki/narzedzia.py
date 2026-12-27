@@ -172,6 +172,8 @@ def ruchy(h, l, h_t, l_t, a, sw, p, min_atr):
             a0, b0, kier, ip = b0, i, typ, -1
         a0, b0 = _skrajne_konce(h, l, h_t, l_t, a0, b0, kier)
         prog, przed = h[b0] if kier > 0 else l[b0], -1
+        if (h[b0] - l[a0] if kier > 0 else h[a0] - l[b0]) < min_atr * a[k]:
+            continue  # extended, but ATR has grown faster
         w[ile, 0], w[ile, 1], w[ile, 2], w[ile, 3] = a0, b0, k, kier
         ile += 1
     return w[:ile]

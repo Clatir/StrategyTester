@@ -149,7 +149,10 @@ def test_pin_bar(swieca, kier):
         ((3, 4, -4, -3), (-3, 6, -4, 4), 1),
         ((-3, 4, -4, 3), (3, 4, -6, -4), -1),
         ((3, 4, -4, -3), (-2.8, 6, -4, 4), 1),  # opens 0.2 pip above the previous close: still engulfing
+        ((3, 4, -4, -3), (-2.8, 6, -4, 3.1), 1),  # so is a body a bit smaller than the previous one
+        ((3, 4, -4, -3), (-3, 6, -4, 3), 1),
         ((3, 4, -4, -3), (-1, 6, -4, 4), 0),
+        ((0.1, 4, -4, 0), (0.2, 6, -4, 4), 0),  # opens beyond the whole previous body
         ((3, 4, -4, -3), (-3, 6, -4, 2.9), 0),
         ((-3, 4, -4, 3), (3, 8, 2, 7), 0),  # same direction
     ],

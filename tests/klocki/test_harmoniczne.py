@@ -1,6 +1,8 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
-from pomoc import sciezka, ze_swiec
+from pomoc import bladzenie, sciezka, ze_swiec
 
 from tester.czas import z_ny
 from tester.klocki import REJESTR
@@ -50,9 +52,8 @@ def test_przyklad_ze_specyfikacji_to_dokladnie_jedna_formacja(nazwa, kier):
     j = np.searchsorted(m1.t, z.znane[i] - 60)
     assert blizej == (z.strefa_do[i] if kier > 0 else z.strefa_od[i])
     assert m1.l[j] <= blizej + 1e-9 if kier > 0 else m1.h[j] >= blizej - 1e-9
-    assert (
-        m1.l[m1.t > OD + 3600 * 33][: j - np.searchsorted(m1.t, OD + 3600 * 33) - 1] > blizej
-    ).all() or kier < 0
+    w_drodze = (m1.t > OD + 3600 * 33) & (m1.t < m1.t[j])
+    assert (kier * ((m1.l if kier > 0 else m1.h)[w_drodze] - blizej) > 0).all() and w_drodze.sum() > 60
     # Targets: 38.2% and 61.8% of the way from A to D; half of the position on each.
     assert z.tp1[i] == pytest.approx(blizej + 0.382 * (p["a"] - blizej))
     assert z.tp2[i] == pytest.approx(blizej + 0.618 * (p["a"] - blizej)) and z.udzial1[i] == 0.5
@@ -194,3 +195,16 @@ def test_kolejnosc_wewnatrz_swiecy_punktu_b(najpierw_szczyt, jest):
         m1.h[i + 2], m1.l[i + 2], m1.o[i + 2], m1.c[i + 2] = wyzej, pb, wyzej, pb
         m1.o[i + 3], m1.h[i + 3], m1.l[i + 3] = pb, 1.109, pb
     assert bool(len(zdarzenia(m1, formacje=["Gartley"]))) == jest
+
+
+@pytest.mark.parametrize("ziarno", [1, 35, 65, 100])
+def test_lustrzany_rynek_daje_lustrzane_formacje(ziarno):
+    # B exactly at 50% once chose another X for a long than for a short, by the last bit of a float.
+    m1 = bladzenie(OD, 60, ziarno, krok=0.0001)
+    m1 = replace(m1, **{x: np.round(getattr(m1, x), 5) for x in "ohlc"})
+    o, h, l, c = (np.round(2.4 - x, 5) for x in (m1.o, m1.l, m1.h, m1.c))
+    w = []
+    for m, q in ((m1, 1), (replace(m1, o=o, h=h, l=l, c=c), -1)):
+        z = K.zdarzenia(zloz(m, "M15"), m, K.ustawienia({}))
+        w.append(sorted((*map(int, z.pkt_t[e]), q * int(z.kier[e]), int(z.rodzaj[e])) for e in range(len(z))))
+    assert w[0] == w[1] and len(w[0]) > 50

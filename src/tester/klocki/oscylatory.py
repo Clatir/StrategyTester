@@ -66,7 +66,7 @@ def powrot(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 @njit(cache=True)
 def _dywergencje(h, l, r, sw, sw_r, p, maks):
-    """Two neighbouring price swings, both swings of RSI in the same candles, going opposite ways."""
+    """Two neighbouring swings common to price and RSI, going opposite ways."""
     w = np.empty((len(sw), 3), np.int64)
     ile = 0
     jest = np.zeros(len(h), np.int64)
@@ -75,10 +75,10 @@ def _dywergencje(h, l, r, sw, sw_r, p, maks):
     for typ, bit in ((1, 1), (-1, 2)):
         poprz = -1
         for i, t in sw:
-            if t != typ:
+            if t != typ or not jest[i] & bit:
                 continue
             j, poprz = poprz, i
-            if j < 0 or i - j > maks or not (jest[i] & bit and jest[j] & bit):
+            if j < 0 or i - j > maks:
                 continue
             cena = (h[i] - h[j]) if typ > 0 else (l[j] - l[i])
             sila = (r[j] - r[i]) if typ > 0 else (r[i] - r[j])
