@@ -1,0 +1,102 @@
+"""New York clock for UTC data. The FX day, H4 and D candles start at 17:00 New York time."""
+
+from __future__ import annotations
+
+import datetime as dt
+from functools import lru_cache
+from zoneinfo import ZoneInfo
+
+import numpy as np
+
+NY = ZoneInfo("America/New_York")
+MINUTA, GODZINA, DOBA, TYDZIEN = 60, 3600, 86400, 604800
+# 17:00 plus 7 hours is midnight, so local time shifted by 7 hours counts FX days.
+PRZESUNIECIE_DOBY = 7 * GODZINA
+
+
+@lru_cache(1)
+def _przejscia() -> tuple[np.ndarray, np.ndarray]:
+    """UTC moments when the New York offset changes, found by checking every hour of a change day."""
+    czasy, offsety = [-(2**62)], []
+    t = int(dt.datetime(1999, 1, 1, tzinfo=dt.UTC).timestamp())
+    koniec = int(dt.datetime(2060, 1, 1, tzinfo=dt.UTC).timestamp())
+
+    def off(x: int) -> int:
+        delta = dt.datetime.fromtimestamp(x, NY).utcoffset()
+        assert delta is not None
+        return int(delta.total_seconds())
+
+    biezacy = off(t)
+    offsety.append(biezacy)
+    while t < koniec:
+        if off(t + DOBA) != biezacy:
+            g = next(g for g in range(t, t + DOBA + 1, GODZINA) if off(g) != biezacy)
+            biezacy = off(g)
+            czasy.append(g)
+            offsety.append(biezacy)
+        t += DOBA
+    return np.array(czasy, np.int64), np.array(offsety, np.int64)
+
+
+def lokalny(t: np.ndarray) -> np.ndarray:
+    """UTC epoch seconds -> New York wall clock expressed as seconds."""
+    t = np.asarray(t, np.int64)
+    czasy, offsety = _przejscia()
+    return t + offsety[np.searchsorted(czasy, t, side="right") - 1]
+
+
+def z_lokalnego(l: np.ndarray) -> np.ndarray:
+    """New York wall clock expressed as seconds -> UTC epoch seconds."""
+    l = np.asarray(l, np.int64)
+    czasy, offsety = _przejscia()
+    # Change moments on the local clock, read with the offset valid before the change.
+    lokalne = np.r_[czasy[:1], czasy[1:] + offsety[:-1]]
+    return l - offsety[np.searchsorted(lokalne, l, side="right") - 1]
+
+
+def minuta_doby(t: np.ndarray) -> np.ndarray:
+    return (lokalny(t) % DOBA) // MINUTA
+
+
+def dzien_tygodnia(t: np.ndarray) -> np.ndarray:
+    """Calendar day in New York: Monday = 0 ... Sunday = 6."""
+    return (lokalny(t) // DOBA + 3) % 7
+
+
+def numer_doby_fx(t: np.ndarray) -> np.ndarray:
+    """FX day number; the day that ends on Friday 17:00 belongs to Friday."""
+    return (lokalny(t) + PRZESUNIECIE_DOBY) // DOBA
+
+
+def numer_tygodnia_fx(t: np.ndarray) -> np.ndarray:
+    """FX week number, changing on Sunday at 17:00 New York time."""
+    return (numer_doby_fx(t) + 3) // 7
+
+
+def rynek_otwarty(t: np.ndarray) -> np.ndarray:
+    """Sunday 17:00 to Friday 17:00 New York time."""
+    return (numer_doby_fx(t) + 3) % 7 < 5
+
+
+def poczatek_swiecy(t: np.ndarray, sekundy: int) -> np.ndarray:
+    """UTC open time of the candle that contains t. Candles longer than H1 count from 17:00 NY."""
+    t = np.asarray(t, np.int64)
+    if sekundy <= GODZINA:
+        return t - t % sekundy
+    l = lokalny(t) + PRZESUNIECIE_DOBY
+    # The clock changes on Sunday at 2:00, while the market is closed, so within
+    # one candle the offset is constant.
+    return t - l % sekundy
+
+
+def tekst_ny(t: int) -> str:
+    return dt.datetime.fromtimestamp(int(t), NY).strftime("%Y-%m-%d %H:%M")
+
+
+def z_ny(tekst: str) -> int:
+    """New York wall clock text -> UTC epoch seconds."""
+    return int(dt.datetime.fromisoformat(tekst).replace(tzinfo=NY).timestamp())
+
+
+def z_utc(tekst: str) -> int:
+    return int(dt.datetime.fromisoformat(tekst).replace(tzinfo=dt.UTC).timestamp())

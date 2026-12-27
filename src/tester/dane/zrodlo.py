@@ -15,7 +15,7 @@ class SwieceSurowe:
     t: np.ndarray
     o: np.ndarray
     h: np.ndarray
-    l: np.ndarray  # noqa: E741
+    l: np.ndarray
     c: np.ndarray
 
     def __len__(self) -> int:
