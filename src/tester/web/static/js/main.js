@@ -39,6 +39,8 @@ function kontekst(moj, miejsce, wstaw) {
     // Screens add listeners; they are dropped when the screen is left.
     naStan(f) { if (zywy()) { sluchacze.add(f); if (stan?.praca) f(stan.praca, false); } },
     odswiez: () => odpytaj(),
+    /** The owner has already seen how this job ended, or put the message away. */
+    obejrzana: (p) => p.od === schowana,
     // A new address for the screen that is already shown, without drawing it again.
     zastap(hash) { if (!zywy()) return; history.replaceState(null, '', hash); biezacyHash = hash; },
     idz(hash) { if (zywy()) location.hash = hash; },
@@ -81,10 +83,12 @@ async function pokaz() {
   const fokus = tenSam ? document.activeElement?.id : null;
   const miejsce = el('div', {});
   tresc.setAttribute('aria-busy', 'true');
+  tresc.inert = true; // what is typed now would go into the view that is just leaving
   const czekam = setTimeout(() => { if (moj === ekran) wymien(tresc, laduje('ekran')); }, PO_SEKUNDZIE);
   const wstaw = () => {
     clearTimeout(czekam);
     tresc.removeAttribute('aria-busy');
+    tresc.inert = false;
     wymien(tresc, miejsce);
   };
   try {

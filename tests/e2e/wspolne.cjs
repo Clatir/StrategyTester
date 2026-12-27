@@ -84,6 +84,8 @@ async function nowaStrona(przegladarka, opcje = {}) {
   strona.on('pageerror', (e) => { if (!cicho) bledy.push(`błąd strony: ${e.stack}`); });
   strona.on('response', (o) => { if ((o.status() >= 500 || (o.status() === 404 && !o.url().includes('/api/'))) && !cicho) bledy.push(`${o.status()} ${o.url()}`); });
   strona.on('dialog', (d) => { bledy.push(`okno przeglądarki: ${d.message()}`); d.dismiss(); });
+  const dokad = strona.goto.bind(strona);
+  strona.goto = async (adres) => { await dokad(adres); if (adres.startsWith('http')) await gotowe(strona); };
   strona.cisza = (tak) => { cicho = tak; };
   return strona;
 }
@@ -107,6 +109,12 @@ async function zaklocaj(strona, metoda, koncowka, co, ile = 1) {
 }
 const spoznij = (ms) => async (droga) => { await new Promise((t) => setTimeout(t, ms)); await droga.continue().catch(() => {}); };
 
+/** After a click that opens another view: the old one stays until the new one is ready. */
+const gotowe = async (strona, adres) => {
+  if (adres) await strona.waitForURL(adres);
+  await strona.evaluate(() => new Promise((t) => { setTimeout(t, 50); })); // the page hears about a new address a moment later
+  await strona.locator('main:not([aria-busy])').waitFor();
+};
 const fokusNa = (strona) => strona.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
 
 /** Two years of one pair: enough trades to look at, and soon counted. */
@@ -116,4 +124,4 @@ async function ustawKrotkiTest(strona, pary = ['EURUSD']) {
   await strona.fill('#data-do', '31.12.2016');
 }
 
-module.exports = { KORZEN, ZRZUTY, TEST_MS, argument, bledy, warunek, uruchom, zabij, zatrzymajWszystko, nowaStrona, zrzut, zaklocaj, spoznij, fokusNa, ustawKrotkiTest };
+module.exports = { KORZEN, ZRZUTY, TEST_MS, argument, bledy, warunek, uruchom, zabij, zatrzymajWszystko, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest };

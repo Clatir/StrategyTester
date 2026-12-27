@@ -1,13 +1,14 @@
 'use strict';
 // The way through the whole program: build a strategy, test it, read the result and the trades.
 const { isDeepStrictEqual } = require('node:util');
-const { TEST_MS, warunek, nowaStrona, zrzut, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
+const { TEST_MS, warunek, nowaStrona, zrzut, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
 
 const NAZWA = '5.1 od zera';
 
 async function zbudujStrategie(strona, { adres, api }) {
   await strona.goto(`${adres}/#/strategie`);
   await strona.click('#nowa');
+  await gotowe(strona, '**/#/strategie/nowa');
   await strona.fill('#nazwa', NAZWA);
   await strona.fill('#uzasadnienie', 'Formacja wskazuje miejsce zwrotu, a Fibo pokazuje, że zwrot się zaczął.');
   await strona.selectOption('#w-sygnal-0-klocek', 'harmoniczne');
@@ -56,7 +57,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const strona = await nowaStrona(przegladarka);
   const id = await zbudujStrategie(strona, serwer);
   await strona.click('#przetestuj');
-  await strona.waitForURL(`**/#/test/${id}`);
+  await gotowe(strona, `**/#/test/${id}`);
   warunek(await strona.isChecked(`[id="strategia-${id}"]`), 'Test otwiera się z zaznaczoną strategią');
   await ustawKrotkiTest(strona, ['EURUSD', 'AUDUSD']);
   const przed = (await api('stan')).proby;

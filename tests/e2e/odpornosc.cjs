@@ -3,7 +3,7 @@
 // A real program answers everywhere; answers are held back or replaced only to pretend a failure.
 const fs = require('node:fs');
 const path = require('node:path');
-const { TEST_MS, bledy, warunek, nowaStrona, zrzut, zaklocaj, spoznij, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
+const { TEST_MS, bledy, warunek, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
 
 const zapisana = (strona) => strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
 const S54 = '5.4-przeciecie-srednich';
@@ -83,7 +83,7 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   const nazwa = await strona.inputValue('#nazwa');
   const ile = (await api('strategie')).length;
   await strona.locator('#zapisz-nowa').dblclick();
-  await strona.waitForURL((u) => !u.hash.endsWith(S54));
+  await gotowe(strona, (u) => !u.hash.endsWith(S54));
   await zapisana(strona);
   await strona.waitForTimeout(500);
   const lista = await api('strategie');
@@ -92,7 +92,7 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   // the scroll of the page stays when another strategy is chosen
   await strona.evaluate(() => window.scrollTo(0, 500));
   await strona.locator(`[id="lista-${S54}"]`).click();
-  await strona.waitForURL(`**/#/strategie/${S54}`);
+  await gotowe(strona, `**/#/strategie/${S54}`);
   await strona.waitForTimeout(400);
   warunek(await strona.evaluate(() => window.scrollY) > 400, 'wybór strategii nie przewija strony na górę');
 
@@ -104,7 +104,7 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   warunek(!(await api('strategie')).some((s) => s.id === kopia), 'strategia zniknęła z listy');
   await zrzut(strona, 'usunieta-strategia');
   await strona.click('#cofnij-usuniecie');
-  await strona.waitForURL(`**/#/strategie/${kopia}`);
+  await gotowe(strona, `**/#/strategie/${kopia}`);
   warunek((await api('strategie')).some((s) => s.id === kopia) && await strona.inputValue('#nazwa') === `${nazwa} (2)`, '„Cofnij” przywraca usuniętą strategię');
   await strona.locator('#usun').click();
   await strona.locator('#po-usunieciu').waitFor();
@@ -166,7 +166,7 @@ async function plikiStrategii(strona, { adres, folder }) {
   const wzor = JSON.parse(fs.readFileSync(path.join(folder, 'strategie', `${S54}.json`), 'utf8'));
   fs.writeFileSync(dobry, JSON.stringify(wzor));
   await strona.setInputFiles('#plik-strategii', dobry);
-  await strona.waitForURL('**/#/strategie/nowa');
+  await gotowe(strona, '**/#/strategie/nowa');
   await strona.waitForFunction((n) => document.getElementById('nazwa')?.value === n, `${wzor.nazwa} (2)`);
   warunek(true, 'plik strategii otwiera się jako niezapisana kopia z wolną nazwą');
   await strona.click('#cofnij');
@@ -305,7 +305,7 @@ async function ekranWyniku(strona, { adres }, wynik) {
   await strona.fill('#ryzyko', '');
   await zrzut(strona, 'wynik-podzial', true);
   await strona.click('#do-edytora');
-  await strona.waitForURL(`**/#/strategie/${S54}`);
+  await gotowe(strona, `**/#/strategie/${S54}`);
   warunek(true, '„Otwórz w edytorze” otwiera strategię z listy, gdy zasady są te same');
 }
 

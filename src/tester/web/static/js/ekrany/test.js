@@ -209,6 +209,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
   async function rozpocznij() {
     blad.textContent = '';
     if (powodStartu()) return;
+    wymien(postep); // what the last test left here would look like the answer to this one
     try {
       const p = await wyslij('/api/test', zlecenie());
       moja = p.od;
@@ -236,7 +237,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
       panel.pokaz(p);
     } else if (pokazane !== klucz) {
       const fokus = postep.contains(document.activeElement);
-      const swoja = p.rodzaj === 'test' && p.od === moja;
+      const swoja = p.rodzaj === 'test' && p.od === moja && !ctx.obejrzana(p);
       if (!swoja) wymien(postep);
       else if (p.stan === 'gotowe') {
         const link = el('a', { class: 'przycisk glowny', href: `#/wynik/${p.wynik}/0`, id: 'zobacz-wynik' }, 'Zobacz wynik');
@@ -301,6 +302,8 @@ export async function pokaz(miejsce, [wskazana], ctx) {
   powtorka = '';
   sprawdzDaty();
   zmieniono();
+  const pierwsza = listaStrategii.querySelector('input:checked')?.closest('label');
+  if (pierwsza) listaStrategii.scrollTop = pierwsza.offsetTop - listaStrategii.clientHeight / 3;
   ctx.naStan(stanPracy);
   return { uruchom: () => start.click(), zamknij: () => clearTimeout(zegar) };
 }

@@ -209,7 +209,7 @@ tr.ukryty td { color: var(--cichy); }
 .lista-klockow h3 { margin: .7rem 0 .2rem; color: var(--cichy); font-size: .9rem; }
 .lista-klockow button { display: block; width: 100%; text-align: left; border-color: transparent; }
 .lista-klockow button span { display: block; }
-.wybor-strategii { max-height: 22rem; overflow-y: auto; margin-top: .5rem; border-top: 1px solid var(--linia); }
+.wybor-strategii { max-height: 22rem; overflow-y: auto; margin: .5rem 0 0 -4px; padding-left: 4px; position: relative; border-top: 1px solid var(--linia); }
 fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font-weight: 600; }
 /* Always in view, so „Zapisz” never has to be looked for. Only the text inside scrolls. */
 .opis-calosci { position: sticky; bottom: 0; background: var(--panel); border: 1px solid var(--linia-mocna); border-radius: 4px; padding: .6rem 1rem; z-index: 5; }

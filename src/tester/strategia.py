@@ -235,9 +235,9 @@ def opisz(s: Strategia) -> str:
     sl = k.opis_poziomu("sl", p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
     tp = k.opis_poziomu("tp", p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
     zdania.append(f"SL: {sl}. TP: {tp}.")
-    zdania.append(
-        "W piątek o 16:00 czasu nowojorskiego zamykam pozycję. Dla short wszystko działa odwrotnie."
-    )
+    zdania.append("W piątek o 16:00 czasu nowojorskiego zamykam pozycję.")
+    if not (k.zegar and k.zegar(p)):  # a strategy that is only an hour has one direction, chosen in advance
+        zdania.append("Dla short wszystko działa odwrotnie.")
     return re.sub(r"(\d)\.(\d)", r"\1,\2", " ".join(zdania))
 
 

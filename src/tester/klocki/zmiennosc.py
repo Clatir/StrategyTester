@@ -45,11 +45,11 @@ class _Miary:
 
 
 @njit(cache=True)
-def _zbierz(minuta, h, l, a, b):
+def _zbierz(t, h, l, a, b, doba):
     poz, w = np.full((len(a), 2), -1), np.full((len(a), 2), np.nan)
     for d in range(len(a)):
         for i in range(a[d], b[d]):
-            if not OD_18 <= minuta[i] < DO_1645:
+            if not OD_18 <= (t[i] - doba[d]) // 60 < DO_1645:
                 continue
             if poz[d, 0] < 0:
                 poz[d, 0], w[d, 0], w[d, 1] = i, h[i], l[i]
@@ -58,9 +58,9 @@ def _zbierz(minuta, h, l, a, b):
     return poz, w
 
 
-def _miary(m1: DaneM1, minuta: np.ndarray, od: np.ndarray, do: np.ndarray) -> _Miary:
+def _miary(m1: DaneM1, od: np.ndarray, do: np.ndarray) -> _Miary:
     a, b = np.searchsorted(m1.t, od), np.searchsorted(m1.t, do)
-    poz, w = _zbierz(minuta, m1.h, m1.l, a, b)
+    poz, w = _zbierz(m1.t, m1.h, m1.l, a, b, czas.poczatek_swiecy(od, czas.DOBA))
     i, j = poz.T
     jest = i >= 0
     pelna = jest & (b - a >= PELNA * (do - od) / 60) & (od >= m1.wiedza_od)
@@ -69,16 +69,15 @@ def _miary(m1: DaneM1, minuta: np.ndarray, od: np.ndarray, do: np.ndarray) -> _M
     return _Miary(od, do, i, j, o, w[:, 0], w[:, 1], c, pelna)
 
 
-def _minuta(m1: DaneM1) -> tuple[np.ndarray, np.ndarray]:
-    """Start of the FX day of every M1 candle and its minute counted from there."""
-    start = czas.poczatek_swiecy(m1.t, czas.DOBA)
-    return start, (m1.t - start) // 60
-
-
-def _doby(m1: DaneM1) -> tuple[_Miary, np.ndarray]:
-    start, minuta = _minuta(m1)
-    od = start[np.flatnonzero(np.diff(start, prepend=-1))]
-    return _miary(m1, minuta, od, od + czas.DOBA), minuta
+def _doby(m1: DaneM1) -> _Miary:
+    """FX days with any candle. Built from the calendar, because the clock of every minute is slow."""
+    if not len(m1):
+        od = np.empty(0, np.int64)
+    else:
+        a, b = czas.numer_doby_fx(m1.t[[0, -1]])
+        od = czas.z_lokalnego(np.arange(a, b + 1) * czas.DOBA - czas.PRZESUNIECIE_DOBY)
+        od = od[np.searchsorted(m1.t, od) < np.searchsorted(m1.t, od + czas.DOBA)]
+    return _miary(m1, od, od + czas.DOBA)
 
 
 def _okna(x: np.ndarray, n: int) -> np.ndarray:
@@ -120,21 +119,26 @@ def _wygladz(x):
     return w
 
 
-def _z_m5(m1: DaneM1, minuta: np.ndarray, d: _Miary) -> np.ndarray:
+@njit(cache=True)
+def _z_m5(t, c, pierwsza, ostatnia):
     """Per day: sum of squared changes between M5 closes, in percent, without the change from the day before."""
-    i = np.flatnonzero((minuta >= OD_18) & (minuta < DO_1645))
-    kubelek = m1.t[i] // 300
-    i = i[np.r_[kubelek[1:] != kubelek[:-1], np.ones(min(1, len(i)), bool)]]
-    doba = np.searchsorted(d.od, m1.t[i], side="right") - 1
-    r, ten_sam = 100 * np.diff(np.log(m1.c[i])), doba[1:] == doba[:-1]
-    return np.bincount(doba[1:][ten_sam], r[ten_sam] ** 2, len(d.od)).round(MIEJSCA)
+    w = np.zeros(len(pierwsza))
+    for d in range(len(w)):
+        poprzedni = np.nan
+        for i in range(max(0, pierwsza[d]), ostatnia[d] + 1):
+            if i == ostatnia[d] or t[i + 1] // 300 != t[i] // 300:
+                x = 100 * np.log(c[i])
+                if not np.isnan(poprzedni):
+                    w[d] += (x - poprzedni) ** 2
+                poprzedni = x
+    return w
 
 
 def zmiennosc(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    d, minuta = _doby(m1)
+    d = _doby(m1)
     q = np.flatnonzero(d.pelna & (d.do <= m1.wiedza_do))
     if p["miara"] == "m5":
-        rv = _z_m5(m1, minuta, d)[q]
+        rv = _z_m5(m1.t, m1.c, d.pierwsza, d.ostatnia)[q].round(MIEJSCA)
         prognoza = np.sqrt((rv + sma(rv, 5) + sma(rv, 22)) / 3).round(MIEJSCA)
     else:
         r = 100 * np.diff(np.log(d.c[q]))
@@ -186,7 +190,7 @@ def _najwezsza(z: np.ndarray, n: int) -> np.ndarray:
 
 
 def sciesnienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    d = _miary(m1, _minuta(m1)[1], s.t, s.znane)
+    d = _miary(m1, s.t, s.znane)
     q = np.flatnonzero(d.pelna)
     h, l = d.h[q], d.l[q]
     nr7, nr4 = _najwezsza(h - l, 7), _najwezsza(h - l, 4)
@@ -236,14 +240,14 @@ def _odleglosc(d: _Miary, miara: str) -> np.ndarray:
 
 
 @njit(cache=True)
-def _wybicia(minuta, h, l, od, do, gora, dol):
+def _wybicia(t, h, l, doba, od, do, gora, dol):
     """Per day the first minute beyond either level before 16:00; both levels at once give nothing."""
     w, ile = np.empty((len(od), 3), np.int64), 0
     for d in range(len(od)):
         if np.isnan(gora[d]):
             continue
         for i in range(od[d], do[d]):
-            if minuta[i] >= DO_16:
+            if (t[i] - doba[d]) // 60 >= DO_16:
                 break
             nad, pod = h[i] > gora[d] + EPS, l[i] < dol[d] - EPS
             if nad or pod:
@@ -255,9 +259,9 @@ def _wybicia(minuta, h, l, od, do, gora, dol):
 
 
 def od_otwarcia(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    d, minuta = _doby(m1)
+    d = _doby(m1)
     x = p["k"] * _odleglosc(d, p["miara"])
-    i, e, k = _wybicia(minuta, m1.h, m1.l, d.pierwsza, d.ostatnia + 1, d.o + x, d.o - x).T
+    i, e, k = _wybicia(m1.t, m1.h, m1.l, d.od, d.pierwsza, d.ostatnia + 1, d.o + x, d.o - x).T
     poziom = d.o[e] + k * x[e]
     z = zdarzenia(
         m1.t[i] + 60, k, strefa_od=poziom, strefa_do=poziom, sl_typ=CENA, sl=d.o[e],
@@ -295,7 +299,7 @@ def _pierwsze_w_dobie(maska: np.ndarray, doba: np.ndarray) -> np.ndarray:
 
 
 def dzien_nietypowy(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    d, _ = _doby(m1)
+    d = _doby(m1)
     e = np.searchsorted(d.od, s.t, side="right") - 1
     koniec = (s.znane - d.od[e]) // 60  # minute of the day in which the candle closes
     if p["tryb"] == "w_trakcie":
@@ -368,26 +372,28 @@ def _sl_nietypowego(p: dict) -> str:
 
 # --- weekend gaps --------------------------------------------------------------------------------
 
-TYDZIEN_MIN, KWADRANS = 5 * 1440, 15
+KWADRANS = 900
 DNI_WYJSCIA = (("piatek", "piątek"), ("sroda", "środę"), ("poniedzialek", "poniedziałek"))
 DZIEN_WYJSCIA = {"poniedzialek": 0, "sroda": 2, "piatek": 4}
 
 
 def luka_weekendowa(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    minuta = czas.minuty_rynku(m1.t)
-    tygodnie = np.unique(minuta // TYDZIEN_MIN) * TYDZIEN_MIN
-    a = np.searchsorted(minuta, tygodnie + 4 * 1440 + DO_1645) - 1  # last quote on Friday
-    b = np.searchsorted(minuta, tygodnie + TYDZIEN_MIN + OD_18)  # first one from Sunday 18:00
+    if not len(m1):
+        return zdarzenia(m1.t, m1.t)
+    pierwszy, ostatni = czas.numer_tygodnia_fx(m1.t[[0, -1]])
+    # Sunday 17:00 of every week on the New York clock.
+    start = (np.arange(pierwszy, ostatni + 1) * 7 - 3) * czas.DOBA - czas.PRZESUNIECIE_DOBY
+    piatek, niedziela = start + 4 * czas.DOBA, start + 7 * czas.DOBA
+    a = np.searchsorted(m1.t, czas.z_lokalnego(piatek + DO_1645 * 60)) - 1
+    b = np.searchsorted(m1.t, czas.z_lokalnego(niedziela + OD_18 * 60))
+    # Both quotes have to come from the days next to the weekend, else a holiday hides in between.
     m = (a >= 0) & (b < len(m1))
-    a, b, tygodnie = a[m], b[m], tygodnie[m]
-    # Both have to come from the days next to the weekend, else a holiday hides in between.
-    m = (minuta[a] >= tygodnie + 4 * 1440) & (minuta[b] < tygodnie + TYDZIEN_MIN + 1440)
-    a, b = a[m], b[m]
-    koniec = (minuta[b] // KWADRANS + 1) * KWADRANS
-    znane = m1.t[b] + (koniec - minuta[b]) * 60
-    m = znane <= m1.wiedza_do
-    a, koniec, znane = a[m], koniec[m], znane[m]
-    b = np.searchsorted(minuta, koniec) - 1
+    a, b, piatek, niedziela = a[m], b[m], piatek[m], niedziela[m]
+    znane = (m1.t[b] // KWADRANS + 1) * KWADRANS
+    m = (m1.t[a] >= czas.z_lokalnego(piatek)) & (m1.t[b] < czas.z_lokalnego(niedziela + czas.DOBA))
+    m &= znane <= m1.wiedza_do
+    a, znane = a[m], znane[m]
+    b = np.searchsorted(m1.t, znane) - 1
     pt, nd = m1.c[a], m1.c[b]
     dni = zloz(m1, "D")
     sr = np.r_[np.nan, atr(dni.h, dni.l, dni.c, 14)][np.searchsorted(dni.znane, znane, side="right")]

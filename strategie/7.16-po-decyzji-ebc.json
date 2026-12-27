@@ -9,7 +9,7 @@
     "klocek": "po_ruchu", "interwal": "H1",
     "ustawienia": {
       "jak": "za", "strefa": "Europe/Berlin", "wejscie_g": 14, "wejscie_m": 45, "ruch_od": 60, "ruch_do": 0,
-      "prog": 0, "zmiany": "ebc", "pary": "eurusd",
+      "prog": 0, "zmiany": "ebc", "pary": "euro",
       "koniec": "godzina", "strefa_wyjscia": "America/New_York", "wyjscie_g": 16, "wyjscie_m": 0, "sl_atr": 1
     }
   },
@@ -21,6 +21,6 @@
   "warianty": [
     {"sygnal.ustawienia.sl_atr": 2},
     {"sygnal.ustawienia.koniec": "tydzien"},
-    {"sygnal.ustawienia.pary": "euro"}
+    {"sygnal.ustawienia.pary": "eurusd"}
   ]
 }

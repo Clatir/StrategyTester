@@ -105,3 +105,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T38** (28.12.2026) Próba z celowo zepsutą metodą ma tyle samo zestawów co próba na szumie (200). | 50 zestawów | Na 24 zestawach podglądanie przyszłości pozostało niezauważone, bo zawyża wynik tylko o ok. 0,01R. | `kalibracja.py`, `docs/moduly/badanie.md`.
 
 **T39** (28.12.2026) Dodana przewaga w kalibracji to trend o sile 0,5 dziennej zmienności. | 0,35 | Przy 0,35 strategia trendowa zarabia ok. 0,12R i metoda znajduje ją w ok. 60% zestawów. To granica czułości testu tej długości, a zlecenie mówi o przewadze wyraźnej. Raport podaje przy każdej strategii najmniejszą przewagę, którą test mógł wykryć, z poprawką na liczbę strategii. | `syntetyczne.TREND`, `ocena.wykrywalna`.
+
+**T40** (28.12.2026) Strategia 7.16 gra domyślnie EURUSD, EURGBP i EURAUD, a sam EURUSD jest wariantem. | tylko EURUSD | Decyzji EBC jest ok. 8 w roku, więc jedna para dałaby mniej niż 100 transakcji i werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.16-po-decyzji-ebc.json`.
+
+**T41** (28.12.2026) Daty decyzji Fed i EBC są wpisane na stałe do końca 2026 roku. Do 2023 potwierdza je skok ceny w chwili ogłoszenia, późniejszych nie sprawdzono na cenach, bo leżą w sejfie. Stron banków środowisko nie przepuszcza. | pobierać kalendarz z sieci | Źródło w sieci może zmienić daty po badaniu, a wtedy wynik przestałby być powtarzalny. | `klocki/kalendarz_dane.py`.

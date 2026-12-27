@@ -1,0 +1,81 @@
+"""What can be checked without Windows: the script of the installer, its sums and the order of a release."""
+
+import hashlib
+import re
+import runpy
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tester import __version__
+
+REPO = Path(__file__).parent.parent
+NSI = (REPO / "wydanie/instalator.nsi").read_text(encoding="utf-8")
+WYDANIE = (REPO / ".github/workflows/wydanie.yml").read_text(encoding="utf-8")
+instalator = runpy.run_path(str(REPO / "wydanie/instalator.py"))
+
+
+def _kod(tekst: str) -> str:
+    """Script without comments."""
+    return "\n".join(w for w in tekst.splitlines() if not w.lstrip().startswith(";"))
+
+
+def test_program_znika_przed_swoimi_plikami():
+    """A locked .exe has to stop the installer while the old version is still whole."""
+    m = _kod(NSI).split("!macro USUN_PROGRAM")[1].split("!macroend")[0]
+    kolej = [m.index(x) for x in ("zamknij'", 'Delete "$INSTDIR\\TesterStrategii.exe"', "Abort", "RMDir /r")]
+    assert kolej == sorted(kolej)
+    instalacja, usuwanie = _kod(NSI).split("!macroend")[1].split('Section "Uninstall"')
+    assert instalacja.index("USUN_PROGRAM") < instalacja.index("File /r")
+    assert usuwanie.index("USUN_PROGRAM") < usuwanie.index("Odinstaluj.exe")
+
+
+def test_skoki_ida_do_nazwanych_miejsc():
+    """`+4` goes somewhere else after every added line."""
+    assert not re.search(r"^\s*(?:Goto|IfErrors|IfFileExists|StrCmp|IntCmp)\b.*\s[+-]\d", _kod(NSI), re.M)
+
+
+def test_instalator_nie_dotyka_danych():
+    kasowane = re.findall(r'^\s*(?:Delete|RMDir)(?: /r)? "([^"]+)"', _kod(NSI), re.M)
+    assert kasowane
+    assert all(k.startswith(("$INSTDIR", "$SMPROGRAMS\\", "$DESKTOP\\")) for k in kasowane)
+    # Everything goes only inside the program's own folder of libraries.
+    assert re.findall(r'RMDir /r "([^"]+)"', _kod(NSI)) == ["$INSTDIR\\_internal"]
+
+
+@pytest.mark.skipif(not shutil.which("makensis"), reason="bez NSIS")
+def test_instalator_sie_buduje_a_sumy_sa_jego(tmp_path):
+    program = tmp_path / "pró ba" / "TesterStrategii"
+    (program / "_internal").mkdir(parents=True)
+    (program / "TesterStrategii.exe").write_bytes(b"MZ")
+    (program / "_internal" / "ą.txt").write_text("x", encoding="utf-8")
+    wynik = instalator["zbuduj"](program, tmp_path / "do", shutil.which("makensis"))
+    assert wynik.name == "TesterStrategii-Instalator.exe"
+    suma = hashlib.sha256(wynik.read_bytes()).hexdigest()
+    assert instalator["sumy"](wynik.parent) == f"{suma}  {wynik.name}\n"
+    assert __version__.encode("utf-16-le") in wynik.read_bytes()
+
+
+def test_bez_programu_nie_ma_instalatora(tmp_path):
+    with pytest.raises(SystemExit, match="Najpierw"):
+        instalator["zbuduj"](tmp_path, tmp_path, "makensis")
+
+
+def test_wydanie_tylko_po_zielonych_testach_i_z_najmniejszymi_prawami():
+    uzyte = re.findall(r"uses: (\S+)", WYDANIE)
+    assert uzyte
+    assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uzyte)
+    przed, wydanie = WYDANIE.split("\n  wydanie:\n")
+    assert "contents: write" not in przed
+    assert "contents: write" in wydanie
+    assert "needs: [kontrola, program]" in wydanie
+
+
+def test_paczka_ma_nowosci_i_ta_sama_nazwe_w_kazdym_miejscu():
+    spec = (REPO / "wydanie/tester.spec").read_text(encoding="utf-8")
+    assert "CHANGELOG.md" in spec
+    assert "exclude_binaries=True" in spec
+    assert 'COLLECT(exe, a.binaries, a.datas, name="TesterStrategii"' in spec
+    assert "dist\\TesterStrategii\\TesterStrategii.exe" in WYDANIE
+    assert "$INSTDIR\\TesterStrategii.exe" in NSI

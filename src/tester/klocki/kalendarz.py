@@ -52,8 +52,8 @@ PARY = {
 }
 ZMIANY = (
     ("brak", "te same godziny przez cały okres"),
-    ("fixing", "fixing w Londynie: do 13.02.2015 wejście 2 minuty wcześniej"),
-    ("ebc", "decyzje EBC: od 21.07.2022 wszystko 30 minut później"),
+    ("fixing", "fixing w Londynie: do 13 lutego 2015 wejście 2 minuty wcześniej"),
+    ("ebc", "decyzje EBC: od 21 lipca 2022 wszystko 30 minut później"),
 )
 DNI_TYGODNIA = (
     ("0", "poniedziałek"), ("1", "wtorek"), ("2", "środa"), ("3", "czwartek"), ("4", "piątek"),

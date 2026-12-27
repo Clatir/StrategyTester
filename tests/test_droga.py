@@ -255,3 +255,10 @@ def test_kontekst_bez_strefy_pasuje_do_sygnalu_przy_kazdej_cenie(dane, monkeypat
     wszedzie = zbuduj(wczytaj(d), rynek)
     assert wszedzie.lejek["bez kontekstu"] < zwykle.lejek["bez kontekstu"]
     assert np.isinf(wszedzie.konteksty[0].strefa_do).all()
+
+
+def test_strategia_z_godziny_nie_obiecuje_odwrotnego_kierunku():
+    d = json.loads((STRATEGIE / "7.13-euro-przed-fixingiem-ebc.json").read_text(encoding="utf-8"))
+    assert "odwrotnie" not in opisz(wczytaj(d))
+    d = json.loads((STRATEGIE / "7.14-koniec-miesiaca-po-fixingu.json").read_text(encoding="utf-8"))
+    assert "Dla short wszystko działa odwrotnie." in opisz(wczytaj(d))
