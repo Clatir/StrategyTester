@@ -7,7 +7,8 @@ from dataclasses import dataclass, field, fields
 
 import numpy as np
 
-from ..silnik.zlecenia import CENA, NIGDY, Wyjscia
+from ..silnik.stale import CENA, NIGDY
+from ..silnik.zlecenia import Wyjscia
 from ..swiece import DaneM1, Swiece
 
 
@@ -127,6 +128,9 @@ class Klocek:
     # As a confirmation judged at the signal: moment of confirmation per signal, -1 when it fails.
     # Returns None when the block should be looked for after the signal, like any other.
     wzgledem_sygnalu: Callable[[Swiece, dict, Zdarzenia], np.ndarray | None] | None = None
+    # Id of the only signal block these settings make sense with, or None.
+    wymaga_sygnalu: Callable[[dict], str | None] | None = None
+    sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
     opis_sl: str = ""
     opis_tp: str = ""
 
@@ -146,6 +150,8 @@ class Klocek:
             elif isinstance(p.domyslna, int) and int(v) != v:
                 raise ValueError(f"„{p.nazwa}” musi być liczbą całkowitą.")
             w[k] = int(v) if isinstance(p.domyslna, int) else v
+        if self.sprawdz:
+            self.sprawdz(w)
         return w
 
 

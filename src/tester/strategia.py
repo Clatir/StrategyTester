@@ -13,7 +13,7 @@ from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
 from .klocki.narzedzia import atr
 from .silnik import Wyjscia, Zlecenia
-from .silnik.zlecenia import DYSTANS, R
+from .silnik.stale import DYSTANS, R
 from .swiece import INTERWALY, DaneM1, Swiece, zloz
 
 FORMAT = 1
@@ -72,6 +72,27 @@ def _minuty(g: str) -> int:
     return int(g[:2]) * 60 + int(g[3:])
 
 
+def _scal(okna: list[tuple[int, int]]) -> tuple[tuple[str, str], ...]:
+    """The same hours always written the same way: sorted, joined, and empty for the whole day."""
+    m = np.zeros(1441, bool)
+    for a, b in okna:
+        if a < b:
+            m[a:b] = True
+        else:
+            m[a:1440] = m[:b] = True
+    if m[:1440].all() or not okna:
+        return ()
+    z = np.diff(m.astype(int), prepend=0)
+    pary = [list(p) for p in zip(np.flatnonzero(z == 1), np.flatnonzero(z == -1), strict=True)]
+    if len(pary) > 1 and pary[0][0] == 0 and pary[-1][1] == 1440:  # one window through midnight
+        pary[-1][1] = pary.pop(0)[1]
+
+    def g(x: int) -> str:
+        return f"{x // 60 % 24:02d}:{x % 60:02d}"
+
+    return tuple((g(a), g(b)) for a, b in pary)
+
+
 def _poziom(x: object, typy: dict[str, bool], nazwa: str) -> dict:
     """`typy`: allowed kinds and whether each needs a multiplier."""
     if not isinstance(x, dict) or x.get("typ") not in typy or set(x) - {"typ", "razy"}:
@@ -122,6 +143,9 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     for w in potwierdzenie:
         if INTERWALY[w.interwal] > INTERWALY[sygnal.interwal]:
             raise ZlaStrategia("Potwierdzenie nie może mieć wyższego interwału niż sygnał.")
+        potrzebny = w.klocek.wymaga_sygnalu(w.ustawienia) if w.klocek.wymaga_sygnalu else None
+        if potrzebny and potrzebny != sygnal.klocek.id:
+            raise ZlaStrategia(f"To potwierdzenie działa tylko z sygnałem „{REJESTR[potrzebny].nazwa}”.")
     waz = d.get("waznosc")
     if not isinstance(waz, dict) or waz.get("interwal") not in INTERWALY_KLOCKOW:
         raise ZlaStrategia("Podaj ważność sygnału: liczbę świec i interwał.")
@@ -132,10 +156,10 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     for g in lista("godziny"):
         if not isinstance(g, list | tuple) or len(g) != 2 or _minuty(str(g[0])) == _minuty(str(g[1])):
             raise ZlaStrategia("Godziny wejścia podaj jako pary „od” i „do”.")
-        godziny.append((str(g[0]), str(g[1])))
+        godziny.append((_minuty(str(g[0])), _minuty(str(g[1]))))
     return Strategia(
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
-        (ile, waz["interwal"]), tuple(godziny),
+        (ile, waz["interwal"]), _scal(godziny),
         _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL"),
         _poziom(d.get("tp", {"typ": "sygnal"}), {"sygnal": False, "r": True}, "TP"),
     )  # fmt: skip
@@ -182,6 +206,15 @@ class Plan:
     nr_potwierdzenia: np.ndarray  # orders x confirmations; -1: confirmed by the signal itself
     lejek: dict[str, int] = field(default_factory=dict)
 
+    def od(self, chwila: int) -> Plan:
+        """Only orders with a signal from `chwila` on; earlier candles just warm up the indicators."""
+        m = self.zlecenia.sygnal >= chwila
+        lejek = {**self.lejek, "przed zakresem": int((~m).sum()), "zlecenia": int(m.sum())}
+        nr = (self.nr_sygnalu[m], self.nr_kontekstu[m], self.nr_potwierdzenia[m])
+        return Plan(
+            self.zlecenia.wybierz(m), self.wyjscia, self.sygnaly, self.konteksty, self.potwierdzenia, *nr, lejek
+        )  # fmt: skip
+
 
 class Rynek:
     """Candles of one pair, built once and shared by all blocks and variants."""
@@ -190,6 +223,13 @@ class Rynek:
         self.m1 = m1
         self._swiece: dict[str, Swiece] = {}
         self._zdarzenia: dict[tuple, Zdarzenia] = {}
+
+    def do(self, chwila: int) -> Rynek:
+        """The market as known at `chwila`. Ready candles are cut, not built again."""
+        r = Rynek(self.m1.do(chwila))
+        for i, s in self._swiece.items():
+            r._swiece[i] = s.pierwsze(int(np.searchsorted(s.znane, chwila, side="right")))
+        return r
 
     def swiece(self, interwal: str) -> Swiece:
         if interwal not in self._swiece:

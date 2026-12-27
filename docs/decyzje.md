@@ -17,6 +17,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D10 | Koszty: spread 1 / 1,4 / 2,5 / 1,6 / 1,6 pipsa, poślizg 0,5, swap 0,5 za noc (środa ×3), spread ×3 wokół 17:00 NY | spec. 8 |
 | D11 | Weekend: zamknięcie w piątek o 16:00 NY; transakcja do 5 dni | spec. 8 |
 | D12 | Program .exe na Windows, pięć ekranów, eksport CSV i pliku strategii | spec. 9 |
+| D14 | Co pół godziny krótki stan prac w rozmowie, z szacowanym końcem etapu i całości | wiadomość z 27.12.2026 |
 | D13 | Robimy od razu wersję finalną, nie MVP: pełny zakres faz 0–7 | wiadomość z 27.12.2026 |
 
 ## Decyzje podjęte w trakcie
@@ -45,3 +46,9 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T11** (27.12.2026) Strażnik przyszłości przelicza każdą strategię na danych uciętych w 24 chwilach przed każdym wynikiem. | tylko testy; mniej kontroli | Przy 6 kontrolach oszust czytający otwartą świecę H4 czasem przechodził. | `przyszlosc.KONTROLE`.
 
 **T12** (27.12.2026) Do poprawki na liczbę prób (DSR) liczą się różne zestawy zasad i zakresów, razem z wersjami bez klocka. Licznik pokazuje też wszystkie przebiegi. | same warianty | Ostrożniej: więcej prób to wyższy próg. | `licznik.PROBY`.
+
+**T13** (27.12.2026) Limit wypełniony na otwarciu minuty poza poziomem płaci poślizg, ale cena wejścia nigdy nie jest gorsza niż limit. Uzupełnia T9. | wypełnienie bez poślizgu | To w praktyce wejście rynkowe; bez poślizgu wynik byłby zawyżony. | `realizacja.py`, `docs/moduly/silnik.md`.
+
+**T14** (27.12.2026) Strażnik sprawdza po 24 chwile z każdego źródła, 48 kolejnych godzin i dwie wersje minuty dotknięcia. Zastępuje T11. | 24 chwile łącznie | Przegląd pokazał trzech oszustów, których stary strażnik przepuszczał. | `przyszlosc.KONTROLE`, `przyszlosc.GESTO`.
+
+**T15** (27.12.2026) Silnik odmawia liczenia na prawdziwych cenach bez wpisu w liczniku. Zmiana kodu klocków lub silnika tworzy nową próbę. Historia sejfu jest chroniona tak samo jak licznik. Uzupełnia T12. | licznik tylko w `uruchom` | Bez tego dało się policzyć wynik albo otworzyć sejf po cichu. | `licznik.pilnuj`, `historia.py`.

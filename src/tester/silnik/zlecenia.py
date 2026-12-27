@@ -6,8 +6,7 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
-NIGDY = 2**62
-CENA, DYSTANS, R = 0, 1, 2
+from .stale import CENA, NIGDY
 
 
 class ZlecenieBezPrzyszlosci(Exception):

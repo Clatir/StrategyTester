@@ -179,9 +179,9 @@ def test_limit_wchodzi_po_ask_na_poziomie_a_tp_w_tej_swiecy_sie_nie_liczy():
     d = m1_z_cen(WTOREK, [*plasko(1.1, 2), (1.1, 1.1, 1.0979, 1.1), *plasko(1.1, 2)])
     w = jedna(bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)))
     assert w.r[0] == pytest.approx(-10.5 / 10) and w.wyjscie_t[0] == w.wejscie_t[0]
-    # Opening below the limit gives the better, opening price.
+    # Opening below the limit is a market fill: ask 1.0986 plus half a pip of slippage.
     d = m1_z_cen(WTOREK, [(1.0985, 1.0985, 1.0985, 1.0985), (1.0985, 1.102, 1.0985, 1.1), *plasko(1.1, 2)])
-    assert bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)).wejscie[0] == pytest.approx(1.0986)
+    assert bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)).wejscie[0] == pytest.approx(1.09865)
 
 
 def test_limit_short():
@@ -332,3 +332,22 @@ def test_powod_odrzucenia_to_pierwsze_zdarzenie():
 def test_tp2_bez_tp1_jest_bledem():
     with pytest.raises(ValueError, match="TP2"):
         Zlecenia.z_listy([zlec(sl=1.09, tp2=1.2)])
+
+
+def test_limit_wypelniony_na_otwarciu_placi_poslizg_ale_nie_gorzej_niz_limit():
+    # Ask at the open is 1.0986 (slippage 0.5 pip), then 1.09897 (only 0.3 pip fits under the limit).
+    for otw, wejscie, koszt in ((1.0985, 1.09865, 0.5), (1.09887, 1.0990, 0.3)):
+        d = m1_z_cen(WTOREK, [(otw, 1.102, otw, 1.1), (1.1, 1.103, 1.1, 1.1), *plasko(1.1, 2)])
+        w = jedna(bieg(d, zlec(limit=1.0990, sl=1.0980, tp_typ=2, tp1=2.0)))
+        ryzyko = (wejscie - 1.0980) / P
+        assert w.wejscie[0] == pytest.approx(wejscie) and w.koszt_poslizg[0] == pytest.approx(koszt / ryzyko)
+
+
+def test_silnik_wymaga_licznika_na_prawdziwych_cenach():
+    from dataclasses import replace
+
+    from tester.licznik import BezLicznika
+
+    d = replace(m1_z_cen(z_ny("2015-03-10 09:00"), plasko(1.1, 5)), prawdziwe=True)
+    with pytest.raises(BezLicznika):
+        bieg(d, zlec(od=z_ny("2015-03-10 09:00"), sl=1.099))

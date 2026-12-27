@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from tester import czas
 from tester.dane.zrodlo import SwieceSurowe
 from tester.swiece import DaneM1, oczysc
 
@@ -31,3 +32,35 @@ def bladzenie(
     t = od + 60 * np.arange(n)
     s = SwieceSurowe(t, w[:, 0], w.max(1), w.min(1), w[:, -1])
     return oczysc(para, s, int(t[-1]) + 60, prawdziwe=False)
+
+
+def sciezka(od: int, punkty: list[tuple[float, float]], para="EURUSD") -> DaneM1:
+    """Straight lines between (hour, price) points, minute by minute. Hours of open market only."""
+    g, c = (np.array(x, float) for x in zip(*punkty, strict=True))
+    m = np.arange(round(g[-1] * 60) + 1)
+    x = np.interp(m, g * 60, c)
+    o, z = x[:-1], x[1:]
+    t = np.array([godzina(od, i / 60) for i in m[:-1]])
+    return oczysc(
+        para, SwieceSurowe(t, o, np.maximum(o, z), np.minimum(o, z), z), int(t[-1]) + 60, prawdziwe=False
+    )
+
+
+def godzina(od: int, g: float) -> int:
+    """Start of the minute that comes after `g` hours of open market."""
+    start = czas.minuty_rynku(np.array([od]))[0] + round(g * 60)
+    tydzien, reszta = divmod(int(start), 5 * 1440)
+    lokalny = tydzien * czas.TYDZIEN + reszta * 60 - czas.PRZESUNIECIE_DOBY - 3 * czas.DOBA
+    return int(czas.z_lokalnego(np.array([lokalny]))[0])
+
+
+def ze_swiec(
+    od: int, swiece: list[tuple[float, float, float, float]], minuty: int = 60, para="EURUSD"
+) -> DaneM1:
+    """M1 that add up to the given candles: open, then low or high first, then close."""
+    ceny = []
+    for o, h, l, c in swiece:
+        dol = (o, o, l, l)
+        gora = (l, h, l, h)
+        ceny += [(o, o, o, o), dol, gora, (h, h, c, c), *plasko(c, minuty - 4)]
+    return m1_z_cen(od, ceny, para)

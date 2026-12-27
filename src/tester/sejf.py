@@ -6,18 +6,19 @@ so it survives a trip to another process and cannot be made up without leaving a
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import czas
-from .zamek import zamek
+from . import czas, sciezki
+from .historia import Historia
+from .wersja import wersja_kodu
 
 SEJF_OD = czas.z_ny("2023-12-24 17:00")
 # Fields that describe a strategy without changing its rules.
 OPISOWE = {"nazwa", "opis", "uzasadnienie"}
+BEZ_KOLEJNOSCI = {"kontekst", "potwierdzenie", "godziny", "formacje"}
 
 
 class SejfZamkniety(Exception):
@@ -27,17 +28,23 @@ class SejfZamkniety(Exception):
 @dataclass(frozen=True)
 class Przepustka:
     plik: str
+    swiadek: str
     skroty: frozenset[str]
 
     def pasuje(self, skrot: str | None) -> bool:
         return skrot in self.skroty and any(
-            skrot in z["skroty"].values() for z in Sejf(Path(self.plik)).otwarcia()
+            skrot in z["skroty"].values() for z in Sejf(Path(self.plik), Path(self.swiadek)).otwarcia()
         )
 
 
 def _bez_opisu(x: object) -> object:
     if isinstance(x, dict):
-        return {k: _bez_opisu(v) for k, v in x.items() if k not in OPISOWE}
+        w = {k: _bez_opisu(v) for k, v in x.items() if k not in OPISOWE}
+        # All conditions must hold and all hours are allowed, so their order changes nothing.
+        return {
+            k: sorted(v, key=json.dumps) if k in BEZ_KOLEJNOSCI and isinstance(v, list) else v
+            for k, v in w.items()
+        }
     if isinstance(x, list | tuple):
         return [_bez_opisu(v) for v in x]
     if isinstance(x, float) and x.is_integer():
@@ -61,42 +68,40 @@ def pilnuj(do: int, prawdziwe: bool, przepustka: Przepustka | None, skrot: str |
 
 
 class Sejf:
-    """Frozen strategies and the history of openings, one JSON line per event."""
+    """Frozen strategies and the history of openings."""
 
-    def __init__(self, plik: Path) -> None:
-        self.plik = plik
-
-    def _zdarzenia(self) -> list[dict]:
-        if not self.plik.exists():
-            return []
-        return [json.loads(w) for w in self.plik.read_text(encoding="utf-8").splitlines() if w]
+    def __init__(self, plik: Path, swiadek: Path | None = None) -> None:
+        self.historia = Historia(plik, "Historia sejfu", swiadek)
 
     def _dopisz(self, **pola: object) -> None:
-        pola["czas"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
-        with self.plik.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(pola, ensure_ascii=False) + "\n")
+        self.historia.dopisz({**pola, "kod": wersja_kodu()})
 
     def zamroz(self, nazwa: str, definicja: dict) -> str:
-        with zamek(self.plik):
+        with self.historia.zamek():
             if self.otwarcia(nazwa):
                 raise SejfZamkniety(f"Strategia „{nazwa}” miała już otwarty sejf. Nie można jej zmienić.")
             skrot = skrot_definicji(definicja)
             if not self.zamrozona(nazwa, definicja):
-                self._dopisz(typ="zamrozenie", nazwa=nazwa, skrot=skrot, definicja=definicja)
+                self._dopisz(typ="zamrozenie", nazwa=nazwa, skrot_zasad=skrot, definicja=definicja)
             return skrot
 
     def zamrozona(self, nazwa: str, definicja: dict) -> bool:
-        ostatnie = [z for z in self._zdarzenia() if z["typ"] == "zamrozenie" and z["nazwa"] == nazwa]
-        return bool(ostatnie) and ostatnie[-1]["skrot"] == skrot_definicji(definicja)
+        ostatnie = [z for z in self.historia.wpisy() if z["typ"] == "zamrozenie" and z["nazwa"] == nazwa]
+        return bool(ostatnie) and ostatnie[-1]["skrot_zasad"] == skrot_definicji(definicja)
 
     def otwarcia(self, nazwa: str | None = None) -> list[dict]:
         return [
-            z for z in self._zdarzenia() if z["typ"] == "otwarcie" and (nazwa is None or nazwa in z["nazwy"])
+            z
+            for z in self.historia.wpisy()
+            if z["typ"] == "otwarcie" and (nazwa is None or nazwa in z["nazwy"])
         ]
+
+    def _przepustka(self, skroty: dict[str, str]) -> Przepustka:
+        return Przepustka(str(self.historia.plik), str(self.historia.swiadek), frozenset(skroty.values()))
 
     def otworz(self, strategie: dict[str, dict]) -> Przepustka:
         """One opening for all given strategies. Recorded before any data are read."""
-        with zamek(self.plik):
+        with self.historia.zamek():
             skroty = {n: skrot_definicji(d) for n, d in strategie.items()}
             for nazwa, definicja in strategie.items():
                 if not self.zamrozona(nazwa, definicja):
@@ -107,13 +112,21 @@ class Sejf:
             if dawne & set(skroty.values()):
                 raise SejfZamkniety("Strategia o takich samych zasadach miała już otwarty sejf.")
             self._dopisz(typ="otwarcie", nazwy=list(strategie), skroty=skroty)
-            return Przepustka(str(self.plik), frozenset(skroty.values()))
+            return self._przepustka(skroty)
 
     def powtorz(self, strategie: dict[str, dict]) -> Przepustka:
-        """Recomputes an already seen result: the same rules only, and the repeat is recorded."""
-        with zamek(self.plik):
-            for nazwa, definicja in strategie.items():
-                if skrot_definicji(definicja) not in {z["skroty"].get(nazwa) for z in self.otwarcia(nazwa)}:
+        """Recomputes an already seen result: the same rules only, and the repeat is recorded.
+
+        The entry holds the code version, so a repeat after a bug fix can be told from the original.
+        """
+        with self.historia.zamek():
+            skroty = {n: skrot_definicji(d) for n, d in strategie.items()}
+            for nazwa, skrot in skroty.items():
+                if skrot not in {z["skroty"].get(nazwa) for z in self.otwarcia(nazwa)}:
                     raise SejfZamkniety(f"Sejf dla strategii „{nazwa}” w tej wersji nie był jeszcze otwarty.")
             self._dopisz(typ="powtorka", nazwy=list(strategie))
-            return Przepustka(str(self.plik), frozenset(skrot_definicji(d) for d in strategie.values()))
+            return self._przepustka(skroty)
+
+
+def sejf_programu() -> Sejf:
+    return Sejf(sciezki.wyniki() / "sejf.jsonl", sciezki.dane() / "sejf.kontrola.json")

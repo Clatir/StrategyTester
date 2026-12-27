@@ -7,19 +7,26 @@ no result is produced.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import fields, replace
 
 import numpy as np
 
 from .czas import tekst_ny
 from .silnik import Wyjscia, Zlecenia
-from .silnik.zlecenia import NIGDY
+from .silnik.stale import NIGDY
 from .strategia import Budowniczy, Plan
 from .swiece import DaneM1
 
-# A peek at an open candle often guesses right, so one check catches it only about every third
-# time. With 24 checks the chance of missing it is below 1 in 1000.
+# Checks per source of moments. A peek at an open candle guesses right about two times in three,
+# so 24 checks miss it less than once in 10 000 runs. A slow state (daily trend read a few hours
+# early) guesses right in 90% of cases: 8% per pair, below 1 in 100 000 for five pairs together.
 KONTROLE = 24
+# Consecutive hours checked one after another. A signal that later disappears is missing from the
+# full plan, so only cuts right after it can show it. Every block is also tested this way at every
+# single candle in tests/klocki/test_wiedza.py.
+GESTO = 48
+PELNE = 3  # cuts repeated from raw M1, to check the shortcut itself
 
 
 class CzytaPrzyszlosc(Exception):
@@ -31,10 +38,12 @@ def _znane_od(z: Zlecenia) -> np.ndarray:
     return z.gotowe + np.where(np.isnan(z.limit), 0, 60)
 
 
-def _tabela(z: Zlecenia, chwila: int) -> np.ndarray:
+def _tabela(z: Zlecenia, chwila: int, od_kiedy: int | None = None) -> np.ndarray:
+    """Orders known at `chwila`; invalidations later than `od_kiedy` are treated as unknown."""
+    kres = chwila if od_kiedy is None else od_kiedy
     w = z.wybierz(_znane_od(z) <= chwila)
     kol = [getattr(w, p.name).astype(np.float64) for p in fields(w) if p.name != "niewazne_od"]
-    kol.append(np.where(w.niewazne_od > chwila, NIGDY, w.niewazne_od).astype(np.float64))
+    kol.append(np.where(w.niewazne_od > kres, NIGDY, w.niewazne_od).astype(np.float64))
     t = np.stack(kol, 1)
     return t[np.lexsort(np.nan_to_num(t, nan=-1.0).T[::-1])]
 
@@ -69,46 +78,78 @@ def _porownaj(pelny: Plan, uciety: Plan, chwila: int) -> None:
     )
 
 
-def _z_dotykiem(m1: DaneM1, t: int, limit: float, kier: int) -> DaneM1:
-    """Data known at `t` plus one made-up minute that only reaches the level."""
+def _z_dotykiem(m1: DaneM1, t: int, limit: float, kier: int, wraca: bool) -> DaneM1:
+    """Data known at `t` plus one made-up minute that only reaches the level.
+
+    `wraca`: whether it closes where it began or beyond the level.
+    """
     d = m1.do(t)
     o = float(d.c[-1])
     dalej = limit - kier * m1.pip
-    h, l = max(o, dalej), min(o, dalej)
+    h, l, c = max(o, dalej), min(o, dalej), o if wraca else dalej
 
     def dopisz(x: np.ndarray, v: float | bool) -> np.ndarray:
         return np.append(x, np.array([v], x.dtype))
 
     return replace(
-        d, t=dopisz(d.t, t), o=dopisz(d.o, o), h=dopisz(d.h, h), l=dopisz(d.l, l), c=dopisz(d.c, o),
+        d, t=dopisz(d.t, t), o=dopisz(d.o, o), h=dopisz(d.h, h), l=dopisz(d.l, l), c=dopisz(d.c, c),
         zakaz=dopisz(d.zakaz, False), wiedza_do=t + 60,
     )  # fmt: skip
 
 
-def sprawdz(buduj: Budowniczy, m1: DaneM1, pelny: Plan, *, ile: int = KONTROLE, ziarno: int = 0) -> None:
-    """Raises `CzytaPrzyszlosc`. Checks moments when orders appear, when events appear and random ones."""
+def _chwile(p: Plan) -> list[np.ndarray]:
+    """Moments when something claims to become known: the places where a peek has to show."""
+    zdarzenia = (p.sygnaly, *p.konteksty, *p.potwierdzenia)
+    w = p.wyjscia
+    zmiana = np.zeros(len(w.znane), bool)
+    for x in (w.long, w.short, np.nan_to_num(w.sl_long, nan=-1.0), np.nan_to_num(w.sl_short, nan=-1.0)):
+        zmiana |= np.diff(x.astype(float), prepend=x[:1].astype(float)) != 0
+    return [
+        _znane_od(p.zlecenia), *(z.znane for z in zdarzenia), *(z.niewazne[z.niewazne < NIGDY] for z in zdarzenia),
+        w.znane[zmiana],
+    ]  # fmt: skip
+
+
+def sprawdz(
+    buduj: Budowniczy,
+    m1: DaneM1,
+    pelny: Plan,
+    *,
+    szybko: Callable[[int], Plan] | None = None,
+    ile: int = KONTROLE,
+    gesto: int = GESTO,
+    ziarno: int = 0,
+) -> None:
+    """Raises `CzytaPrzyszlosc`. `szybko`: the same plan at a moment, built from ready candles."""
     if not len(m1):
         return
     g = np.random.default_rng(ziarno)
-    chwile: list[int] = []
-    for zrodlo in (_znane_od(pelny.zlecenia), pelny.sygnaly.znane, m1.t):
-        x = zrodlo[zrodlo <= m1.wiedza_do]
-        if len(x):
-            chwile += [int(v) for v in g.choice(x, min(len(x), max(1, ile // 3)), replace=False)]
-    for chwila in sorted(set(chwile)):
-        _porownaj(pelny, buduj(m1.do(chwila)), chwila)
+    chwile: set[int] = set()
+    for zrodlo in _chwile(pelny):
+        x = np.unique(zrodlo[(zrodlo <= m1.wiedza_do) & (zrodlo > m1.t[0])])
+        chwile |= {int(v) for v in g.choice(x, min(len(x), ile), replace=False)}
+    chwile |= {int(v) for v in m1.t[g.integers(0, len(m1), ile)]}
+    godziny = m1.t[m1.t % 3600 == 0]
+    if len(godziny):
+        od = int(g.integers(0, max(1, len(godziny) - gesto)))
+        chwile |= {int(v) for v in godziny[od : od + gesto]}
+    kolejne = g.permutation(sorted(chwile))
+    for i, chwila in enumerate(int(v) for v in kolejne):
+        plan = szybko(chwila) if szybko and i >= PELNE else buduj(m1.do(chwila))
+        _porownaj(pelny, plan, chwila)
     z = pelny.zlecenia
     z_poziomu = np.flatnonzero(~np.isnan(z.limit))
-    for a in g.choice(z_poziomu, min(len(z_poziomu), max(1, ile // 3)), replace=False):
+    for a in g.choice(z_poziomu, min(len(z_poziomu), ile), replace=False):
         t = int(z.gotowe[a])
-        proba = buduj(_z_dotykiem(m1, t, float(z.limit[a]), int(z.kier[a]))).zlecenia
-        # The order has to follow from the level alone, not from how the real minute went.
-        takie = (proba.gotowe == t) & (proba.limit == z.limit[a]) & (proba.kier == z.kier[a])
-        takie &= np.isclose(proba.sl, z.sl[a], 0, 1e-12) & np.isclose(
-            proba.tp1, z.tp1[a], 0, 1e-12, equal_nan=True
-        )
-        if not takie.any():
+        # Every field has to follow from what was known before the minute, not from how it went.
+        # An invalidation that comes later is not known yet in either version.
+        wzor = _tabela(z.wybierz(np.array([a])), t + 60, od_kiedy=t)
+        for wraca in (True, False):
+            proba = buduj(_z_dotykiem(m1, t, float(z.limit[a]), int(z.kier[a]), wraca)).zlecenia
+            inne = _tabela(proba, t + 60, od_kiedy=t)
+            if np.isclose(inne, wzor, 0, 1e-12, equal_nan=True).all(axis=1).any():
+                continue
             raise CzytaPrzyszlosc(
-                f"Zlecenie na poziomie z {tekst_ny(t)} (NY) używa poziomu, który nie był wcześniej znany. "
+                f"Zlecenie na poziomie z {tekst_ny(t)} (NY) używa czegoś, co nie było wcześniej znane. "
                 "Wynik nie został policzony."
             )

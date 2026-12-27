@@ -7,10 +7,11 @@ from dataclasses import dataclass, fields
 import numpy as np
 from numba import njit
 
-from .. import sejf
+from .. import licznik, sejf
 from .koszty import Koszty
+from .stale import CENA, DYSTANS, R
 from .tasma import Tasma
-from .zlecenia import CENA, DYSTANS, R, Wyjscia, Zlecenia
+from .zlecenia import Wyjscia, Zlecenia
 
 EPS = 1e-9
 MAKS_CZAS = 5 * 86400
@@ -88,7 +89,9 @@ def _wejscie(
             if np.isnan(limit):
                 cena = o[i] + d_we + k * posl
             elif k * ((l[i] if k > 0 else h[i]) + d_we - limit) <= EPS:
-                cena = min(limit, o[i] + d_we) if k > 0 else max(limit, o[i] + d_we)
+                # Price already beyond the level at the open: this is a market fill, never worse than the limit.
+                rynek = o[i] + d_we + k * posl
+                cena = min(limit, rynek) if k > 0 else max(limit, rynek)
             if not np.isnan(cena):
                 break
         if sl_typ == CENA and k * ((l[i] if k > 0 else h[i]) + d_wy - sl) <= EPS:
@@ -120,7 +123,7 @@ def _prowadz(
     """Follows one position to its end. Returns (minute or -1, price, reason, tp1 minute, r, costs, gap)."""
     reszta, wynik, i1 = 1.0, 0.0, -1
     k_spread = (d_bid[i0] + d_ask[i0]) / 2
-    k_posl = 0.0 if limit else posl
+    k_posl = max(0.0, k * (cena - (o[i0] + (d_ask[i0] if k > 0 else -d_bid[i0]))))
     k_swap, przez = 0.0, False
     if np.isnan(tp2):
         udzial1 = 1.0
@@ -225,11 +228,13 @@ def symuluj(
     *,
     przepustka: sejf.Przepustka | None = None,
     skrot: str | None = None,
+    proba: licznik.Proba | None = None,
     konflikt: str = "strata",
     ziarno: int = 0,
 ) -> Transakcje:
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
+    licznik.pilnuj(d.prawdziwe, proba)
     if konflikt not in ("strata", "losowo"):
         raise ValueError("konflikt: „strata” albo „losowo”")
     wy = wyjscia or Wyjscia.brak()
@@ -255,14 +260,14 @@ def symuluj(
     a, wyj, i1 = calk[:, 0], calk[:, 1], calk[:, 3]
     cena, sl, tp1, tp2 = ceny[a].T
     ryzyko = z.kier[a] * (cena - sl)
-    licznik = np.bincount(powod[powod >= 0], minlength=len(ODRZUCENIA))
-    licznik[ZAJETE] = zajete
+    ile = np.bincount(powod[powod >= 0], minlength=len(ODRZUCENIA))
+    ile[ZAJETE] = zajete
     return Transakcje(
         zlecenie=a, kier=z.kier[a], sygnal_t=z.sygnal[a], wejscie_t=d.t[we[a]], wejscie=cena, sl=sl, tp1=tp1, tp2=tp2,
         wyjscie1_t=np.where(i1 >= 0, d.t[i1], 0), wyjscie1=np.where(i1 >= 0, tp1, np.nan),
         wyjscie_t=d.t[wyj], wyjscie=ulam[:, 0], powod=calk[:, 2],
         r=(ulam[:, 1] - ulam[:, 4]) / ryzyko, koszt_spread=ulam[:, 2] / ryzyko, koszt_poslizg=ulam[:, 3] / ryzyko,
         koszt_swap=ulam[:, 4] / ryzyko, przez_luke=calk[:, 4].astype(bool),
-        odrzucone={n: int(x) for n, x in zip(ODRZUCENIA, licznik, strict=True)},
+        odrzucone={n: int(x) for n, x in zip(ODRZUCENIA, ile, strict=True)},
         otwarta_od=int(d.t[otwarta]) if otwarta >= 0 else None,
     )  # fmt: skip

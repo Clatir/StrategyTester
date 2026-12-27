@@ -13,7 +13,7 @@ from tester.licznik import Licznik
 from tester.przebieg import Przerwane, Zakres, uruchom
 from tester.raport import raport
 from tester.silnik import Koszty
-from tester.strategia import wczytaj
+from tester.strategia import ZlaStrategia, wczytaj
 
 STRATEGIE = Path(__file__).parent.parent / "strategie"
 OD = z_ny("2020-01-05 17:00")
@@ -79,3 +79,105 @@ def test_definicja_przechodzi_przez_plik_bez_zmian():
     s = strategia()
     assert wczytaj(json.loads(json.dumps(s.slownik()))) == s
     assert {p.name for p in fields(s)} <= set(s.slownik())
+
+
+def test_transakcje_tylko_z_podanego_zakresu(dane, tmp_path):
+    l = Licznik(tmp_path)
+    od, do = OD + 400 * 86400, OD + 700 * 86400
+    w = uruchom(strategia(), dane.__getitem__, Zakres(tuple(dane), od, do), Koszty(), l)
+    t = w.tabela()
+    assert len(t["r"]) > 5 and (t["wejscie_t"] >= od).all() and (t["wyjscie_t"] < do).all()
+    # The warm-up is used: the first trade comes before SMA 200 on D could be ready from `od` alone.
+    assert t["wejscie_t"].min() < od + 200 * 86400
+    with pytest.raises(ValueError, match="kończą się przed końcem"):
+        uruchom(strategia(), dane.__getitem__, Zakres(tuple(dane), od, OD + 2000 * 86400), Koszty(), l)
+
+
+def test_sprzeczne_ustawienia_nie_staja_sie_proba():
+    d = strategia().slownik()
+    d["sygnal"]["ustawienia"] = {"szybka": 200, "wolna": 50}
+    with pytest.raises(ZlaStrategia, match="Szybka średnia"):
+        wczytaj(d)
+
+
+def test_zmiana_stalej_uniewaznia_skompilowany_kod(tmp_path, monkeypatch):
+    import shutil
+
+    from tester import wersja
+
+    kopia = tmp_path / "tester"
+    shutil.copytree(wersja.FOLDER, kopia, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(wersja, "FOLDER", kopia)
+    przed = wersja.skrot_kompilacji()
+    p = kopia / "silnik" / "stale.py"
+    p.write_text(p.read_text().replace("CENA, DYSTANS, R = 0, 1, 2", "CENA, DYSTANS, R = 0, 2, 1"))
+    assert wersja.skrot_kompilacji() != przed
+
+
+def test_skompilowany_kod_bierze_stale_tylko_ze_sledzonych_plikow():
+    import ast
+
+    from tester import wersja
+
+    for p in wersja.FOLDER.rglob("*.py"):
+        if "@njit" not in p.read_text(encoding="utf-8"):
+            continue
+        for w in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(w, ast.ImportFrom) and any(n.name.isupper() for n in w.names):
+                zrodlo = (w.module or "").split(".")[-1]
+                plik = next((q for q in wersja.FOLDER.rglob(f"{zrodlo}.py")), None) if zrodlo else None
+                ok = plik and (plik.name == "stale.py" or "njit" in plik.read_text(encoding="utf-8"))
+                uzyte = {n.name for n in w.names if n.name.isupper()} - {"INTERWALY", "REJESTR"}
+                assert ok or not uzyte, (p.name, uzyte)
+
+
+def test_zakres_bez_powtorzonych_par():
+    for pary, od, do in ((("EURUSD", "EURUSD"), 0, 1), ((), 0, 1), (("EURUSD",), 1, 1)):
+        with pytest.raises(ValueError):
+            Zakres(pary, od, do)
+
+
+def test_te_same_godziny_zapisane_inaczej_to_ta_sama_strategia():
+    d = strategia().slownik()
+
+    def okna(*g):
+        return wczytaj({**d, "godziny": [list(x) for x in g]}).godziny
+
+    assert okna(("00:00", "12:00"), ("12:00", "00:00")) == () == okna()
+    assert okna(("07:00", "10:00"), ("02:00", "04:40")) == okna(
+        ("02:00", "03:00"), ("03:00", "04:40"), ("07:00", "10:00")
+    )
+    assert okna(("22:00", "02:00")) == (("22:00", "02:00"),) == okna(("00:00", "02:00"), ("22:00", "00:00"))
+
+
+def test_klocki_nie_maja_pamieci_miedzy_wywolaniami():
+    """A cache inside a block could hold later candles, and the future guard would never see it."""
+    import ast
+
+    from tester import wersja
+
+    for p in wersja.FOLDER.glob("klocki/*.py"):
+        drzewo = ast.parse(p.read_text(encoding="utf-8"))
+        nazwy = {n.id for n in ast.walk(drzewo) if isinstance(n, ast.Name)} | {
+            n.attr for n in ast.walk(drzewo) if isinstance(n, ast.Attribute)
+        }
+        assert not nazwy & {"lru_cache", "cache", "cached_property"}, p.name
+        for f in ast.walk(drzewo):
+            assert not isinstance(f, ast.Global | ast.Nonlocal), p.name
+        # Module-level containers may not be changed from inside functions.
+        pojemniki = {
+            c.id
+            for w in drzewo.body
+            if isinstance(w, ast.Assign | ast.AnnAssign)
+            and isinstance(w.value, ast.Dict | ast.List | ast.Set | ast.Call)
+            for c in (w.targets if isinstance(w, ast.Assign) else [w.target])
+            if isinstance(c, ast.Name)
+        } - {"REJESTR"}
+        for f in (x for x in ast.walk(drzewo) if isinstance(x, ast.FunctionDef)):
+            for n in ast.walk(f):
+                if (
+                    isinstance(n, ast.Subscript)
+                    and isinstance(n.ctx, ast.Store)
+                    and isinstance(n.value, ast.Name)
+                ):
+                    assert n.value.id not in pojemniki, (p.name, n.value.id)

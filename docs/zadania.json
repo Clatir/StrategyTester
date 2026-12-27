@@ -71,7 +71,7 @@
       "opis": "Strategia, która specjalnie czyta niezamkniętą świecę H4, zostaje wykryta i zatrzymana",
       "polecenie": "pytest tests/test_przyszlosc.py -k oszust",
       "passes": true,
-      "dowod": "27.12.2026: test_oszust przechodzi dla 4 oszustów (otwarta świeca H4, niepotwierdzony swing, przyszłe wyjście, poziom limitu z tej samej minuty) i 8 ziaren każdy: CzytaPrzyszlosc, brak wyniku."
+      "dowod": "27.12.2026: test_oszust przechodzi dla 6 oszustów (otwarta świeca H4, niepotwierdzony swing, przyszłe wyjście, poziom limitu z tej samej minuty, filtr z zamknięcia minuty dotknięcia, sygnały kasowane wstecz) i 4 ziaren każdy: CzytaPrzyszlosc, brak wyniku."
     },
     {
       "id": "2.4",
@@ -79,7 +79,7 @@
       "opis": "Zgadzają się ręcznie policzone przykłady: zwykły TP, zwykły SL, SL i TP w jednej świecy, luka przez SL, weekend, wejście o 17:00 NY",
       "polecenie": "pytest tests/test_silnik_reczne.py",
       "passes": true,
-      "dowod": "27.12.2026: 31 passed, wszystkie przykłady policzone ręcznie z docs/moduly/silnik.md."
+      "dowod": "27.12.2026: 33 passed, wszystkie przykłady policzone ręcznie z docs/moduly/silnik.md."
     },
     {
       "id": "2.5",

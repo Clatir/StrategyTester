@@ -6,6 +6,7 @@
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
 - Wyniki prywatne: folder z `TESTER_WYNIKI` (w tej sesji scratchpad `tester-strategii`).
 - Trwające obliczenia: brak.
+- D14: co pół godziny stan prac w rozmowie, z szacowanym końcem etapu i całości.
 
 ## Czas: szacunek i wykonanie
 | Faza | Szacunek | Wykonanie |

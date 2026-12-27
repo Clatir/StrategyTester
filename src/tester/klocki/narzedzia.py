@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
-from ..silnik.zlecenia import NIGDY
+from ..silnik.stale import NIGDY
 
 EPS = 1e-9
 BUFOR = 0.1  # "behind" a level means this part of ATR(14) further
@@ -69,3 +69,77 @@ def odcinki(stan, znane):
         elif not stan[i] and i > 0 and stan[i - 1]:
             w[n - 1, 2] = znane[i]
     return w[:n]
+
+
+@njit(cache=True)
+def swingi(h, l, n):
+    """Swings of `n` candles: rows of (candle, +1 high / -1 low). Known only at candle + n // 2.
+
+    Of equal extremes the last one counts, so a flat top gives exactly one swing.
+    """
+    p = n // 2
+    w = np.empty((2 * len(h), 2), np.int64)
+    ile = 0
+    for i in range(p, len(h) - p):
+        gora = dol = True
+        for k in range(1, p + 1):
+            gora = gora and h[i] >= h[i - k] and h[i] > h[i + k]
+            dol = dol and l[i] <= l[i - k] and l[i] < l[i + k]
+        if gora:
+            w[ile, 0], w[ile, 1] = i, 1
+            ile += 1
+        if dol:
+            w[ile, 0], w[ile, 1] = i, -1
+            ile += 1
+    return w[:ile]
+
+
+@njit(cache=True)
+def ruchy(h, l, a, sw, p, min_atr):
+    """Moves between alternating swings, at least `min_atr` x ATR long, in the order they become known.
+
+    Rows of (start candle, end candle, candle that confirms the end, direction). A further swing in
+    the same direction extends the move and gives a new row with the same start.
+    """
+    w = np.empty((len(sw), 4), np.int64)
+    ile, a0, b0, kier = 0, -1, -1, 0  # pivots: start and end of the current move
+    for i, typ in sw:
+        k = i + p
+        if b0 < 0:
+            b0, kier = i, typ
+            continue
+        cena, koniec = (h[i] if typ > 0 else l[i]), (h[b0] if kier > 0 else l[b0])
+        if typ == kier:
+            if typ * (cena - koniec) <= 0:
+                continue
+            b0 = i
+            if a0 < 0:
+                continue
+        else:
+            if np.isnan(a[k]) or typ * (cena - koniec) < min_atr * a[k]:
+                continue
+            a0, b0, kier = b0, i, typ
+        w[ile, 0], w[ile, 1], w[ile, 2], w[ile, 3] = a0, b0, k, kier
+        ile += 1
+    return w[:ile]
+
+
+@njit(cache=True)
+def pierwszy_dotyk(t, h, l, od_t, do_t, poziom, kier, zakaz):
+    """First minute from `od_t` in which price comes to `poziom` against `kier`.
+
+    -1: not reached before `do_t`; -2: price went beyond `zakaz` first (or in the same minute).
+    """
+    w = np.full(len(od_t), -1)
+    for e in range(len(od_t)):
+        for i in range(np.searchsorted(t, od_t[e]), len(t)):
+            if t[i] >= do_t[e]:
+                break
+            przeciw, z_nim = (l[i], h[i]) if kier[e] > 0 else (h[i], l[i])
+            if kier[e] * (z_nim - zakaz[e]) > EPS:
+                w[e] = -2
+                break
+            if kier[e] * (przeciw - poziom[e]) <= EPS:
+                w[e] = i
+                break
+    return w

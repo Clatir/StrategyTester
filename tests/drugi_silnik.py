@@ -271,11 +271,12 @@ def _cena_wejscia(zlecenie, m, poslizg):
     kier = zlecenie["kier"]
     limit = zlecenie["limit"]
     otwarcie, najkorzystniejsza = m.wejscie[kier]
+    rynkowa = otwarcie + kier * poslizg
     if limit is None:
-        return otwarcie + kier * poslizg
+        return rynkowa
     if not _dotyka_straty(kier, najkorzystniejsza, limit):
         return None
-    return min(limit, otwarcie) if kier > 0 else max(limit, otwarcie)
+    return min(limit, rynkowa) if kier > 0 else max(limit, rynkowa)
 
 
 def _sprawdz_warunki(numer, zlecenie, i, m, cena, stany):
@@ -323,7 +324,9 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap):
     otwarte = 1.0
     wynik = 0.0
     koszt_spread = minuty[wejscie.minuta].pol_spreadu
-    koszt_poslizg = 0.0 if limitem else poslizg
+    # A limit filled at the open pays slippage only up to its level; filled later it pays none.
+    otwarcie_wejscia = minuty[wejscie.minuta].wejscie[kier][0]
+    koszt_poslizg = max(0.0, kier * (wejscie.cena - otwarcie_wejscia))
     koszt_swap = 0.0
     wyjscie1_t = None
     przez_luke = False

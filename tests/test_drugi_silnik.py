@@ -7,7 +7,7 @@ from pomoc import bladzenie
 
 from tester.czas import z_ny
 from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
-from tester.silnik.zlecenia import NIGDY
+from tester.silnik.stale import NIGDY
 from tester.swiece import zloz
 
 # Weeks with and without a clock change in New York.

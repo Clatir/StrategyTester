@@ -25,7 +25,7 @@ Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji.
 ## Koszty
 - `spread` pary w pipsach, trzy razy większy w minutach 16:45–17:59 NY (początek minuty w `[16:45, 18:00)`).
 - Wykres bid: `bid = cena`, `ask = cena + spread`. Wykres mid: po pół spreadu w każdą stronę.
-- Poślizg 0,5 pipsa: wejście rynkowe, SL i każde wyjście rynkowe. Limit i TP bez poślizgu.
+- Poślizg 0,5 pipsa: wejście rynkowe, SL i każde wyjście rynkowe. TP bez poślizgu. Limit bez poślizgu, chyba że przy otwarciu minuty cena jest już na poziomie lub za nim: wtedy to wejście rynkowe i poślizg jest doliczany, ale cena wejścia nigdy nie jest gorsza niż `limit`.
 - Swap: 0,5 pipsa za każde przejście 17:00 NY od poniedziałku do piątku, w środę potrójnie. Liczony od części pozycji otwartej w chwili przejścia.
 - Long kupuje po ask i zamyka po bid. Short sprzedaje po bid i zamyka po ask.
 
@@ -47,7 +47,7 @@ Przeglądamy minuty od pierwszej z `t >= sygnal`, dopóki `t <= wazne_do` i `t <
 
 **Minuta nadająca się do wejścia:**
 - rynkowe: wejście na otwarciu po `ask + poślizg` (long) lub `bid − poślizg` (short),
-- limit long: gdy `ask` w minucie zszedł do poziomu (`low + spread <= limit` na wykresie bid), wejście po niższej z cen: `limit` albo `ask` na otwarciu. Short odwrotnie: `bid high >= limit`, wejście po wyższej z cen: `limit` albo `bid` na otwarciu. Bez dotknięcia czekamy dalej.
+- limit long: gdy `ask` w minucie zszedł do poziomu (`low + spread <= limit` na wykresie bid), wejście po niższej z cen: `limit` albo `ask` na otwarciu + poślizg. Short odwrotnie: `bid high >= limit`, wejście po wyższej z cen: `limit` albo `bid` na otwarciu − poślizg. Koszt poślizgu wejścia limitem to różnica między ceną wejścia a ceną na otwarciu, gdy wejście wypadło gorzej niż otwarcie, a w pozostałych przypadkach zero. Bez dotknięcia czekamy dalej.
 
 **Warunki w chwili wejścia.** Jeśli któryś nie jest spełniony, zlecenie przepada. Gdy jest ich kilka, powodem jest pierwszy z listy:
 - cena zamknięcia transakcji na otwarciu tej minuty nie przekroczyła SL (long: `bid_open > SL`, short: `ask_open < SL`), a sam SL leży po stronie straty względem ceny wejścia: `kier × (wejście − SL) > 0`,
@@ -64,7 +64,7 @@ Kolejne minuty, od minuty wejścia włącznie. W każdej, w tej kolejności:
 2. **SL na otwarciu** (nie dotyczy minuty wejścia): cena zamknięcia na otwarciu jest na SL lub za nim → zamknięcie po cenie otwarcia z poślizgiem. SL to bliższy cenie z dwóch poziomów: stałego i kroczącego znanego w chwili `t`. Powód „SL”, a gdy bliższy jest kroczący, „SL kroczący”. Kroczący poziom może się cofnąć albo zniknąć z kolejnym wpisem.
 3. **Wyjście o czasie** (nie dotyczy minuty wejścia), po cenie otwarcia z poślizgiem, gdy: `t` jest równe lub późniejsze niż piątek 16:00 NY tygodnia wejścia („weekend”), `t >= wejście + 5 × 24 h` („czas”; przy zamykaniu na weekend ten limit nigdy nie zadziała pierwszy, zostaje jako zabezpieczenie), albo stan „warunek wyjścia spełniony” znany w chwili `t` jest włączony („sygnał wyjścia”). Kolejność powodów jak na tej liście.
 4. **SL w środku minuty:** cena zamknięcia dotknęła SL → zamknięcie całej pozostałej pozycji na poziomie SL z poślizgiem. Jeśli w tej samej minucie był też TP, liczy się tylko SL.
-5. **TP:** cena zamknięcia dotknęła TP1 → zamknięcie `udzial1` dokładnie po TP1. Potem, także w tej samej minucie, TP2 → zamknięcie reszty. Lepsza cena przy luce nie jest liczona. W minucie wejścia limitem TP się nie liczy, bo nie wiadomo, czy był po wejściu.
+5. **TP:** cena zamknięcia dotknęła TP1 → zamknięcie `udzial1` dokładnie po TP1. Potem, także w tej samej minucie, TP2 → zamknięcie reszty. Lepsza cena przy luce nie jest liczona. W minucie wejścia limitem TP się nie liczy, bo nie wiadomo, czy był po wejściu (tak samo, gdy limit wypełnił się już na otwarciu: ostrożniej).
 
 Gdy dane kończą się przed zamknięciem transakcji, nie ma jej w wynikach, a późniejsze zlecenia przepadają jako „pozycja już otwarta”. Silnik podaje tylko chwilę jej wejścia (`otwarta_od`).
 
@@ -73,6 +73,11 @@ Gdy dane kończą się przed zamknięciem transakcji, nie ma jej w wynikach, a p
 `wyjście` to cena ostatniego zamknięcia, a `wyjście 1` cena i minuta TP1, gdy zamknął tylko część.
 Osobno podajemy koszt w R, zawsze dodatni: spread (połowa spreadu z minuty wejścia i z minuty każdego wyjścia, razy zamykana część), poślizg i swap.
 Oznaczenie „przez lukę”: w czasie trwania pozycji, po minucie wejścia i do minuty zamknięcia włącznie, wystąpiła luka co najmniej 30 minut otwartego rynku.
+
+Na wykresie bid long zamykany w 16:45–17:59 nie płaci potrójnego spreadu, bo świece bid już go zawierają, a short płaci go w całości. W tym oknie „wynik + koszty” nie musi więc równać się wynikowi bez kosztów.
+
+## Dostęp do prawdziwych cen
+Silnik odmawia liczenia bez wpisu w liczniku prób (`BezLicznika`) i po wejściu w sejf bez przepustki (`SejfZamkniety`).
 
 ## Tryb kontrolny
 `konflikt="losowo"`: gdy w jednej minucie są i SL, i TP1, rozstrzyga rzut monetą. Gdy wypada zysk, TP1 zamyka swoją część, a reszta pozycji kończy na SL. Tylko do testu kontrolnego 2.1 (losowe wejścia mają dawać 0R). Wszędzie indziej, także w porównaniu z losowymi strategiami, konflikt to strata.

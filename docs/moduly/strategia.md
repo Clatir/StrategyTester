@@ -15,11 +15,16 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
 7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu.
 
 ## Strażnik przyszłości
-Przed każdym wynikiem strategia jest budowana jeszcze raz na danych uciętych w 24 chwilach. Wszystko, co miało być wtedy znane, musi wyjść identycznie, inaczej `CzytaPrzyszlosc` i nie ma wyniku. Dla zleceń na poziomie minuta dotknięcia jest zastępowana sztuczną, żeby sprawdzić, czy poziom był znany wcześniej.
+Przed każdym wynikiem strategia jest budowana jeszcze raz na danych uciętych w wielu chwilach: po 24 z każdego źródła (zlecenia, poznanie i unieważnienie zdarzeń, zmiany wyjść, losowe minuty) i 48 kolejnych godzin, żeby złapać sygnały kasowane wstecz. Wszystko, co miało być wtedy znane, musi wyjść identycznie, inaczej `CzytaPrzyszlosc` i nie ma wyniku. Dla zleceń na poziomie minuta dotknięcia jest zastępowana dwiema sztucznymi (wraca nad poziom, zamyka się za nim): zlecenie musi istnieć w obu.
+
+Strażnik jest próbką, więc każdy klocek ma też test na każdym zamknięciu świecy: `tests/klocki/test_wiedza.py`. Klocki nie mogą trzymać pamięci między wywołaniami (test w `test_droga.py`), bo strażnik by tego nie zobaczył.
 
 ## Licznik prób
-Wpis „start” powstaje przed liczeniem, więc przerwane i błędne próby też są w nim. Wpisy łączy łańcuch skrótów, a drugi plik pamięta ich liczbę. Zmiana, skrócenie albo usunięcie pliku zatrzymuje program. Skasowania obu plików naraz program nie wykryje.
-- **Przebiegi:** wszystkie uruchomienia. **Próby:** różne zestawy zasad i zakresów (warianty i wersje bez klocka). Do Deflated Sharpe Ratio idzie liczba prób.
+Wpis „start” powstaje przed liczeniem, więc przerwane i błędne próby też są w nim. Wpisy łączy łańcuch skrótów, a drugi plik pamięta ich liczbę. Zmiana, skrócenie albo usunięcie pliku zatrzymuje program. Drugi plik leży przy danych rynkowych, a nie przy wynikach. Skasowanie obu wykryje porównanie z kopią w repozytorium (`sprawdz_z_kopia`).
+- **Przebiegi:** wszystkie uruchomienia. **Próby:** różne zestawy zasad, zakresów i wersji kodu klocków (warianty i wersje bez klocka). Koszty, losowe porównanie i sejf wymagają zasad, które już są policzone jako próba. Do Deflated Sharpe Ratio idzie liczba prób.
+
+## Sejf
+Historia sejfu ma taką samą ochronę jak licznik (`historia.py`). Zamrożenie, otwarcie i powtórka zapisują wersję kodu. Kolejność warunków, opis i zapis godzin nie tworzą nowej strategii.
 
 ## Pułapki
 - Wskaźnik musi dawać tę samą wartość niezależnie od tego, gdzie kończą się dane. Sumy kroczące z odejmowaniem gromadzą błąd i strażnik je odrzuci.

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..silnik.zlecenia import DYSTANS, NIGDY, Wyjscia
+from ..silnik.stale import DYSTANS, NIGDY
+from ..silnik.zlecenia import Wyjscia
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .narzedzia import atr, odcinki, sma
@@ -16,9 +17,12 @@ SREDNIE = (
 )
 
 
-def _srednie(s: Swiece, p: dict) -> tuple[np.ndarray, np.ndarray]:
+def _kolejnosc(p: dict) -> None:
     if p["szybka"] >= p["wolna"]:
         raise ValueError("Szybka średnia musi mieć mniej świec niż wolna.")
+
+
+def _srednie(s: Swiece, p: dict) -> tuple[np.ndarray, np.ndarray]:
     return sma(s.c, p["szybka"]), sma(s.c, p["wolna"])
 
 
@@ -67,10 +71,11 @@ def przeciecie_wyjscia(s: Swiece, p: dict) -> Wyjscia:
 zarejestruj(Klocek(
     "trend", NURT, "Kierunek trendu ze średnich", ("kontekst",), SREDNIE, kierunek,
     lambda p: f"trend ze średnich SMA {p['szybka']} i {p['wolna']} (szybka nad wolną i zamknięcie nad szybką; dla short odwrotnie)",
+    sprawdz=_kolejnosc,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "przeciecie", NURT, "Przecięcie średnich", ("sygnal", "potwierdzenie"),
     (*SREDNIE, Parametr("sl_atr", "SL: ile razy ATR(14) od wejścia", 2.0, 0.5, 10, 0.5)), przeciecie,
     lambda p: f"SMA {p['szybka']} przecina SMA {p['wolna']} w stronę transakcji", przeciecie_wyjscia,
-    opis_sl="{sl_atr:g} × ATR(14) od wejścia", opis_tp="brak, wychodzę przy przeciwnym przecięciu średnich",
+    sprawdz=_kolejnosc, opis_sl="{sl_atr:g} × ATR(14) od wejścia", opis_tp="brak, wychodzę przy przeciwnym przecięciu średnich",
 ))  # fmt: skip

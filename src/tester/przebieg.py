@@ -9,7 +9,7 @@ from dataclasses import dataclass, fields
 import numpy as np
 
 from . import sejf, statystyka
-from .licznik import Licznik
+from .licznik import Licznik, Proba
 from .przyszlosc import KONTROLE, sprawdz
 from .silnik import Koszty, Tasma, Transakcje, symuluj
 from .strategia import Budowniczy, Plan, Rynek, Strategia, budowniczy, zbuduj
@@ -25,6 +25,12 @@ class Zakres:
     pary: tuple[str, ...]
     od: int
     do: int
+
+    def __post_init__(self) -> None:
+        if not self.pary or len(set(self.pary)) != len(self.pary):
+            raise ValueError("Podaj co najmniej jedną parę, każdą tylko raz.")
+        if self.od >= self.do:
+            raise ValueError("Początek zakresu musi być wcześniejszy niż koniec.")
 
     def slownik(self) -> dict:
         return {"pary": sorted(self.pary), "od": self.od, "do": self.do}
@@ -76,18 +82,26 @@ def policz_pare(
     m1: DaneM1,
     koszty: Koszty,
     *,
+    proba: Proba | None = None,
     przepustka: sejf.Przepustka | None = None,
     ziarno: int = 0,
     rynek: Rynek | None = None,
     buduj: Budowniczy | None = None,
     kontrole: int = KONTROLE,
+    od: int | None = None,
 ) -> WynikPary:
-    """`buduj` replaces the blocks with own code; the guard and the engine stay the same."""
+    """`od`: signals count from here, earlier candles only warm up the indicators.
+
+    `buduj` replaces the blocks with own code; the guard and the engine stay the same.
+    """
     skrot = sejf.skrot_definicji(s.slownik())
     sejf.pilnuj(m1.wiedza_do, m1.prawdziwe, przepustka, skrot)
     rynek = rynek or Rynek(m1)
     plan = buduj(m1) if buduj else zbuduj(s, rynek)
-    sprawdz(buduj or budowniczy(s), m1, plan, ile=kontrole, ziarno=ziarno)
+    szybko = None if buduj else lambda chwila: zbuduj(s, rynek.do(chwila))
+    sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, ile=kontrole, ziarno=ziarno)
+    if od is not None:
+        plan = plan.od(od)
     t = symuluj(
         Tasma.z(m1),
         plan.zlecenia,
@@ -96,6 +110,7 @@ def policz_pare(
         s.okna,
         przepustka=przepustka,
         skrot=skrot,
+        proba=proba,
         ziarno=ziarno,
     )
     return WynikPary(m1.para, t, plan, skrot_danych(m1))
@@ -115,8 +130,12 @@ def uruchom(
     postep: Callable[[int, int, str], None] | None = None,
     przerwij: Callable[[], bool] | None = None,
 ) -> Wynik:
-    """Runs on every pair. The trial is counted even when it fails or is interrupted."""
-    nr = licznik.rozpocznij(
+    """Runs on every pair. The trial is counted even when it fails or is interrupted.
+
+    `zrodlo` may return earlier candles than the range: they warm up the indicators. Trades start
+    from signals inside the range and nothing after its end is used.
+    """
+    zapis = licznik.rozpocznij(
         rodzaj,
         s.nazwa,
         s.slownik(),
@@ -132,10 +151,16 @@ def uruchom(
                 raise Przerwane("Test przerwany.")
             if postep:
                 postep(i, len(zakres.pary), para)
-            wyniki.append(policz_pare(s, zrodlo(para), koszty, przepustka=przepustka, ziarno=ziarno))
-        w = Wynik(nr, s, zakres, koszty, tuple(wyniki))
-        licznik.zakoncz(nr, {**w.skrot(), "dane": {x.para: x.dane for x in wyniki}})
+            m1 = zrodlo(para)
+            if m1.wiedza_do < zakres.do:
+                raise ValueError(f"Dane {para} kończą się przed końcem zakresu testu.")
+            m1 = m1.do(zakres.do)
+            wyniki.append(
+                policz_pare(s, m1, koszty, proba=zapis, przepustka=przepustka, ziarno=ziarno, od=zakres.od)
+            )
+        w = Wynik(zapis.nr, s, zakres, koszty, tuple(wyniki))
+        licznik.zakoncz(zapis, {**w.skrot(), "dane": {x.para: x.dane for x in wyniki}})
         return w
     except BaseException as e:
-        licznik.zakoncz(nr, {"blad": f"{type(e).__name__}: {e}"})
+        licznik.zakoncz(zapis, {"blad": f"{type(e).__name__}: {e}"})
         raise
