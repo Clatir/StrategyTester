@@ -37,7 +37,9 @@ PRZYKLADY: tuple[tuple[str, str, dict], ...] = (
     ("dzien", "D", {"kalendarz": "ebc"}), ("pora", "H1", {}), ("po_ruchu", "M15", {"pary": "eurusd", "strefa": "Europe/Berlin", "wejscie_g": 14, "wejscie_m": 45, "ruch_od": 60, "zmiany": "ebc", "jak": "za"}),
     ("momentum", "D", {}), ("tydzien", "H4", {}),
     ("bollinger", "H4", {}), ("konsolidacja", "D", {}), ("przesada", "H4", {}), ("trend_phi", "D", {}), ("okragle", "M15", {}),
-    ("cofniecie", "H4", {}), ("sila_trendu", "D", {}),
+    ("cofniecie", "H1", {}), ("sila_trendu", "D", {}),
+    ("wymiatanie", "M15", {}), ("wymiatanie", "H1", {"zrodlo": "n_dni", "powrot": "cena", "maks_gl": 5}), ("luka", "H1", {}),
+    ("struktura", "M5", {}), ("struktura", "H1", {"wejscie": "luka"}), ("blok", "H1", {}),
 )  # fmt: skip
 
 

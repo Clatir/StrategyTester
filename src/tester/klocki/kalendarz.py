@@ -127,6 +127,8 @@ def dzien(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         return zdarzenia(np.empty(0), np.empty(0))
     a, b = (int(x) for x in czas.numer_doby_fx(np.array([m1.t[0], m1.wiedza_do])))
     d = dni(p["kalendarz"], a, b)
+    # A day that began before the first candle would be known before there are any data.
+    d = d[_poczatek(d) > m1.t[0]]
     od, do = _poczatek(d), _poczatek(d + 1)
     return zdarzenia(np.r_[od, od], np.repeat([1, -1], len(d)), niewazne=np.r_[do, do])
 

@@ -370,6 +370,7 @@ def zbadaj(
             x["losowe"]["lepsza_od"],
             x["koszty"]["razy_1_5"],
         )
+        x["wykrywalna"] = ocena.wykrywalna(st.Niepewnosc(**x["przedzial"]), len(holm))
     return {
         "strategie": strategie, "zakres": u.zakres.slownik(), "okna": [list(o) for o in u.okna],
         "koszty": u.koszty.slownik(), "ile_losowych": u.ile_losowych, "ziarno": u.ziarno, "dane": licz.dane,
@@ -445,7 +446,7 @@ def _strategia(
             for k, (j, v) in enumerate(gdzie) if j == i
         ],
         "podzial": ocena.podzial(x) if len(r) else {},
-        "odpornosc": ocena.odpornosc(x, niep),
+        "odpornosc": ocena.odpornosc(x),
         "serie": ocena.serie(x, u.okna[0][0], u.okna[-1][1]),
         "transakcje": _transakcje(x, {v: dod[i, "losowe", v] for v in uzyte}),
         "wklad": [], "pozniej": [],

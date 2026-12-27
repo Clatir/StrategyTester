@@ -7,7 +7,7 @@ one (EMA, Supertrend, Parabolic SAR, Heikin-Ashi, KAMA) only go forward from the
 from __future__ import annotations
 
 import itertools
-from typing import Any
+from collections.abc import Callable
 
 import numpy as np
 from numba import njit
@@ -530,10 +530,9 @@ ICHIMOKU = (
     Parametr("senkou", "Senkou B, wolna krawędź chmury", 52, 4, 400, jednostka="świec", podpowiedz="Większa wartość daje chmurę, która wolniej podąża za ceną."),
     Parametr("przesuniecie", "Przesunięcie chmury w przód", 26, 1, 100, jednostka="świec", podpowiedz="Większa wartość porównuje cenę ze starszą chmurą."),
 )  # fmt: skip
-LINIA: dict[str, Any] = {"opis_tp": "brak, wychodzę, gdy wskaźnik zmieni kierunek"}
 
 
-def _rosnace(*klucze: str) -> Any:
+def _rosnace(*klucze: str) -> Callable[[dict], None]:
     def sprawdz(p: dict) -> None:
         if any(p[a] >= p[b] for a, b in itertools.pairwise(klucze)):
             raise ValueError("Szybsza linia musi mieć mniej świec niż wolniejsza.")
@@ -561,9 +560,8 @@ def _opis_cci(p: dict) -> str:
 
 def _opis_ichimoku(p: dict) -> str:
     chikou = f", a zamknięcie jest wyżej niż szczyt świecy sprzed {p['przesuniecie']} świec" if p["chikou"] == "tak" else ""  # fmt: skip
-    return (
-        f"Tenkan({p['tenkan']}) przecina Kijun({p['kijun']}) w górę nad chmurą{chikou} (dla short odwrotnie)"
-    )
+    linie = f"Ichimoku({p['tenkan']}, {p['kijun']}, {p['senkou']}, {p['przesuniecie']})"
+    return f"{linie}: Tenkan przecina Kijun w górę nad chmurą{chikou} (dla short odwrotnie)"
 
 
 def _opis_serii(p: dict) -> str:
@@ -574,6 +572,7 @@ def _opis_serii(p: dict) -> str:
 
 SYGNAL = ("sygnal", "potwierdzenie")
 OPIS_SL_ATR = "{sl_atr:g} × ATR(14) od wejścia"
+OPIS_TP_LINII = "brak, wychodzę, gdy wskaźnik zmieni kierunek"
 SREDNIA_WYJSCIA = Parametr(
     "srednia", "Wyjście: średnia z ilu świec", 5, 2, 200, jednostka="świec",
     podpowiedz="Większa wartość dłużej trzyma pozycję.",
@@ -598,7 +597,7 @@ zarejestruj(Klocek(
 zarejestruj(Klocek(
     "supertrend", NURT, "Supertrend zmienia kierunek", SYGNAL, (*SUPERTREND, MIN_SL), supertrend,
     lambda p: f"świeca zamyka się nad linią Supertrend({p['okres']}, {p['razy']:g}) i zmienia jej kierunek na wzrostowy (dla short odwrotnie)",
-    supertrend_wyjscia, opis_sl="na linii Supertrend, potem idzie za nią", **LINIA,
+    supertrend_wyjscia, opis_sl="na linii Supertrend, potem idzie za nią", opis_tp=OPIS_TP_LINII,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "supertrend_kierunek", NURT, "Kierunek Supertrend", ("kontekst",), SUPERTREND, supertrend_kierunek,
@@ -628,7 +627,7 @@ zarejestruj(Klocek(
 ))  # fmt: skip
 zarejestruj(Klocek(
     "chmura", NURT, "Cena nad chmurą Ichimoku", ("kontekst",), ICHIMOKU, chmura,
-    lambda p: f"zamknięcie jest nad chmurą Ichimoku({p['tenkan']}, {p['kijun']}, {p['senkou']}) (dla short pod nią)",
+    lambda p: f"zamknięcie jest nad chmurą Ichimoku({p['tenkan']}, {p['kijun']}, {p['senkou']}, {p['przesuniecie']}) (dla short pod nią)",
     sprawdz=_rosnace("tenkan", "kijun", "senkou"),
 ))  # fmt: skip
 zarejestruj(Klocek(
@@ -661,12 +660,12 @@ zarejestruj(Klocek(
         MIN_SL,
     ), sar,
     lambda p: f"punkty Parabolic SAR({p['krok']:g}, {p['maks']:g}) przechodzą pod cenę (dla short nad nią)",
-    sar_wyjscia, sprawdz=_krok_sar, opis_sl="na punkcie SAR, potem idzie za nim", **LINIA,
+    sar_wyjscia, sprawdz=_krok_sar, opis_sl="na punkcie SAR, potem idzie za nim", opis_tp=OPIS_TP_LINII,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "heikin", NURT, "Kolor świec Heikin-Ashi", ("kontekst",),
     (Parametr("ile", "Świece jednego koloru z rzędu", 3, 1, 50, podpowiedz="Większa wartość wymaga dłuższego ruchu bez cofnięcia."),), heikin,
-    lambda p: f"co najmniej {p['ile']} {odmien(p['ile'], 'świeca', 'świece', 'świec')} Heikin-Ashi z rzędu {'są wzrostowe' if p['ile'] in (2, 3, 4) else 'jest wzrostowa' if p['ile'] == 1 else 'jest wzrostowych'} (dla short spadkowe)",
+    lambda p: f"kolejne świece Heikin-Ashi są wzrostowe, co najmniej {p['ile']} z rzędu (dla short spadkowe)",
 ))  # fmt: skip
 zarejestruj(Klocek(
     "kama", NURT, "Kierunek średniej Kaufmana", ("kontekst",),
@@ -674,7 +673,8 @@ zarejestruj(Klocek(
         Parametr("okres", "Okres sprawności ruchu", 10, 2, 200, jednostka="świec", podpowiedz=DLUGIE),
         Parametr("filtr", "Filtr: część zwykłej zmiany średniej", 0.1, 0, 5, 0.1, podpowiedz="Większa wartość rzadziej zmienia kierunek; 0 wyłącza filtr."),
     ), kama,
-    lambda p: f"średnia Kaufmana KAMA({p['okres']}) rośnie (dla short spada)",
+    lambda p: f"średnia Kaufmana KAMA({p['okres']}) rośnie (dla short spada)"
+    + (f", bez zmian mniejszych niż {p['filtr']:g} zwykłej" if p["filtr"] else ""),
 ))  # fmt: skip
 zarejestruj(Klocek(
     "rsi2", NURT, "RSI(2) Connorsa", SYGNAL,

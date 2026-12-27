@@ -702,3 +702,30 @@ def test_blok_zgadza_sie_z_wolnym_wzorcem(losowe, wybor):
     z = zdarzenia("blok", losowe, wybor=wybor, min_sl=0)
     assert len(oczekiwane) >= 8
     assert {(int(t), int(k), round(float(x), 7), round(float(v), 7)) for t, k, x, v in zip(z.znane, z.kier, z.limit, z.sl, strict=True)} == oczekiwane  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("klocek", "interwal", "p"),
+    [
+        ("wymiatanie", "M15", {}),
+        ("wymiatanie", "M15", {"zrodlo": "asia"}),
+        ("wymiatanie", "M5", {"zrodlo": "n_dni", "dni": 5, "powrot": "cena", "maks_gl": 5}),
+        ("wymiatanie", "H4", {"zrodlo": "swieca"}),
+        ("luka", "M15", {}),
+        ("struktura", "M5", {"wejscie": "luka", "min_sl": 5}),
+        ("blok", "M15", {"wejscie": "srodek", "min_sl": 5}),
+    ],
+)
+def test_na_innych_interwalach_nic_nie_przychodzi_przed_czasem(losowe, klocek, interwal, p):
+    # Cuts right before, at and after every moment that matters, and at random minutes.
+    k = REJESTR[klocek]
+    p, s = k.ustawienia(p), zloz(losowe, interwal)
+    pelne = k.zdarzenia(s, losowe, p)
+    g = np.random.default_rng(3)
+    ile = min(len(pelne), 60)
+    chwile = {int(t) + d for t in g.choice(np.r_[pelne.znane, pelne.niewazne], 2 * ile) for d in (-60, 0, 60)}
+    chwile |= set(g.choice(losowe.t, 60).tolist())
+    assert ile >= 3
+    for t in sorted(chwile):
+        obciete = k.zdarzenia(s.pierwsze(int(np.searchsorted(s.znane, t, side="right"))), losowe.do(t), p)
+        assert not (obciete.znane > t).any() and pelne.rowne_do(obciete, t), t

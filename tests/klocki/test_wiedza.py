@@ -26,6 +26,10 @@ WARIANTY = [
     ("trend_phi", {"horyzont": 16}), ("trend_phi", {"horyzont": 16, "tryb": "spokoj"}), ("sila_trendu", {"tryb": "slaby", "prog": 20}),
     ("okragle", {"siatka": 50, "cel": "poziom", "wyjscie": "brak", "swiezosc": 6}), ("okragle", {"siatka": 50, "tryb": "odbicie", "swiezosc": 6}),
     ("cofniecie", {"adx": 12, "seria": 3, "min_sl": 1, "kroczacy": 10}), ("cofniecie", {"adx": 12, "seria": 3, "wejscie": "zamkniecie"}),
+    ("wymiatanie", {"zrodlo": "asia", "min_sl": 0}), ("wymiatanie", {"zrodlo": "swing", "poziom_z": "H1", "maks_gl": 1}), ("wymiatanie", {"zrodlo": "swieca", "min_sl": 0}),
+    ("wymiatanie", {"zrodlo": "swing", "powrot": "cena", "maks_gl": 1}), ("wymiatanie", {"powrot": "nastepny_dzien", "maks_gl": 5, "min_gl": 0, "min_sl": 0}),
+    ("luka", {"wejscie": "zamkniecie"}), ("luka", {"rodzaj": "odwrocona", "korpus": 0.5}), ("struktura", {"rodzaj": "bos"}), ("struktura", {"wejscie": "luka", "korpus": 0.5}),
+    ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
 ]  # fmt: skip
 
 

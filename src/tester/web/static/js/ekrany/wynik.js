@@ -252,7 +252,7 @@ function odpornosc(s) {
   const o = s.odpornosc;
   const reszta = [pozniej(s), jednoUstawienie(s)].filter(Boolean);
   if ((!o || !Object.keys(o).length) && !reszta.length) return null;
-  const obok = reszta.length ? el('div', { class: 'trzy' }, reszta) : null;
+  const obok = reszta.length ? el('div', { class: 'trzy z-gory' }, reszta) : null;
   if (!o || !Object.keys(o).length) return obok;
   const polowa = (x, nazwa) => miara(nazwa, r(x.srednia), `${transakcji(x.n)}.`, 'mniejsza');
   return [
@@ -294,7 +294,7 @@ function jednoUstawienie(s) {
 
 /** Without an edge found, the size of the test says how small an edge it could have missed. */
 function czegoNieWidac(s) {
-  const x = s.odpornosc?.wykrywalna;
+  const x = s.wykrywalna;
   if (!Number.isFinite(x) || !['Brak przewagi', 'Za mało danych'].includes(s.werdykt)) return null;
   return el('p', { class: 'cichy', id: 'wykrywalna' }, `Test tej wielkości wykrywa zwykle przewagę od ${liczba(x, 2)} R na transakcję; mniejsza mogła pozostać niezauważona.`);
 }
@@ -310,7 +310,7 @@ function koszty(s) {
       miara('Spread, przy którym przestaje zarabiać', proguTekst, 'Wielokrotność spreadu założonego dla każdej pary.'),
       miara('Bez kosztów (tylko do porównania)', r(k.bez), 'Tego wyniku nie da się osiągnąć na rynku. To osobne liczenie, więc część transakcji może być w nim inna.', 'mniejsza'),
       miara('Koszt jednej transakcji', sr ? `${liczba(sr.spread + sr.poslizg + sr.swap, 2)}\u00a0R` : '–', sr ? `Średnio: spread ${liczba(sr.spread, 2)} R, poślizg ${liczba(sr.poslizg, 2)} R, swap ${liczba(sr.swap, 2)} R.` : 'Nie było transakcji.', 'mniejsza')),
-    Number.isFinite(k.sl_najgorzej) ? el('p', { id: 'sl-najgorzej' }, `Gdyby każdy SL wypełnił się po najgorszej cenie swojej minuty, średni wynik wyniósłby ${r(k.sl_najgorzej, 2, 0)}.`) : null,
+    Number.isFinite(k.sl_najgorzej) ? el('p', { id: 'sl-najgorzej', class: 'z-gory' }, `Gdyby każdy SL wypełnił się po najgorszej cenie swojej minuty, średni wynik wyniósłby ${r(k.sl_najgorzej, 2, 0)}.`) : null,
     k.spready ? [el('h3', { style: 'margin-top:1rem' }, 'Średni wynik przy różnych spreadach'), liniaSpreadow(k.spready, { opis: 'Średni wynik w R przy wielokrotnościach założonego spreadu' })] : null,
   ];
 }

@@ -2,7 +2,7 @@
 // End-to-end pass over the interface on made-up prices: node tests/e2e/przebieg.cjs --zrzuty <folder>
 // One part only: --czesc droga | odpornosc | bez-danych | widoki
 const { chromium } = require('playwright');
-const { ZRZUTY, argument, bledy, uruchom, zatrzymajWszystko } = require('./wspolne.cjs');
+const { ZRZUTY, argument, bledy, uruchom, zatrzymajWszystko, zrzut } = require('./wspolne.cjs');
 
 const CZESCI = { droga: './droga.cjs', odpornosc: './odpornosc.cjs', widoki: './widoki.cjs', 'bez-danych': './bez-danych.cjs' };
 
@@ -15,7 +15,11 @@ async function main() {
       if (wybrana && wybrana !== nazwa) continue;
       console.log(`\n== ${nazwa}`);
       const serwer = nazwa === 'bez-danych' ? await uruchom({ probny: false }) : (wspolny.serwer ??= await uruchom());
-      try { await require(plik)({ przegladarka, serwer, wspolny }); } catch (e) { bledy.push(`${nazwa}: ${e.stack || e.message}`); }
+      try { await require(plik)({ przegladarka, serwer, wspolny }); } catch (e) {
+        bledy.push(`${nazwa}: ${e.stack || e.message}`);
+        const strona = przegladarka.contexts().at(-1)?.pages().at(-1);
+        if (strona) await zrzut(strona, `blad-${nazwa}`).catch(() => {});
+      }
     }
   } finally {
     await przegladarka.close();

@@ -96,6 +96,15 @@ def test_supertrend_wzor():
     assert list(kier) == [0, 0, 1, 1, 1, -1, -1]
 
 
+def test_supertrend_porownuje_zamkniecie_z_linia_tej_samej_swiecy():
+    # Candle 1 turns the direction up. Candle 2 is so wide that its own lower band (12.5) is above its
+    # close, though the close is still above the band of the candle before (11.5).
+    h, l, c = np.array([10.5, 12.5, 16]), np.array([9.5, 11.5, 10]), np.array([10, 12.6, 12])
+    kier, dol, _ = w.linie_supertrend(h, l, c, np.ones(3), 0.5)
+    rowne(dol, [9.5, 11.5, 12.5])
+    assert list(kier) == [0, 1, -1]
+
+
 def test_ichimoku_wzor():
     h = np.array([10.0, 11, 12, 13, 12, 11, 14, 15])
     t, k, a, b = w.linie_ichimoku(h, h - 2, 2, 3, 4, 3)
@@ -600,8 +609,12 @@ def test_sprzeczne_ustawienia():
 def test_opisy_i_podpowiedzi():
     for klocek in (*SYGNALY, *KONTEKSTY):
         k = REJESTR[klocek]
-        p = k.ustawienia()
-        assert k.opis(p) and "{" not in k.opis(p) + k.opis_sl.format(**p) + k.opis_tp.format(**p)
+        opisy = set()
+        for zmiana in ({}, *({x.klucz: o[0]} for x in k.parametry for o in x.opcje if o[0] != x.domyslna)):
+            p = k.ustawienia(zmiana)
+            opisy.add(k.opis(p))
+            assert "{" not in k.opis(p) + k.opis_sl.format(**p) + k.opis_tp.format(**p)
+        assert len(opisy) == 1 + sum(len(x.opcje) - 1 for x in k.parametry if x.opcje), klocek
         assert all(x.podpowiedz.endswith(".") for x in k.parametry), klocek
         assert bool(k.opis_sl and k.opis_tp and k.wyjscia) == ("sygnal" in k.role)
 

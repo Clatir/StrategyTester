@@ -10,7 +10,7 @@ from ..silnik.stale import CENA, DYSTANS, NIGDY, R
 from ..silnik.zlecenia import Wyjscia
 from ..swiece import INTERWALY, DaneM1, Swiece, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import BUFOR, EPS, MIEJSCA, _wilder, atr, odcinki, odmien, pierwsze_zamkniecie_za, sma
+from .narzedzia import BUFOR, EPS, MIEJSCA, _wilder, atr, odcinki, pierwsze_zamkniecie_za, sma
 from .wybicia import _kanal
 
 NURT = "Powrót do średniej"
@@ -347,9 +347,11 @@ ROSNIE = 3  # ADX is compared with its value this many candles earlier
 
 
 @njit(cache=True)
-def _cofniecia(h, l, ema, adx, plus, minus, prog, seria):
+def _cofniecia(h, l, ema, adx, plus, minus, prog, seria, na_szczycie):
     """Candles that come back to the average after at least `seria` candles away from it.
 
+    `na_szczycie`: the trend is judged at the furthest price of the series, because the pullback itself
+    lowers ADX. Otherwise at the candle of the pullback.
     Rows: candle, direction, candle of the furthest price since the series began.
     """
     w = np.empty((2 * len(h), 3), np.int64)
@@ -365,8 +367,9 @@ def _cofniecia(h, l, ema, adx, plus, minus, prog, seria):
             if k * (zly[i] - ema[i]) > EPS:
                 n += 1
                 continue
+            g = szczyt if na_szczycie else i
             silny = (
-                i >= ROSNIE and adx[i] > prog and adx[i] > adx[i - ROSNIE] and k * (plus[i] - minus[i]) > 0
+                g >= ROSNIE and adx[g] > prog and adx[g] > adx[g - ROSNIE] and k * (plus[g] - minus[g]) > 0
             )
             if n >= seria and silny:
                 w[ile, 0], w[ile, 1], w[ile, 2] = i, k, szczyt
@@ -427,7 +430,9 @@ def _zamkniecia_nad(i, kier, do, c, ema, znane, sh, sl):
 
 def cofniecie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     ema = _ema(s.c, p["srednia"])
-    i, k, szczyt = _cofniecia(s.h, s.l, ema, *_adx(s.h, s.l, s.c, 14), float(p["adx"]), p["seria"]).T
+    i, k, szczyt = _cofniecia(
+        s.h, s.l, ema, *_adx(s.h, s.l, s.c, 14), float(p["adx"]), p["seria"], p["ocena"] == "szczyt"
+    ).T
     zapas = BUFOR * atr(s.h, s.l, s.c, 14)[i]
     do = czas.dodaj_minuty_rynku(s.znane[i], p["czekaj"] * INTERWALY[s.interwal] // 60)
     if p["wejscie"] == "wybicie":
@@ -463,7 +468,7 @@ def cofniecie_wyjscia(s: Swiece, p: dict) -> Wyjscia:
 
 
 def _swiec(n: int) -> str:
-    return f"{n} {odmien(n, 'świecę', 'świece', 'świec')}"
+    return f"{n} {'świecy' if n == 1 else 'świec'}"
 
 
 SL_ATR = "{sl_atr:g} × ATR(14) od wejścia"
@@ -485,7 +490,7 @@ zarejestruj(Klocek(
     (
         Parametr("okres", "Długość średniej", 20, 3, 400, jednostka="świec",
                  podpowiedz="Większa wartość: wolniejsza średnia, mniej sygnałów i dalsza droga do wyjścia."),
-        Parametr("odchylenia", "Szerokość wstęgi", 2.0, 0.5, 5, 0.1, jednostka="odchyleń",
+        Parametr("odchylenia", "Szerokość wstęgi", 2.0, 0.5, 5, 0.1, jednostka="× odchylenie",
                  podpowiedz="Większa wartość: tylko bardziej skrajne ceny dają sygnał, więc jest ich mniej."),
         Parametr("wejscie", "Sygnał", "powrot", opcje=(("powrot", "po powrocie do wstęgi"), ("od_razu", "od razu po wyjściu za wstęgę")),
                  podpowiedz="Powrót czeka, aż ruch przygaśnie; sygnał od razu łapie lepszą cenę, ale częściej staje przeciw trendowi."),
@@ -493,9 +498,9 @@ zarejestruj(Klocek(
     ),
     bollinger,
     lambda p: (
-        f"cena zamyka się z powrotem nad dolną wstęgą Bollingera ({p['okres']} świec, {p['odchylenia']:g} odchylenia), ale jeszcze pod średnią (dla short pod górną i nad średnią)"
+        f"cena zamyka się z powrotem nad dolną wstęgą Bollingera ({p['okres']} świec, {p['odchylenia']:g} × odchylenie), ale jeszcze pod średnią (dla short pod górną i nad średnią)"
         if p["wejscie"] == "powrot"
-        else f"cena zamyka się pod dolną wstęgą Bollingera ({p['okres']} świec, {p['odchylenia']:g} odchylenia; dla short nad górną)"
+        else f"cena zamyka się pod dolną wstęgą Bollingera ({p['okres']} świec, {p['odchylenia']:g} × odchylenie; dla short nad górną)"
     ),
     bollinger_wyjscia, opis_sl=SL_ATR, opis_tp=PRZY_SREDNIEJ,
 ))  # fmt: skip
@@ -546,7 +551,6 @@ def _okragle_strefa(p: dict) -> None:
 
 
 def _okragle_opis(p: dict) -> str:
-    koniec = "" if p["wyjscie"] == "brak" else "; o 16:00 NY zamykam pozycję"
     poziom, swiezy = (
         f"okrągł{{}} poziom{{}} (co {p['siatka']} pipsów)",
         f"od co najmniej {p['swiezosc']} świec H1",
@@ -554,12 +558,17 @@ def _okragle_opis(p: dict) -> str:
     if p["tryb"] == "za":
         return (
             f"cena zamyka się {p['bufor']:g}–{p['najdalej']:g} pipsów nad {poziom.format('ym', 'em')}, "
-            f"pod którym była {swiezy} (dla short pod poziomem){koniec}"
+            f"pod którym była {swiezy} (dla short pod poziomem)"
         )
     return (
         f"cena z góry dochodzi na 2 pipsy do {poziom.format('ego', 'u')}, którego nie dotknęła {swiezy}; "
-        f"zlecenie czeka tam na odbicie (dla short cena dochodzi z dołu){koniec}"
+        f"zlecenie czeka tam na odbicie (dla short cena dochodzi z dołu)"
     )
+
+
+def _okragle_tp(p: dict) -> str:
+    cel = "2 pipsy przed następnym okrągłym poziomem" if p["cel"] == "poziom" else f"{p['tp_r']:g} × ryzyko"
+    return cel if p["wyjscie"] == "brak" else f"{cel}, a najpóźniej o 16:00 NY zamykam pozycję"
 
 
 zarejestruj(Klocek(
@@ -588,7 +597,7 @@ zarejestruj(Klocek(
     ),
     okragle, _okragle_opis, okragle_wyjscia, sprawdz=_okragle_strefa,
     opis_sl="za poziomem: {sl_pipsy:g} pipsów albo {sl_atr:g} × ATR(14) z H1, zależnie co dalej",
-    opis_tp=lambda p: "2 pipsy przed następnym okrągłym poziomem" if p["cel"] == "poziom" else f"{p['tp_r']:g} × ryzyko",
+    opis_tp=_okragle_tp,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "sila_trendu", "Podążanie za trendem", "Siła trendu (ADX)", ("kontekst",),
@@ -613,13 +622,18 @@ def _cofniecie_opis(p: dict) -> str:
     jak = (
         f"i w ciągu {_swiec(p['czekaj'])} przebija jej szczyt"
         if p["wejscie"] == "wybicie"
-        else f"i najpóźniej {_swiec(p['czekaj'])} później zamyka się z powrotem nad średnią"
+        else f"i w ciągu {_swiec(p['czekaj'])} zamyka się z powrotem nad średnią"
     )
-    kroczacy = f"; SL przesuwa się za dołkiem z {_swiec(p['kroczacy'])}" if p["kroczacy"] else ""
+    kiedy = "przed cofnięciem" if p["ocena"] == "szczyt" else "także w świecy cofnięcia"
     return (
-        f"w silnym trendzie wzrostowym (ADX(14) powyżej {p['adx']:g} i rośnie) cena pierwszy raz od co najmniej {p['seria']} świec "
-        f"wraca do średniej EMA {p['srednia']} {jak} (dla short odwrotnie){kroczacy}"
+        f"w silnym trendzie wzrostowym ({kiedy} ADX(14) jest powyżej {p['adx']:g} i rośnie) cena pierwszy raz od co najmniej {p['seria']} świec "
+        f"wraca do średniej EMA {p['srednia']} {jak} (dla short odwrotnie)"
     )
+
+
+def _cofniecie_tp(p: dict) -> str:
+    kroczacy = f"; SL przesuwam za dołek z ostatnich {_swiec(p['kroczacy'])}" if p["kroczacy"] else ""
+    return f"szczyt sprzed cofnięcia, a gdy jest bliżej niż SL: {p['tp_r']:g} × ryzyko{kroczacy}"
 
 
 zarejestruj(Klocek(
@@ -627,6 +641,8 @@ zarejestruj(Klocek(
     (
         Parametr("adx", "Najmniejszy ADX(14)", 30.0, 5, 80, 1,
                  podpowiedz="Większa wartość: tylko bardzo silne trendy, więc mniej sygnałów."),
+        Parametr("ocena", "ADX oceniany", "szczyt", opcje=(("szczyt", "na szczycie przed cofnięciem"), ("cofniecie", "w świecy cofnięcia")),
+                 podpowiedz="Samo cofnięcie obniża ADX, więc ocena w świecy cofnięcia daje kilka razy mniej sygnałów."),
         Parametr("srednia", "Średnia EMA", 20, 3, 400, jednostka="świec",
                  podpowiedz="Większa wartość: cofnięcie musi być głębsze."),
         Parametr("seria", "Ile świec bez dotknięcia średniej", 10, 1, 200, jednostka="świec",
@@ -644,5 +660,5 @@ zarejestruj(Klocek(
     ),
     cofniecie, _cofniecie_opis, cofniecie_wyjscia,
     opis_sl="za dołkiem cofnięcia (dla short za szczytem)",
-    opis_tp="szczyt sprzed cofnięcia, a gdy jest bliżej niż SL: {tp_r:g} × ryzyko",
+    opis_tp=_cofniecie_tp,
 ))  # fmt: skip

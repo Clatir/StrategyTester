@@ -112,7 +112,7 @@ def kalibracja(a: argparse.Namespace) -> int:
 
 def badanie(a: argparse.Namespace) -> int:
     """The frozen study. Results stay in the private folder."""
-    from . import protokol
+    from . import protokol, raport_badania
     from .licznik import licznik_programu
 
     repo = Path(a.repo)
@@ -126,6 +126,7 @@ def badanie(a: argparse.Namespace) -> int:
 
     def zapisz(w: dict) -> None:
         protokol.zapisz(plik, json.dumps(w, ensure_ascii=False, allow_nan=False))
+        protokol.zapisz(folder / "raport.html", raport_badania.html(w))
         for x in w["strategie"]:
             protokol.zapisz(
                 folder / "transakcje" / f"{x['nazwa'].split()[0]}.csv", protokol.csv(x["transakcje"])

@@ -426,7 +426,8 @@ def test_pierwsze_cofniecie_do_sredniej(kier):
     assert a[t] > 30 and a[t] > a[t - 3] and kier * (dp[t] - dm[t]) > 0
     zly, dobry = (s.l, s.h) if kier > 0 else (s.h, s.l)
     assert (kier * (zly[t - 10 : t] - _ema(s.c, 20)[t - 10 : t]) > 0).all() and zly[t] == pytest.approx(dno)
-    z = zdarzenia("cofniecie", m1)
+    z = zdarzenia("cofniecie", m1, ocena="cofniecie")
+    assert z.rowne_do(zdarzenia("cofniecie", m1), m1.wiedza_do)  # the top one candle earlier agrees
     zapas = 0.1 * atr(s.h, s.l, s.c, 14)[t]
     poziom = dobry[t] + kier * zapas
     j = np.flatnonzero((m1.t >= s.znane[t]) & (kier * ((m1.h if kier > 0 else m1.l) - poziom) > 0))[0]
@@ -449,6 +450,15 @@ def test_cel_na_szczycie_sprzed_cofniecia():
     assert z.tp_typ[0] == CENA and z.tp1[0] == pytest.approx(szczyt)
 
 
+def test_adx_moze_byc_oceniony_na_szczycie():
+    """A slow way down from the top lowers ADX before price is back at the average."""
+    m1, t, _ = _holy(1, [(12, 70, 10, 60), (60, 61, 50, 55)], [*WZROST, 118, 116, 114, 112, 104, 96])
+    s = zloz(m1, "H1")
+    a, szczyt = _adx(s.h, s.l, s.c, 14)[0], 40 + int(np.argmax(s.h[40:t]))
+    assert a[t] < a[t - 3] and 30 < a[szczyt] > a[szczyt - 3]
+    assert len(zdarzenia("cofniecie", m1, ocena="cofniecie")) == 0 and len(zdarzenia("cofniecie", m1)) == 1
+
+
 def test_cofniecie_przepada():
     dobre = [(12, 70, 10, 68), (68, 69, 60, 66)]
     assert len(zdarzenia("cofniecie", _holy(1, [SPOKOJ, SPOKOJ, *dobre])[0])) == 1
@@ -464,7 +474,8 @@ def test_cofniecie_przepada():
     assert len(z) == 0 and z.pominiete == {"za bliski SL": 1}
 
 
-def test_cofniecie_zgodne_z_definicja(losowe):
+@pytest.mark.parametrize("ocena", ["cofniecie", "szczyt"])
+def test_cofniecie_zgodne_z_definicja(losowe, ocena):
     m, s = losowe, zloz(losowe, "H1")
     ema, (a, dp, dm), at = _ema(s.c, 20), _adx(s.h, s.l, s.c, 14), atr(s.h, s.l, s.c, 14)
     ozn, ozn_zamkniecie = {}, {}
@@ -473,12 +484,15 @@ def test_cofniecie_zgodne_z_definicja(losowe):
         zly, dobry, mz, md = (s.l, s.h, m.l, m.h) if k > 0 else (s.h, s.l, m.h, m.l)
         for t in range(30, len(s)):
             seria = (k * (zly[t - 3 : t] - ema[t - 3 : t]) > 0).all() and k * (zly[t] - ema[t]) <= 0
-            if not (seria and a[t] > 12 and a[t] > a[t - 3] and k * (dp[t] - dm[t]) > 0):
+            if not seria:
                 continue
             od = t
             while k * (zly[od - 1] - ema[od - 1]) > 0:
                 od -= 1
             szczyt = k * max(k * dobry[od : t + 1])
+            g = t if ocena == "cofniecie" else od + int(np.argmax(k * dobry[od : t + 1]))
+            if not (a[g] > 12 and a[g] > a[g - 3] and k * (dp[g] - dm[g]) > 0):
+                continue
             for q in range(t, min(t + 4, len(s))):
                 if k * (s.c[q] - zly[t]) < 0:
                     break
@@ -498,7 +512,7 @@ def test_cofniecie_zgodne_z_definicja(losowe):
                     ozn[int(m.t[i]) + 60, k] = (skraj - k * 0.1 * at[t], szczyt, poziom)
                     break
     for w, p in ((ozn, {}), (ozn_zamkniecie, {"wejscie": "zamkniecie"})):
-        z = zdarzenia("cofniecie", losowe, adx=12, seria=3, min_sl=1, **p)
+        z = zdarzenia("cofniecie", losowe, adx=12, seria=3, min_sl=1, ocena=ocena, **p)
         assert len(w) > 10 and chwile(z) == set(w)
         for e in range(len(z)):
             sl, szczyt, cena = w[int(z.znane[e]), int(z.kier[e])]

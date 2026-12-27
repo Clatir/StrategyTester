@@ -166,7 +166,8 @@ def _opis_zmiennosci(p: dict) -> str:
         "niska": f"w najniższych {reszta}%",
     }[p["stan"]]
     jaka = "niedawna dzienna zmienność" if p["miara"] == "m5" else "zmienność według RiskMetrics"
-    return f"{jaka} jest {dict(STANY)[p['stan']]} ({gdzie} z ostatnich {p['okno']} dni, znana po zamknięciu doby)"
+    jest = "nie jest wysoka" if p["stan"] == "nie_wysoka" else f"jest {p['stan']}"
+    return f"{jaka} {jest} ({gdzie} z ostatnich {p['okno']} dni, znana po zamknięciu doby)"
 
 
 # --- squeezes ------------------------------------------------------------------------------------

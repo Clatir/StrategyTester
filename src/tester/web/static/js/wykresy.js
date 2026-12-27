@@ -195,7 +195,7 @@ export function slupki(grupy, { opis, naKlik, wybrana }) {
   const jest = grupy.filter((g) => g.n);
   const odNowa = dopasuj(obraz, (W) => {
     const teraz = wybrana?.();
-    const L = 46, G = 18, H = 130;
+    const L = 46, G = 26, H = 130;
     const pas = (W - L) / grupy.length;
     const nazwa = (g) => String(g.krotka ?? g.etykieta);
     // names wider than their bar go to two lines, all of them, so that the counts stay in one row
@@ -296,7 +296,7 @@ export function liniaSpreadow(punkty, { opis }) {
   const jest = punkty.filter(([, v]) => v !== null);
   if (!jest.length) return el('p', { class: 'pusto' }, 'Nie było transakcji, więc nie ma czego narysować.');
   dopasuj(obraz, (W) => {
-    const L = 46, P = 24, G = 18, H = 150, wys = G + H + 40;
+    const L = 46, P = 24, G = 26, H = 150, wys = G + H + 40;
     const maksX = Math.max(...jest.map(([k]) => k));
     const x = (k) => L + 12 + (k / maksX) * (W - L - P - 12);
     let min = Math.min(0, ...jest.map(([, v]) => v));

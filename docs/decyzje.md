@@ -103,3 +103,5 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T37** (28.12.2026) Strategia, która jest samą godziną, jest porównywana z tą samą regułą o innych godzinach i takim samym czasie trzymania. | te same godziny, inne dni | Przy tych samych godzinach losowa strategia byłaby kopią badanej. | `silnik/losowe.py`, `Klocek.zegar`.
 
 **T38** (28.12.2026) Próba z celowo zepsutą metodą ma tyle samo zestawów co próba na szumie (200). | 50 zestawów | Na 24 zestawach podglądanie przyszłości pozostało niezauważone, bo zawyża wynik tylko o ok. 0,01R. | `kalibracja.py`, `docs/moduly/badanie.md`.
+
+**T39** (28.12.2026) Dodana przewaga w kalibracji to trend o sile 0,5 dziennej zmienności. | 0,35 | Przy 0,35 strategia trendowa zarabia ok. 0,12R i metoda znajduje ją w ok. 60% zestawów. To granica czułości testu tej długości, a zlecenie mówi o przewadze wyraźnej. Raport podaje przy każdej strategii najmniejszą przewagę, którą test mógł wykryć, z poprawką na liczbę strategii. | `syntetyczne.TREND`, `ocena.wykrywalna`.

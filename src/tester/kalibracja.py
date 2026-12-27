@@ -22,7 +22,7 @@ from .przebieg import Zakres
 from .rownolegle import pula
 from .silnik import Koszty
 from .syntetyczne import Syntetyczne
-from .wersja import FOLDER, wersja_metody
+from .wersja import FOLDER, wersja_metody_dla
 
 OD, DO = czas.z_ny("2010-01-03 17:00"), czas.z_ny("2016-01-03 17:00")
 PIERWSZY_ROK = 2012
@@ -116,8 +116,14 @@ def uwagi(w: dict, *, przewaga: bool, z_kosztami: bool) -> list[str]:
     ]  # fmt: skip
 
 
+def _uzyte(d: dict) -> list[dict]:
+    return [*d["kontekst"], d["sygnal"], *d["potwierdzenie"]]
+
+
 def wersja() -> str:
-    h = hashlib.sha256(wersja_metody().encode())
+    h = hashlib.sha256(
+        wersja_metody_dla({k["klocek"] for b in badane() for k in _uzyte(b.warianty[0])}).encode()
+    )
     for n in ("kalibracja.py", "syntetyczne.py"):
         h.update((FOLDER / n).read_bytes())
     return h.hexdigest()[:12]

@@ -32,7 +32,8 @@ function zabij(proces, sygnal = 'SIGTERM') {
 function zatrzymajWszystko() {
   for (const s of serwery) {
     zabij(s.proces);
-    fs.rmSync(s.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    // on Windows a process that is just closing still holds its files; that is no reason to fail
+    try { fs.rmSync(s.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch { /* a temporary folder */ }
   }
   serwery.clear();
 }
@@ -41,15 +42,17 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { zatrzymajWszystko()
 
 /** Starts the program. `probny: false` is the real one, with an empty folder for prices. */
 async function uruchom({ probny = true } = {}) {
+  // TESTER_PROGRAM: the built .exe instead of the sources
+  const gotowy = process.env.TESTER_PROGRAM;
   const python = process.env.PYTHON || path.join(KORZEN, '.venv', 'bin', 'python');
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tester-e2e-'));
   const port = await wolnyPort();
-  const proces = spawn(python, ['-m', 'tester.cli', 'serwer', ...(probny ? ['--probny'] : []), '--bez-przegladarki', '--port', String(port), '--procesy', '1'], {
+  const proces = spawn(gotowy || python, [...(gotowy ? [] : ['-m', 'tester.cli']), 'serwer', ...(probny ? ['--probny'] : []), '--bez-przegladarki', '--port', String(port), '--procesy', '1'], {
     cwd: KORZEN,
     detached: process.platform !== 'win32',
     env: {
       ...process.env,
-      PYTHONPATH: path.join(KORZEN, 'src'),
+      ...(gotowy ? {} : { PYTHONPATH: path.join(KORZEN, 'src') }),
       TESTER_WYNIKI: path.join(folder, 'wyniki'),
       TESTER_DANE: path.join(folder, 'dane'),
       TESTER_STRATEGIE: path.join(folder, 'strategie'),

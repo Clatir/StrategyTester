@@ -325,12 +325,18 @@ def test_skad_pochodzi_wynik():
         )
     }
     t["r"] = np.array([1.0, 1, 1, 9, 9, 0, -1, -1, 0])
-    w = ocena.odpornosc(t, st.Niepewnosc(0.0, -0.98, 0.98, 1.0))
+    w = ocena.odpornosc(t)
     assert w["polowy"] == [{"n": 5, "srednia": 4.2}, {"n": 4, "srednia": -0.5}]
     assert w["bez_roku"] == {"grupa": 2016, "srednia": pytest.approx(1 / 6)}
     assert w["bez_tygodnia"]["srednia"] == pytest.approx(1 / 7)
     assert w["bez_pieciu"] == pytest.approx(-0.5) and w["dni"] == 9 and w["tygodnie"] == 6
-    assert w["wykrywalna"] == pytest.approx(1.4, abs=1e-3)  # half the interval is 1.96 standard errors
+
+
+def test_wykrywalna_przewaga_rosnie_z_liczba_strategii():
+    niep = st.Niepewnosc(0.0, -0.98, 0.98, 1.0)  # half the interval is 1.96 standard errors of 0.5
+    assert ocena.wykrywalna(niep, 1) == pytest.approx(0.5 * (1.960 + 0.842), abs=1e-3)
+    assert ocena.wykrywalna(niep, 27) == pytest.approx(0.5 * (3.113 + 0.842), abs=2e-3)
+    assert ocena.wykrywalna(st.Niepewnosc(None, None, None, 1.0), 5) is None
 
 
 def test_podzial_wedlug_sesji_dnia_powodu_i_wielkosci_sl():

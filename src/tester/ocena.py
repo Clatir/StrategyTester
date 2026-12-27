@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from statistics import NormalDist
 
 import numpy as np
 
@@ -79,7 +80,6 @@ def prog_spreadu(srednie: dict[float, float | None]) -> dict | None:
     return {"razy": x[-1][0], "wiecej": True}
 
 
-Z95, Z80 = 1.959964, 0.841621
 DNI = np.array(["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"])
 # New York time. The day starts with the first session, at 17:00.
 SESJE = ((0, "Azja (17–3)"), (10, "Londyn (3–8)"), (15, "Nowy Jork (8–12)"), (19, "popołudnie NY (12–17)"))
@@ -136,7 +136,7 @@ def serie(t: dict[str, np.ndarray], od: int, do: int) -> dict:
     }  # fmt: skip
 
 
-def odpornosc(t: dict[str, np.ndarray], niep: st.Niepewnosc) -> dict:
+def odpornosc(t: dict[str, np.ndarray]) -> dict:
     """Where the result comes from. Shown next to the verdict, never part of it."""
     r = t["r"]
     if len(r) < 2:
@@ -160,9 +160,20 @@ def odpornosc(t: dict[str, np.ndarray], niep: st.Niepewnosc) -> dict:
         "bez_roku": bez(rok), "bez_tygodnia": {"srednia": bez(tygodnie(t["wejscie_t"]))["srednia"]},
         "bez_pieciu": float(najlepsze.mean()) if len(najlepsze) else None,
         "dni": len(np.unique(numer_doby_fx(t["wejscie_t"]))), "tygodnie": len(np.unique(tygodnie(t["wejscie_t"]))),
-        # Two-sided 5% and 80% power: a smaller true edge would most likely stay unnoticed here.
-        "wykrywalna": None if niep.od is None or niep.do is None else (niep.do - niep.od) / (2 * Z95) * (Z95 + Z80),
     }  # fmt: skip
+
+
+def wykrywalna(niep: st.Niepewnosc, rodzina: int) -> float | None:
+    """The true mean that a test this wide would call significant in 80% of cases.
+
+    A smaller edge most likely stays unnoticed. With many strategies the first one has to pass the
+    level divided by their number, so each strategy added to the study makes this larger.
+    """
+    if niep.od is None or niep.do is None:
+        return None
+    z = NormalDist().inv_cdf
+    blad = (niep.do - niep.od) / (2 * z(1 - st.ALFA / 2))
+    return blad * (z(1 - st.ALFA / 2 / rodzina) + z(0.8))
 
 
 def ustawienia(warianty: list[dict], okna: list[dict]) -> dict:
