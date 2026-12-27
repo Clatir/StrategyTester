@@ -1,0 +1,150 @@
+"""Random comparison: the same engine, only the moment of entry is random."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from pomoc import bladzenie
+from test_droga import strategia
+
+from tester.czas import dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx, z_ny
+from tester.przebieg import policz_pare
+from tester.silnik import Koszty, Tasma
+from tester.silnik import losowe as modul
+from tester.silnik.losowe import _wolno_wejsc, losowe
+
+OD = z_ny("2020-01-05 17:00")
+
+
+@pytest.fixture(scope="module")
+def dane():
+    return bladzenie(OD, 500, 8, krok=0.0002)
+
+
+@pytest.fixture(scope="module")
+def przebieg(dane):
+    s = strategia("5.3-rsi-na-wsparciu")
+    return s, policz_pare(s, dane, Koszty())
+
+
+@pytest.fixture(scope="module")
+def bez_stanu(dane):
+    """A strategy closed only by SL and TP, so a random entry never has to wait for an exit to pass."""
+    s = strategia("5.2-fibo-w-trendzie")
+    s = type(s)(**{**s.__dict__, "kontekst": (), "potwierdzenie": ()})
+    return s, policz_pare(s, dane, Koszty())
+
+
+def policz(dane, s, w, koszty=None, **k):
+    z, x = w.plan.zlecenia, w.transakcje
+    k = {"od": OD, "do": OD + 500 * 86400, "ile": 200, **k}
+    return losowe(
+        Tasma.z(dane), x, z.udzial1[x.zlecenie], ~np.isnan(z.limit[x.zlecenie]), koszty or Koszty(),
+        w.plan.wyjscia, s.okna, **k,
+    )  # fmt: skip
+
+
+def test_wejscie_w_tej_samej_minucie_daje_wynik_silnika(dane):
+    """With the original minutes as the only candidates both ways of computing have to agree."""
+    s = strategia("5.2-fibo-w-trendzie")
+    s = type(s)(**{**s.__dict__, "kontekst": (), "potwierdzenie": (), "godziny": ()})
+    w = policz_pare(s, dane, Koszty())
+    x = w.transakcje
+    maski = {k: np.isin(dane.t, x.wejscie_t[x.kier == k]) for k in (1, -1)}
+    assert len(x) > 30
+    r = policz(dane, s, w, maski=maski, ile=300)
+    for i in range(len(x)):  # its own minute has to be among the draws
+        assert np.isclose(r[i], x.r[i], atol=1e-9).any()
+
+
+def minuty(dane, s, w, monkeypatch, **k):
+    """Entry minutes of random trades, trades x repeats."""
+    zebrane = {}
+    monkeypatch.setattr(modul, "_policz", lambda m, *_: zebrane.update(m=m) or m * 0.0)
+    policz(dane, s, w, **k)
+    return zebrane["m"]
+
+
+def test_losowe_minuty_maja_te_sama_godzine_z_calego_okresu(dane, bez_stanu, monkeypatch):
+    s, w = bez_stanu
+    x, m = w.transakcje, minuty(dane, s, w, monkeypatch)
+    t = dane.t[m]
+    assert (minuta_doby(t) // 60 == minuta_doby(x.wejscie_t)[:, None] // 60).all()
+    assert (dzien_tygodnia(t) == dzien_tygodnia(x.wejscie_t)[:, None]).mean() > 0.95
+    assert Tasma.z(dane).dozwolone(s.okna)[m].all()
+    # Entries only from the weeks before a signal would earn on the move that made the signal.
+    tyg = numer_tygodnia_fx(t) - numer_tygodnia_fx(np.array([OD]))[0]
+    ile = np.bincount(tyg.ravel(), minlength=70)[:70]
+    assert (ile > 0).all() and ile.max() < 3 * ile.mean()
+
+
+def test_transakcje_z_jednego_tygodnia_ida_razem_na_wszystkich_parach(dane, bez_stanu, monkeypatch):
+    """The same idea opened on two pairs is one bet, also for a random strategy."""
+    s, w = bez_stanu
+    a = minuty(dane, s, w, monkeypatch)
+    inna = replace(dane, para="USDCHF", o=1 / dane.o, h=1 / dane.l, l=1 / dane.h, c=1 / dane.c)
+    b = minuty(inna, s, w, monkeypatch)
+    assert (dane.t[a] == inna.t[b]).all()
+    # Two trades from one week keep their distance in time.
+    tyg = numer_tygodnia_fx(w.transakcje.wejscie_t)
+    i = int(np.flatnonzero(tyg[1:] == tyg[:-1])[0])
+    d = lokalny(dane.t[a[i + 1]]) - lokalny(dane.t[a[i]])
+    oryginal = lokalny(w.transakcje.wejscie_t)
+    assert np.mean(np.abs(d - (oryginal[i + 1] - oryginal[i])) < 600) > 0.9
+
+
+def test_wyjscie_na_sygnal_jest_takie_jak_w_strategii(dane, monkeypatch):
+    """Cut to the time of the original, random trades would end earlier and spread too little."""
+    s = strategia("5.4-przeciecie-srednich")
+    s = type(s)(**{**s.__dict__, "kontekst": ()})
+    w = policz_pare(s, dane, Koszty())
+    x = w.transakcje
+    maski = {k: np.isin(dane.t, x.wejscie_t[x.kier == k]) for k in (1, -1)}
+    r = policz(dane, s, w, maski=maski, ile=400)
+    assert len(x) > 10
+    for i in np.flatnonzero(x.wejscie_t < OD + 490 * 86400):  # the last days are not drawn
+        assert np.isclose(r[i], x.r[i], atol=1e-9).any()
+    m = minuty(dane, s, w, monkeypatch)
+    wy = w.plan.wyjscia
+    j = np.searchsorted(wy.znane, dane.t[m], side="right") - 1
+    stan = np.where(x.kier[:, None] > 0, wy.long[j], wy.short[j])
+    assert not stan[j >= 0].any()
+
+
+def test_na_szumie_losowe_wejscia_traca_dokladnie_koszty(dane, przebieg):
+    s = type(przebieg[0])(**{**przebieg[0].__dict__, "kontekst": ()})
+    w = policz_pare(s, dane, Koszty())
+    x, n = w.transakcje, len(w.transakcje)
+    r = policz(dane, s, w, ile=1000)
+    assert n > 100 and r.shape == (n, 1000) and not np.isnan(r).any()
+    # The same draws without costs: no edge, and the whole difference is the cost.
+    bez = policz(dane, s, w, Koszty.zero(), ile=1000)
+    assert abs(bez.mean()) < 3 / np.sqrt(n)
+    assert (bez - r).mean() == pytest.approx(x.koszt.mean(), rel=0.15)
+    assert (r == policz(dane, s, w, ile=1000)).all() and not (
+        r == policz(dane, s, w, ile=1000, ziarno=1)
+    ).all()
+
+
+def test_losowe_wejscie_nie_wypada_za_kroczacym_sl(dane):
+    """Closing at a trailing stop that price has already passed would be a gift."""
+    s = strategia("6.1-donchian-w-trendzie")
+    s = type(s)(**{**s.__dict__, "kontekst": ()})
+    w = policz_pare(s, dane, Koszty())
+    wy, x = w.plan.wyjscia, w.transakcje
+    r = policz(dane, s, w, Koszty.zero())
+    # Without costs a stop that is behind the price can never close the first minute with a profit.
+    for kier, stop in ((1, wy.sl_long), (-1, wy.sl_short)):
+        m = _wolno_wejsc(dane, wy, np.zeros(len(dane)), np.zeros(len(dane)), kier)
+        j = np.searchsorted(wy.znane, dane.t, side="right") - 1
+        ma = (j >= 0) & ~np.isnan(stop[j])
+        assert 0.01 < (~m).mean() < 0.4 and (kier * (dane.o - stop[j]) > 0)[ma & m].all()
+    assert len(x) > 100 and abs(np.nanmean(r)) < 0.05
+
+
+def test_kontekst_ogranicza_losowe_wejscia(dane, przebieg, monkeypatch):
+    s, w = przebieg
+    maski = {k: np.arange(len(dane)) % 7 == (3 if k > 0 else 4) for k in (1, -1)}
+    m = minuty(dane, s, w, monkeypatch, maski=maski)
+    for i, k in enumerate(w.transakcje.kier):
+        assert maski[int(k)][m[i]].all() and len(np.unique(m[i])) > 100

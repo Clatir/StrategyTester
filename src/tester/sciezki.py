@@ -27,3 +27,12 @@ def dane() -> Path:
 
 def wyniki() -> Path:
     return _folder("TESTER_WYNIKI", "wyniki")
+
+
+def strategie() -> Path:
+    return _folder("TESTER_STRATEGIE", "strategie")
+
+
+def wbudowane() -> Path:
+    """Files shipped with the program: in the .exe, or in the repository."""
+    return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2])) / "strategie"

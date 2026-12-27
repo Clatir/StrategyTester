@@ -1,0 +1,48 @@
+name: wydanie
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["wydanie/**", ".github/workflows/wydanie.yml", "src/tester/web/start.py", "src/tester/__init__.py", "uv.lock"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: wydanie-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Budowa programu
+        run: uv run --frozen python wydanie/zbuduj.py
+      - name: Zbudowany program liczy test na sztucznych cenach
+        run: |
+          export TESTER_WYNIKI="$(cygpath -w "$RUNNER_TEMP/w")" TESTER_DANE="$(cygpath -w "$RUNNER_TEMP/d")" TESTER_STRATEGIE="$(cygpath -w "$RUNNER_TEMP/s")"
+          PLIK="$(cygpath -w "$RUNNER_TEMP/samosprawdzenie.json")"
+          powershell -Command "\$p = Start-Process -Wait -PassThru dist/TesterStrategii.exe -ArgumentList 'sprawdz-program','--plik','$PLIK'; exit \$p.ExitCode" || KOD=$?
+          cat "$RUNNER_TEMP/samosprawdzenie.json" || true
+          [ -z "${KOD:-}" ] || { cat "$RUNNER_TEMP/d/tester.log"; exit 1; }
+          grep -q '"wynik": "OK"' "$RUNNER_TEMP/samosprawdzenie.json"
+      - name: Wydanie
+        if: github.ref == 'refs/heads/main'
+        run: |
+          WERSJA="v$(uv run --frozen tester --version)"
+          if gh release view "$WERSJA" >/dev/null 2>&1; then echo "Wydanie $WERSJA już jest."; exit 0; fi
+          case "$WERSJA" in v0.*) echo "Wersja robocza $WERSJA: bez wydania."; exit 0;; esac
+          (cd dist && sha256sum TesterStrategii.exe > TesterStrategii.exe.sha256)
+          gh release create "$WERSJA" dist/TesterStrategii.exe dist/TesterStrategii.exe.sha256 \
+            --target "$GITHUB_SHA" --title "Tester strategii $WERSJA" --notes-file wydanie/opis.md
+          mkdir pobrane && gh release download "$WERSJA" --dir pobrane && (cd pobrane && sha256sum -c TesterStrategii.exe.sha256)

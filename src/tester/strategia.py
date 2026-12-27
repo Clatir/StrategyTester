@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from numba import njit
 
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
-from .klocki.narzedzia import atr
+from .klocki.narzedzia import atr, odmien
 from .silnik import Wyjscia, Zlecenia
 from .silnik.stale import DYSTANS, R
 from .swiece import INTERWALY, DaneM1, Swiece, zloz
@@ -114,7 +115,7 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     """Checks a definition. `ablacja`: a version without one block may use a single interval."""
     if not isinstance(d, dict) or d.get("format", FORMAT) != FORMAT:
         raise ZlaStrategia("To nie jest plik strategii z tego programu.")
-    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp"}  # fmt: skip
+    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "warianty"}  # fmt: skip
     if obce := set(d) - znane:
         raise ZlaStrategia(f"Nieznane pola w pliku strategii: {', '.join(sorted(map(str, obce)))}.")
 
@@ -170,6 +171,47 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     )  # fmt: skip
 
 
+def klocki(d: dict) -> list[tuple[str, int]]:
+    """(role, index) of every block of a definition, in the order of the description."""
+    return [
+        *(("kontekst", i) for i in range(len(d["kontekst"]))), ("sygnal", 0),
+        *(("potwierdzenie", i) for i in range(len(d["potwierdzenie"]))),
+    ]  # fmt: skip
+
+
+def bez_klocka(d: dict, rola: str, nr: int) -> dict | None:
+    """The definition without one block, to see what the block adds.
+
+    Without its signal a strategy starts from the confirmation with the highest interval. With no
+    confirmation there is nothing left to start from: None, and random entries in the same context take
+    its place.
+    """
+    w = {**d, "kontekst": list(d["kontekst"]), "potwierdzenie": list(d["potwierdzenie"])}
+    if rola != "sygnal":
+        del w[rola][nr]
+        return w
+    if not w["potwierdzenie"]:
+        return None
+    zostaly = [_bez_sygnalu(x) for x in w["potwierdzenie"]]
+    # Confirmations have no order, so a tie is settled by what they are and not by where they stand.
+    pierwszy = max(
+        range(len(zostaly)),
+        key=lambda i: (INTERWALY[zostaly[i]["interwal"]], json.dumps(zostaly[i], sort_keys=True)),
+    )
+    w["sygnal"], w["potwierdzenie"] = zostaly.pop(pierwszy), zostaly
+    return w
+
+
+def _bez_sygnalu(x: dict) -> dict:
+    k = REJESTR[x["klocek"]]
+    p = k.ustawienia(x.get("ustawienia"))
+    return (
+        {**x, "ustawienia": k.bez_sygnalu(p)}
+        if k.bez_sygnalu and k.wymaga_sygnalu and k.wymaga_sygnalu(p)
+        else x
+    )
+
+
 def opisz(s: Strategia) -> str:
     """The whole strategy in plain language, shown under the editor and in reports."""
     zdania = []
@@ -178,13 +220,15 @@ def opisz(s: Strategia) -> str:
             "Szukam transakcji tylko wtedy, gdy " + " oraz ".join(w.opis() for w in s.kontekst) + "."
         )
     zdania.append(f"Sygnał daje {s.sygnal.opis()}.")
-    waz = f"{s.waznosc[0]} świec {s.waznosc[1]}"
+    n, interwal = s.waznosc
     if s.potwierdzenie:
         zdania.append(
-            f"Potem w ciągu {waz} musi przyjść " + " oraz ".join(w.opis() for w in s.potwierdzenie) + "."
+            f"Potem w ciągu {n} {'świecy' if n == 1 else 'świec'} {interwal} musi przyjść "
+            + " oraz ".join(w.opis() for w in s.potwierdzenie)
+            + "."
         )
     else:
-        zdania.append(f"Sygnał jest ważny przez {waz}.")
+        zdania.append(f"Sygnał jest ważny przez {n} {odmien(n, 'świecę', 'świece', 'świec')} {interwal}.")
     okna = " i ".join(f"{a}–{b}" for a, b in s.godziny)
     zdania.append(f"Wchodzę w godzinach {okna} czasu nowojorskiego." if okna else "Wchodzę przez całą dobę.")
     k, p = s.sygnal.klocek, s.sygnal.ustawienia
@@ -194,7 +238,7 @@ def opisz(s: Strategia) -> str:
     zdania.append(
         "W piątek o 16:00 czasu nowojorskiego zamykam pozycję. Dla short wszystko działa odwrotnie."
     )
-    return " ".join(zdania)
+    return re.sub(r"(\d)\.(\d)", r"\1,\2", " ".join(zdania))
 
 
 @dataclass(frozen=True)
@@ -281,6 +325,31 @@ def _pierwsze_po(znane, wazne_do, kier, dotyk, limit, e_znane, e_kier, e_start_t
     return w
 
 
+@njit(cache=True)
+def _w_kontekscie(t, cena, e_znane, e_niewazne, e_kier, e_od, e_do, kier):
+    w = np.zeros(len(t), np.bool_)
+    for e in range(len(e_znane)):
+        if e_kier[e] != kier:
+            continue
+        for i in range(np.searchsorted(t, e_znane[e]), len(t)):
+            if t[i] >= e_niewazne[e]:
+                break
+            w[i] = w[i] or e_od[e] <= cena[i] <= e_do[e]
+    return w
+
+
+def maski_kontekstu(plan: Plan, m1: DaneM1) -> dict[int, np.ndarray]:
+    """Per direction: minutes at whose open every context is active and price is in its zone."""
+    w = {}
+    for kier in (1, -1):
+        w[kier] = np.ones(len(m1), bool)
+        for k in plan.konteksty:
+            w[kier] &= _w_kontekscie(
+                m1.t, m1.o, k.znane, k.niewazne, k.kier, k.strefa_od, k.strefa_do, kier
+            )  # fmt: skip
+    return w
+
+
 def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
     """Joins the blocks: context at the signal, then confirmations, then one order per signal."""
     syg = rynek.zdarzenia(s.sygnal)
@@ -361,5 +430,6 @@ def budowniczy(s: Strategia) -> Budowniczy:
 
 
 __all__ = [
-    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "budowniczy", "opisz", "wczytaj", "zbuduj",
+    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "budowniczy", "klocki",
+    "maski_kontekstu", "opisz", "wczytaj", "zbuduj",
 ]  # fmt: skip

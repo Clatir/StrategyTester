@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "6.1 Wybicie Donchiana w trendzie",
+  "uzasadnienie": "Wybicie z kanału w stronę trendu dziennego łapie początek kolejnego odcinka ruchu, a kroczący SL pozwala mu trwać.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "donchian", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.kanal": 40},
+    {"sygnal.ustawienia.kanal": 80},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]}
+  ]
+}

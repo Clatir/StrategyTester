@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import sys
-
-import numpy as np
+import tempfile
+from pathlib import Path
 
 from . import __version__, sciezki
 from .dane.eodhd import MAKS_DNI, BladEODHD, KlientEODHD, LicznikWywolan
 from .dane.magazyn import BrakDanych, Magazyn
+from .licznik import BezLicznika
 from .rownolegle import pula
-from .swiece import oczysc
+from .sejf import SejfZamkniety
 
 PARY = ("EURUSD", "AUDUSD", "EURAUD", "EURGBP", "USDCHF")
 
@@ -53,84 +55,16 @@ def _zapisz(nazwa: str, tekst: str) -> None:
     print(f"Zapisano: {plik}")
 
 
-def _data(t: int) -> str:
-    return dt.datetime.fromtimestamp(int(t), dt.UTC).strftime("%Y-%m-%d %H:%M")
-
-
-def _kontrola_pary(para: str, do: int) -> tuple[list[str], list[int], bool]:
-    from .dane import jakosc, kontrola
-
-    m = Magazyn(sciezki.dane())
-    s = kontrola.surowe_utc(m, para, do)
-    x = oczysc(para, s, do)
-    l, lata = kontrola.luki(x), np.unique(kontrola.rok(x.t))
-    rok_luki = kontrola.rok(np.array([y.od for y in l]))
-    czyste = float((~x.zakaz).sum()) / (60 * 24 * 5 * 52.1)
-    w = [f"## {para}", f"- świece M1: {len(x)}, od {_data(x.t[0])} do {_data(x.t[-1])}"]
-    w += [f"- lata z danymi: {len(lata)}, w tym zdatne do wejść: {czyste:.1f}"]
-    for dz in kontrola.DNI_PROBNE:
-        q = _dzien(dz)
-        w += [f"  - {dz}: {int(((x.t >= q) & (x.t < q + 86400)).sum())} świec M1"]
-    dlugie = sum(y.minuty >= 240 for y in l)
-    w += [f"- luki od {kontrola.LUKA_MIN} minut w tygodniu handlu: {len(l)}, od 4 godzin: {dlugie}"]
-    w += ["  - wg lat: " + ", ".join(f"{r}: {int((rok_luki == r).sum())}" for r in lata)]
-    naj = sorted(l, key=lambda y: -y.minuty)[:8]
-    w += ["  - najdłuższe: " + "; ".join(f"{_data(y.od)} ({y.minuty} min)" for y in naj)]
-    dobrze = True
-    for nazwa, od, dd in (
-        ("przed 8.01.2021 (po poprawce zegara)", _dzien("2020-10-12"), jakosc.SKAZONE_OD),
-        ("8.01.2021 - 31.07.2024 (okres skażony)", jakosc.SKAZONE_OD, jakosc.SKAZONE_DO),
-        ("od 1.08.2024", jakosc.SKAZONE_DO, do),
-    ):
-        z = kontrola.zgodnosc_h1(m, x, od, dd)
-        w += [
-            f"- H1 z EODHD, {nazwa}: tygodnie {z.tygodnie} (pominięte {z.pominiete}), zegar przesunięty: {z.zle_przesuniete or 'żaden'}"
-        ]
-        w += [
-            f"  - tygodnie różnych zegarów USA i Europy: {z.tygodnie_zmian}, "
-            f"zły zegar: {z.zle_zmiany or 'żaden'}"
-        ]
-        w += [f"  - korelacja zwrotów {z.korelacja:.3f}, mediana różnicy w pipsach: "
-              + ", ".join(f"{k} {v:.2f}" for k, v in z.roznica.items())]  # fmt: skip
-        dobrze &= z.tygodnie > 0 and not z.zle_przesuniete
-    zle = set(kontrola.dni_sprzeczne_z_h1(m, x, do)) | set(jakosc.dni_z_kolcami(s, x.pip))
-    return w, sorted(zle), dobrze
-
-
-def _kontrola_trojkata(do: int) -> tuple[list[str], list[int]]:
-    from .dane import kontrola
-
-    m = Magazyn(sciezki.dane())
-    a, b, c = (oczysc(p, kontrola.surowe_utc(m, p, do), do) for p in ("EURAUD", "EURUSD", "AUDUSD"))
-    x = kontrola.Trojkat.licz(a, b, c)
-    w = ["## Bid czy mid", "Mediana EURAUD − EURUSD/AUDUSD w pipsach (0 oznacza mid, wyraźny minus bid):"]
-    w += [f"- {r}: {o:.2f}" for r, o in x.mediany_lat().items()]
-    return w, x.zle_dni()
-
-
 def kontrola_danych(a: argparse.Namespace) -> int:
     """Coverage, gaps, agreement with H1, conflicting days. The report goes to the private folder."""
-    do = _dzien(a.do)
+    from .dane.przeglad import przejrzyj
+
     with pula(3) as procesy:
-        troj = procesy.submit(_kontrola_trojkata, do)
-        pary = {p: procesy.submit(_kontrola_pary, p, do) for p in PARY}
-        wt, dni_t = troj.result()
-        wyn = {p: f.result() for p, f in pary.items()}
-    zle = {}
-    w = ["# Kontrola danych M1 z EODHD", ""]
-    for p, (linie, dni, _) in wyn.items():
-        zle[p] = sorted(set(dni) | (set(dni_t) if p in ("EURAUD", "EURUSD", "AUDUSD") else set()))
-        w += [
-            *linie,
-            f"- dni z niepewnymi cenami od 2021 (bez wejść, razem z wcześniejszymi dniami tygodnia): {len(zle[p])}",
-            "",
-        ]
-    Magazyn(sciezki.dane()).zapisz_zle_dni(do, zle)
-    _zapisz("kontrola_danych.md", "\n".join([*w, *wt]) + "\n")
-    dobrze = all(x[2] for x in wyn.values())
+        p = przejrzyj(sciezki.dane(), PARY, _dzien(a.do), procesy)
+    _zapisz("kontrola_danych.md", p.raport)
     print(
         "Zegar M1 i H1 zgodny we wszystkich tygodniach."
-        if dobrze
+        if p.zegar_zgodny
         else "UWAGA: zegar niezgodny lub niesprawdzony w części tygodni."
     )
     return 0
@@ -154,6 +88,97 @@ def przyklady(a: argparse.Namespace) -> int:
     return 0
 
 
+def kalibracja(a: argparse.Namespace) -> int:
+    """Made-up prices with a known answer: how often does the method see an edge?"""
+    from .kalibracja import policz, uwagi
+
+    tryb = "zepsuta" if a.zepsuta else "przewaga" if a.przewaga else "szum"
+    z_kosztami = not (a.bez_kosztow or a.zepsuta)
+    tryb += "" if z_kosztami else "_bez_kosztow"
+
+    def postep(i: int, n: int) -> None:
+        if i % 10 == 0 or i == n:
+            print(f"{i}/{n}", flush=True)
+
+    plik = sciezki.wyniki() / "kalibracja" / f"{tryb}.jsonl"
+    w = policz(a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta)
+    _zapisz(f"kalibracja/{tryb}.json", json.dumps(w, ensure_ascii=False, indent=1))
+    print(json.dumps(w, ensure_ascii=False, indent=1))
+    print(f"Dane syntetyczne. Zestawy z werdyktem „Obiecująca”: {w['z_obiecujaca']:.1%} z {w['zestawy']}.")
+    zle = uwagi(w, przewaga=a.przewaga, z_kosztami=z_kosztami)
+    print("Metoda przeszła." if not zle else "Metoda nie przeszła: " + "; ".join(zle))
+    return int(bool(zle)) if not a.zepsuta else int(not zle)  # a spoiled method must not pass
+
+
+def badanie(a: argparse.Namespace) -> int:
+    """The frozen study. Results stay in the private folder."""
+    from . import protokol
+    from .licznik import licznik_programu
+
+    repo = Path(a.repo)
+    p = protokol.wczytaj(repo / "strategie")
+    p.pilnuj(repo / "docs/protokol.md")
+    folder = sciezki.wyniki() / "badanie"
+    plik = folder / "wynik.json"
+
+    def postep(etap: str, i: int, n: int) -> None:
+        print(f"{etap}: {i}/{n} par", flush=True)
+
+    def zapisz(w: dict) -> None:
+        protokol.zapisz(plik, json.dumps(w, ensure_ascii=False, allow_nan=False))
+        for x in w["strategie"]:
+            protokol.zapisz(
+                folder / "transakcje" / f"{x['nazwa'].split()[0]}.csv", protokol.csv(x["transakcje"])
+            )
+        print(f"Zapisano: {folder}")
+
+    with pula(a.procesy or None) as procesy:
+        if a.odtworz:
+            dawny = json.loads(plik.read_text(encoding="utf-8"))
+            with tempfile.TemporaryDirectory() as t:
+                nowy = protokol.wykonaj(p, Path(t), procesy, postep, dawny["proby"])
+                if "sejf" in dawny:
+                    nowy = protokol.otworz_sejf(p, nowy, Path(t), powtorka=True)
+            roznice = protokol.te_same(json.loads(json.dumps(nowy)), dawny)
+            print(
+                "Wynik odtworzony co do bitu."
+                if not roznice
+                else f"Różnice: {len(roznice)}, np. {roznice[:5]}"
+            )
+            return 1 if roznice else 0
+        if a.zamroz or a.sejf:
+            w = json.loads(plik.read_text(encoding="utf-8"))
+            protokol.pilnuj_wyniku(p, w)
+            if a.zamroz:
+                print(json.dumps(protokol.zamroz(p, w), ensure_ascii=False, indent=1))
+                return 0
+            if "sejf" in w:
+                raise SejfZamkniety("Sejf był już otwarty. Można to zrobić raz.")
+            zapisz(protokol.sejf_raz(p, w, folder / "czesciowe"))
+            return 0
+        if plik.exists() and "sejf" in json.loads(plik.read_text(encoding="utf-8")):
+            raise SejfZamkniety(
+                "To badanie ma już otwarty sejf, więc jego wynik jest ostateczny. Powtórka: --odtworz."
+            )
+        zapisz(protokol.wykonaj(p, folder / "czesciowe", procesy, postep))
+    protokol.zapisz(folder / "licznik_publiczny.json", json.dumps(licznik_programu().bez_wynikow(), indent=1))
+    return 0
+
+
+def serwer(a: argparse.Namespace) -> int:
+    from .web.start import uruchom
+
+    return uruchom(
+        port=a.port, probny=a.probny, przegladarka=not a.bez_przegladarki, procesy=a.procesy or None
+    )
+
+
+def sprawdz_program(a: argparse.Namespace) -> int:
+    from .web.start import sprawdz
+
+    return sprawdz(Path(a.plik) if a.plik else None)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tester", description="Tester strategii na parach walutowych")
     p.add_argument("--version", action="version", version=__version__)
@@ -172,10 +197,37 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--klocki", nargs="+")
     x.add_argument("--ziarno", type=int, default=1)
     x.set_defaults(f=przyklady)
+    x = pod.add_parser("kalibracja", help="badanie na sztucznym szumie albo z dodaną przewagą")
+    x.add_argument("--zestawy", type=int, default=200)
+    x.add_argument("--przewaga", action="store_true")
+    x.add_argument("--bez-kosztow", action="store_true")
+    x.add_argument(
+        "--zepsuta", action="store_true", help="wybór wariantu widzi okno testu; to musi zostać wykryte"
+    )
+    x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
+    x.set_defaults(f=kalibracja)
+    x = pod.add_parser("badanie", help="całe badanie według zamrożonego protokołu")
+    x.add_argument(
+        "--odtworz", action="store_true", help="policz wszystko od nowa i porównaj z zapisanym wynikiem"
+    )
+    x.add_argument("--zamroz", action="store_true", help="zamroź ostateczne wersje strategii obiecujących")
+    x.add_argument("--sejf", action="store_true", help="otwórz sejf, jeden raz, dla strategii obiecujących")
+    x.add_argument("--repo", default=".", help="folder z plikami strategie/ i docs/protokol.md")
+    x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
+    x.set_defaults(f=badanie)
+    x = pod.add_parser("serwer", help="program w przeglądarce")
+    x.add_argument("--port", type=int, default=8765)
+    x.add_argument("--probny", action="store_true", help="sztuczne ceny zamiast prawdziwych")
+    x.add_argument("--bez-przegladarki", action="store_true")
+    x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
+    x.set_defaults(f=serwer)
+    x = pod.add_parser("sprawdz-program", help="samosprawdzenie programu na sztucznych cenach")
+    x.add_argument("--plik", default="")
+    x.set_defaults(f=sprawdz_program)
     a = p.parse_args(argv)
     try:
         return a.f(a)
-    except (BladEODHD, BrakDanych) as e:
+    except (BladEODHD, BrakDanych, SejfZamkniety, BezLicznika) as e:
         print(f"Błąd: {e}", file=sys.stderr)
         return 2
 

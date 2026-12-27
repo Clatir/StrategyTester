@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "6.3 Powrót RSI w trendzie",
+  "uzasadnienie": "Wyprzedanie na H1 przy rosnącym trendzie dziennym to zwykle korekta, po której ruch wraca do trendu.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "rsi", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.prog": 40},
+    {"sygnal.ustawienia.okres": 7},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

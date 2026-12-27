@@ -130,6 +130,7 @@ class Klocek:
     wzgledem_sygnalu: Callable[[Swiece, dict, Zdarzenia], np.ndarray | None] | None = None
     # Id of the only signal block these settings make sense with, or None.
     wymaga_sygnalu: Callable[[dict], str | None] | None = None
+    bez_sygnalu: Callable[[dict], dict] | None = None  # settings of the same block when that signal is gone
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
     opis_sl: str = ""
     opis_tp: str = ""

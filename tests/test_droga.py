@@ -12,8 +12,9 @@ from tester.czas import z_ny
 from tester.licznik import Licznik
 from tester.przebieg import Przerwane, Zakres, policz_pare, uruchom
 from tester.raport import raport
+from tester.sejf import skrot_definicji
 from tester.silnik import Koszty
-from tester.strategia import ZlaStrategia, wczytaj
+from tester.strategia import ZlaStrategia, bez_klocka, opisz, wczytaj
 
 STRATEGIE = Path(__file__).parent.parent / "strategie"
 OD = z_ny("2020-01-05 17:00")
@@ -198,3 +199,43 @@ def test_wlasny_kod_nie_dziala_na_prawdziwych_cenach(dane):
 
     with pytest.raises(ValueError, match="syntetycznych"):
         policz_pare(strategia(), replace(dane["EURUSD"], prawdziwe=True), Koszty(), buduj=lambda m1: None)
+
+
+def test_opis_jest_poprawna_polszczyzna():
+    s = wczytaj({**json.loads((STRATEGIE / "5.2-fibo-w-trendzie.json").read_text(encoding="utf-8"))})
+    assert "61,8–78,6%" in opisz(s) and "w ciągu 12 świec H1" in opisz(s)
+    d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    for n, tekst in ((1, "przez 1 świecę H1"), (4, "przez 4 świece H1"), (12, "przez 12 świec H1")):
+        assert tekst in opisz(wczytaj({**d, "waznosc": {"swiece": n, "interwal": "H1"}}))
+    d["kontekst"][0]["ustawienia"]["odbicia"] = 5
+    assert "co najmniej 5 odbić" in opisz(wczytaj(d)) and "0,25 × ATR(14)" in opisz(wczytaj(d))
+
+
+def _z_potwierdzeniami(*potwierdzenia):
+    return {
+        **json.loads((STRATEGIE / "5.1-harmoniczna-fibo.json").read_text(encoding="utf-8")),
+        "potwierdzenie": list(potwierdzenia), "warianty": [],
+    }  # fmt: skip
+
+
+def test_bez_sygnalu_zaczyna_od_potwierdzenia_z_najwyzszego_interwalu():
+    h1 = {"klocek": "pin_bar", "interwal": "H1", "ustawienia": {}}
+    h4 = {"klocek": "objecie", "interwal": "H4", "ustawienia": {}}
+    inne_h4 = {"klocek": "pin_bar", "interwal": "H4", "ustawienia": {}}
+    a = bez_klocka(wczytaj(_z_potwierdzeniami(h1, h4)).slownik(), "sygnal", 0)
+    assert a["sygnal"]["klocek"] == "objecie" and [x["interwal"] for x in a["potwierdzenie"]] == ["H1"]
+    wczytaj(a, ablacja=True)
+    # The order of confirmations means nothing, so it cannot change what is left.
+    b, c = (
+        skrot_definicji(bez_klocka(wczytaj(_z_potwierdzeniami(*x)).slownik(), "sygnal", 0))
+        for x in ((h4, inne_h4, h1), (h1, inne_h4, h4))
+    )
+    assert b == c
+
+
+def test_bez_harmonicznej_fibo_mierzy_zwykle_odbicie():
+    """Measured against zone D it means nothing once the pattern is gone."""
+    fibo = [{"klocek": "fibo", "interwal": "H1", "ustawienia": {"pomiar": x}} for x in ("xa", "rozszerzenie")]
+    d = bez_klocka(wczytaj(_z_potwierdzeniami(*fibo)).slownik(), "sygnal", 0)
+    assert [x["ustawienia"]["pomiar"] for x in (d["sygnal"], *d["potwierdzenie"])] == ["odbicie", "odbicie"]
+    wczytaj(d, ablacja=True)

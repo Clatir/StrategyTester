@@ -2,11 +2,24 @@
   "format": 1,
   "nazwa": "5.2 Odbicie od Fibo w trendzie",
   "uzasadnienie": "W trendzie dziennym korekta do strefy Fibo daje wejście po lepszej cenie, a pin bar pokazuje odrzucenie tej ceny.",
-  "kontekst": [{"klocek": "trend", "interwal": "D", "ustawienia": {}}],
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
   "sygnal": {"klocek": "fibo", "interwal": "H4", "ustawienia": {}},
-  "potwierdzenie": [{"klocek": "pin_bar", "interwal": "H1", "ustawienia": {}}],
+  "potwierdzenie": [
+    {"klocek": "pin_bar", "interwal": "H1", "ustawienia": {}}
+  ],
   "waznosc": {"swiece": 12, "interwal": "H1"},
   "godziny": [["02:00", "04:40"], ["07:00", "10:00"]],
   "sl": {"typ": "sygnal"},
-  "tp": {"typ": "sygnal"}
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.strefa_od": 50},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"waznosc.swiece": 24},
+    {"potwierdzenie.0.ustawienia.knot": 60},
+    {"godziny": []},
+    {"waznosc.swiece": 24, "godziny": []},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
 }

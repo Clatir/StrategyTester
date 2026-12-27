@@ -1,0 +1,34 @@
+# Moduł: badanie, statystyka, kalibracja
+
+Pliki: `badanie.py` (wybór wariantu, okna, komplet obliczeń), `pracownik.py` (jedna para w jednym procesie), `silnik/losowe.py`, `statystyka.py`, `ocena.py` (werdykty), `protokol.py` (zamrożone badanie, sejf, odtworzenie), `kalibracja.py` (sztuczne ceny ze znaną odpowiedzią). Zasady badania są w `docs/protokol.md`, tu jest tylko to, co trzeba wiedzieć przy zmianie kodu.
+
+## Kolejność obliczeń
+1. Wszystkie warianty wszystkich strategii na całym zakresie, każdy z wpisem w liczniku **przed** liczeniem.
+2. Dla każdego okna testu wybór wariantu z transakcji otwartych wcześniej niż 7 dni przed oknem. Porównywana jest średnia pomniejszona o błąd standardowy, przy co najmniej 30 transakcjach. Bez takiego wariantu zostaje pierwszy.
+3. Wynik strategii to sklejone okna testu. Wariant z nowego okna nie wchodzi w parę, w której trwa jeszcze transakcja z poprzedniego.
+4. Tylko dla wybranych wariantów: koszty × 1,5, bez kosztów, cztery wielkości spreadu, 1000 losowych strategii i wersje bez kolejnych klocków. Kontrole sklejane są tym samym wyborem okien, więc różni się w nich tylko jedna rzecz.
+5. Przedziały, poprawka Holma na wszystkie strategie naraz, werdykt.
+
+Każda skończona para zapisuje wynik częściowy, więc przerwane badanie rusza od miejsca przerwania. Nazwa pliku zależy od zasad, wersji metody i odcisku cen, dlatego stary wynik nie może wejść do nowego badania. Plik bez wpisu w liczniku jest liczony od nowa.
+
+## Losowe strategie
+Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, godzina, odległość SL i TP, sposób zamykania i koszty.
+- Transakcje z jednego tygodnia przesuwają się razem, o tyle samo tygodni na wszystkich parach. Inaczej jeden zakład na dwóch parach stałby się dwoma niezależnymi i porównanie byłoby za łatwe.
+- Minuta pochodzi z całego okresu testu, a nie z okolic transakcji. Tuż przed sygnałem cena robi ruch, który ten sygnał wywołuje, więc bliskie losowania zarabiałyby na wiedzy z przyszłości.
+- Gdy trafiona minuta jest niedozwolona (weekend, SL kroczący już za ceną, warunek wyjścia spełniony), brana jest pierwsza dozwolona minuta tej godziny **później**. Najbliższa wymagałaby wiedzy, kiedy warunek się skończy.
+- Wyjście na sygnał działa na losowej transakcji tak samo jak na prawdziwej.
+- Gdy strategia ma kontekst, losowane są tylko minuty, w których był on spełniony. Dla poziomów (wsparcie, opór, Fibo) kontekst oznacza „cena jest w strefie”, a wejście pada zwykle już po odbiciu, więc losowe wejścia stoją bliżej poziomu niż prawdziwe. Raport o tym mówi.
+
+## Wkład klocka
+Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych samych wylosowanych tygodniach, osobno z kosztami i bez nich.
+- „Poprawia tylko przez mniejszy koszt w R” znaczy, że bez kosztów różnicy nie widać: klocek odsuwa SL, więc ten sam spread jest mniejszą częścią ryzyka.
+- Bez sygnału jego rolę przejmuje potwierdzenie z najwyższego interwału. Gdy potwierdzeń nie ma, sygnał zastępują losowe chwile, w których kontekst był spełniony.
+- Klocek, który bez sygnału traci punkt odniesienia, podaje w `Klocek.bez_sygnalu`, czym go zastąpić (Fibo mierzone od harmonicznej wraca do zwykłego odbicia).
+
+## Kalibracja
+`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` na strategii, która podgląda przyszłość. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Zmiana w tych plikach wymaga powtórzenia kalibracji.
+
+## Pułapki
+- Sztuczna cena musi być ciągła wewnątrz minuty (szczyt i dołek z mostu Browna). Gdy skacze, SL wypełnia się lepiej niż cena, która naprawdę była na rynku, i szum zaczyna zarabiać.
+- Tygodnie bez transakcji też są losowane. Bez nich przedział byłby za wąski.
+- `Praca` i `Zadanie` są kluczem wyniku częściowego. Nowe pole, które zmienia wynik, musi się w nich znaleźć.

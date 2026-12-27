@@ -86,12 +86,7 @@ class Licznik:
             if rodzaj == "sejf" and zakres["od"] < SEJF_OD:
                 raise BezLicznika("Przebieg „sejf” może obejmować tylko okres zamknięty w sejfie.")
             # The vault has its own range by nature; the other checks repeat a counted run exactly.
-            dawne = {
-                (w["zasady"], w["kod_zasad"])
-                for w in starty
-                if w["rodzaj"] in PROBY and (rodzaj == "sejf" or w["zakres"] == zakres)
-            }
-            if rodzaj not in PROBY and (zasady, kod_zasad) not in dawne:
+            if rodzaj not in PROBY and not self.policzona(definicja, None if rodzaj == "sejf" else zakres):
                 raise BezLicznika(
                     f"Przebieg „{rodzaj}” dotyczy zasad, zakresu albo wersji kodu, "
                     "które nie były jeszcze policzone jako próba."
@@ -105,6 +100,15 @@ class Licznik:
                 }
             )  # fmt: skip
             return Proba(nr, str(self.historia.plik), str(self.historia.swiadkowie[-1]))
+
+    def policzona(self, definicja: dict, zakres: dict | None = None) -> bool:
+        """Whether these rules were counted as a trial by the present code (in this range, if given)."""
+        szukane = skrot_definicji(definicja), skrot_zasad(_klocki(definicja))
+        return any(
+            w["typ"] == "start" and w["rodzaj"] in PROBY and (w["zasady"], w["kod_zasad"]) == szukane
+            and zakres in (None, w["zakres"])
+            for w in self.wpisy()
+        )  # fmt: skip
 
     def zakoncz(self, proba: Proba, wynik: dict) -> None:
         with self.historia.zamek():

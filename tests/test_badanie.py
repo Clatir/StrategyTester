@@ -1,0 +1,333 @@
+"""From variants to the verdict, on made-up prices."""
+
+import itertools
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+from pomoc import bladzenie
+
+from tester import badanie, ocena
+from tester import statystyka as st
+from tester.badanie import Liczenie, Ustawienia, okna_lat, rozwin, sklej, wybierz, zbadaj
+from tester.czas import z_ny
+from tester.licznik import Licznik
+from tester.przebieg import Zakres
+from tester.strategia import ZlaStrategia
+
+OD, DO = z_ny("2018-01-07 17:00"), z_ny("2020-01-05 17:00")
+STRATEGIE = Path(__file__).parent.parent / "strategie"
+
+
+def zrodlo(para):
+    return bladzenie(OD, (DO - OD) / 86400, 1 + len(para) + ord(para[0]), para, krok=0.0002, w_minucie=4)
+
+
+def definicja(**zmiany):
+    d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    d["kontekst"] = [{"klocek": "trend", "interwal": "H4", "ustawienia": {"szybka": 10, "wolna": 30}}]
+    d["sygnal"] = {"klocek": "pin_bar", "interwal": "H1", "ustawienia": {}}
+    d["godziny"] = []
+    return {**d, **zmiany}
+
+
+@pytest.fixture(scope="module")
+def ustawienia():
+    return Ustawienia(
+        Zakres(("AUDUSD", "EURUSD"), OD, DO), okna_lat(OD, DO, 2019), ile_losowych=300, straznik=False
+    )
+
+
+@pytest.fixture(scope="module")
+def wynik(ustawienia, tmp_path_factory):
+    f = tmp_path_factory.mktemp("badanie")
+    licz = Liczenie(ustawienia, zrodlo, licznik=Licznik(f), dane="syntetyczne", folder=f / "czesciowe")
+    badane = [
+        rozwin(definicja(), [{"sygnal.ustawienia.knot": 60}, {"kontekst.0.ustawienia.szybka": 5}]),
+        rozwin(definicja(nazwa="druga", kontekst=[], sygnal={"klocek": "donchian", "interwal": "H4"},
+                         potwierdzenie=[{"klocek": "objecie", "interwal": "H1"}], waznosc={"swiece": 48, "interwal": "H1"}), []),
+    ]  # fmt: skip
+    return badane, licz, zbadaj(badane, ustawienia, licz), f
+
+
+def test_rozwin_zmienia_tylko_wskazane_ustawienia():
+    b = rozwin(definicja(), [{"sygnal.ustawienia.knot": 75, "tp": {"typ": "r", "razy": 2}}])
+    assert b.warianty[1]["sygnal"]["ustawienia"]["knot"] == 75 and b.warianty[1]["tp"]["razy"] == 2
+    assert (
+        b.warianty[0]["sygnal"]["ustawienia"]["knot"] < 70
+        and b.warianty[0]["kontekst"] == b.warianty[1]["kontekst"]
+    )
+    with pytest.raises(ValueError, match="Nie ma ustawienia"):
+        rozwin(definicja(), [{"sygnal.ustawienia.knott": 25}])
+    with pytest.raises(ValueError, match="powtarzają"):
+        rozwin(definicja(), [{"kontekst.0.ustawienia.szybka": 10}])
+    with pytest.raises(ValueError, match="Najwyżej 20"):
+        rozwin(definicja(), [{"sygnal.ustawienia.knot": 70 + i} for i in range(20)])
+
+
+def test_okna_to_lata_kalendarzowe():
+    od, do = z_ny("2009-09-25 12:00"), z_ny("2021-01-07 19:00")
+    o = okna_lat(od, do, 2013)
+    assert len(o) == 8 and o[0][0] == z_ny("2013-01-01 00:00") and o[-1] == (z_ny("2020-01-01 00:00"), do)
+    assert all(a[1] == b[0] for a, b in itertools.pairwise(o))
+
+
+def tab(wejscia, r, para="EURUSD", trwa=3600):
+    t = np.array(wejscia)
+    return {"wejscie_t": t, "wyjscie_t": t + trwa, "r": np.array(r, float), "para": np.repeat([para], len(t))}
+
+
+def test_wybor_widzi_tylko_transakcje_sprzed_okna():
+    dzien = 86400
+    dawno, tuz_przed, w_oknie = 100 * dzien, 195 * dzien, 210 * dzien
+    okna = [(200 * dzien, 300 * dzien)]
+    a = tab([dawno + i for i in range(40)], [0.1] * 40)
+    # Much better, but only in the gap before the window and inside it.
+    b = tab([dawno + i for i in range(40)] + [tuz_przed + i for i in range(40)] + [w_oknie + i for i in range(40)],
+            [0.0] * 40 + [5.0] * 80)  # fmt: skip
+    malo = tab([dawno + i for i in range(29)], [9.0] * 29)
+    assert wybierz([a, b, malo], okna) == [0] and wybierz([b, a, malo], okna) == [1]
+    assert wybierz([malo, malo], okna) == [0]
+
+
+def test_sklejanie_nie_otwiera_drugiej_pozycji_na_tej_samej_parze():
+    a, b = tab([10, 90], [1, 1], trwa=30), tab([95, 110, 150], [2, 2, 2], trwa=5)
+    x = sklej([a, b], [(0, 95), (95, 1000)], [0, 1])
+    assert x["wejscie_t"].tolist() == [10, 90, 150] and x["wariant"].tolist() == [0, 0, 1]
+    inna = tab([95, 110, 150], [2, 2, 2], para="AUDUSD", trwa=5)
+    assert len(sklej([a, inna], [(0, 95), (95, 1000)], [0, 1])["r"]) == 5
+
+
+def test_wynik_zgadza_sie_z_lista_transakcji(wynik, ustawienia):
+    _, _, w, _ = wynik
+    for x in w["strategie"]:
+        r = np.array([t["r"] for t in x["transakcje"]])
+        assert len(r) == x["n"] > 40 and r.mean() == pytest.approx(x["srednia"])
+        assert x["obsuniecie"] == pytest.approx(st.obsuniecie(r))
+        assert all(ustawienia.okna[0][0] <= t["wejscie_t"] < DO for t in x["transakcje"])
+        assert sum(o["n"] for o in x["okna"]) == x["n"]
+        for grupy in x["podzial"].values():
+            assert sum(g["n"] for g in grupy) == x["n"]
+        # Every trade carries the events it came from, each known before the entry.
+        for t in x["transakcje"]:
+            assert [k["rola"] for k in t["warunki"]].count("sygnal") == 1
+            assert all(k["znane"] <= t["wejscie_t"] for k in t["warunki"])
+    json.dumps(w, allow_nan=False)
+
+
+def test_kazdy_klocek_ma_wklad(wynik):
+    _, _, w, _ = wynik
+    a, b = w["strategie"]
+    assert [(k["klocek"], k["losowo"]) for k in a["wklad"]] == [("trend", False), ("pin_bar", True)]
+    assert [(k["klocek"], k["losowo"]) for k in b["wklad"]] == [("donchian", False), ("objecie", False)]
+    for x in (a, b):
+        for k in x["wklad"]:
+            assert k["roznica"]["srednia"] == pytest.approx(x["srednia"] - k["bez_srednia"])
+            assert (k["roznica_bez_kosztow"] is None) == k["losowo"]
+    # Random moments in the same context replace the signal: as many trades as with it.
+    assert a["wklad"][1]["bez_n"] == a["n"] and a["wklad"][0]["bez_n"] > a["n"]
+
+
+def test_koszty_pogarszaja_wynik_po_kolei(wynik):
+    for x in wynik[2]["strategie"]:
+        k = x["koszty"]
+        spready = dict(k["spready"])
+        assert spready[0.0] > spready[1.0] > spready[3.0] and k["bez"] > spready[0.0]
+        assert k["razy_1_5"] < x["srednia"] and k["prog_spreadu"] is not None
+
+
+def test_szum_nie_jest_obiecujacy(wynik):
+    assert all(x["werdykt"] in (ocena.BRAK, ocena.ZA_MALO) for x in wynik[2]["strategie"])
+
+
+def test_wszystko_jest_w_liczniku_a_powtorka_korzysta_z_gotowych(wynik, ustawienia):
+    badane, licz, w, f = wynik
+    wpisy = licz.licznik.wpisy()
+    rodzaje = [x["rodzaj"] for x in wpisy if x["typ"] == "start"]
+    assert rodzaje.count("wariant") == 4 and rodzaje.count("ablacja") >= 3
+    assert len(wpisy) == 2 * len(rodzaje) and w["proby"] == len(
+        {x["zasady"] for x in wpisy if x["typ"] == "start" and x["rodzaj"] in ("wariant", "ablacja")}
+    )
+    jeszcze = Liczenie(ustawienia, None, licznik=licz.licznik, dane="syntetyczne", folder=f / "czesciowe")
+    assert zbadaj(badane, ustawienia, jeszcze) == w and licz.licznik.wpisy() == wpisy
+
+
+def test_przerwane_badanie_zostawia_slad_w_liczniku(ustawienia, tmp_path):
+    licz = Liczenie(ustawienia, zrodlo, licznik=Licznik(tmp_path), dane="syntetyczne", przerwij=lambda: True)
+    with pytest.raises(badanie.Przerwane):
+        zbadaj([rozwin(definicja(), [])], ustawienia, licz)
+    start, koniec = licz.licznik.wpisy()
+    assert start["typ"] == "start" and "Przerwane" in koniec["wynik"]["blad"]
+
+
+def test_wyniki_czesciowe_zaleza_od_cen(ustawienia, tmp_path):
+    class Zrodlo:
+        ceny = "stare"
+
+        def odcisk(self, para):
+            return self.ceny
+
+        def __call__(self, para):
+            return replace(zrodlo(para), t=zrodlo(para).t) if self.ceny == "stare" else self.nowe(para)
+
+        def nowe(self, para):
+            m1 = zrodlo(para)
+            return replace(m1, c=m1.c + 1e-5)
+
+    b, zr = [rozwin(definicja(), [])], Zrodlo()
+
+    def policz():
+        licz = Liczenie(ustawienia, zr, licznik=Licznik(tmp_path), dane="syntetyczne", folder=tmp_path / "cz")
+        return zbadaj(b, ustawienia, licz)
+
+    stary = policz()
+    zr.ceny = "nowe"
+    assert policz()["skroty_danych"] != stary["skroty_danych"]
+
+
+def test_zmiana_cen_w_trakcie_badania_jest_bledem(ustawienia):
+    wolania = []
+
+    def zmienne(para):
+        wolania.append(para)
+        m1 = zrodlo(para)
+        return m1 if len(wolania) <= 2 else replace(m1, c=m1.c + 1e-5)
+
+    with pytest.raises(RuntimeError, match="Ceny zmieniły się"):
+        zbadaj([rozwin(definicja(), [])], ustawienia, Liczenie(ustawienia, zmienne, licznik=None, dane="x"))
+
+
+def test_wyniki_czesciowe_bez_wpisu_w_liczniku_licza_sie_od_nowa(wynik, ustawienia, tmp_path):
+    badane, _, w, f = wynik
+    pusty = Licznik(tmp_path)
+    licz = Liczenie(ustawienia, zrodlo, licznik=pusty, dane="syntetyczne", folder=f / "czesciowe")
+    assert zbadaj(badane, ustawienia, licz)["strategie"][0]["n"] == w["strategie"][0]["n"]
+    assert pusty.proby() == w["proby"]
+
+
+def test_blad_w_wersji_bez_klocka_wychodzi_przed_licznikiem(ustawienia, tmp_path, monkeypatch):
+    licz = Liczenie(ustawienia, zrodlo, licznik=Licznik(tmp_path), dane="syntetyczne")
+    monkeypatch.setattr(badanie, "bez_klocka", lambda *_: {"format": 1})
+    with pytest.raises(ZlaStrategia):
+        zbadaj([rozwin(definicja(), [])], ustawienia, licz)
+    assert licz.licznik.wpisy() == []
+
+
+def test_wariant_nie_zmienia_zestawu_klockow():
+    for zmiana in ({"potwierdzenie": []}, {"sygnal.klocek": "objecie"}):
+        with pytest.raises(ValueError, match="zestaw klocków"):
+            rozwin(definicja(), [zmiana])
+
+
+def niep(srednia, od, do, p):
+    return st.Niepewnosc(srednia, od, do, p)
+
+
+@pytest.mark.parametrize(
+    ("n", "x", "p", "los", "stres", "oczekiwany"),
+    [
+        (99, niep(0.5, 0.3, 0.7, 0.001), 0.001, 100, 0.4, ocena.ZA_MALO),
+        (100, niep(0.5, 0.3, 0.7, 0.001), 0.001, 95, 0.4, ocena.OBIECUJACA),
+        (100, niep(0.5, 0.0, 0.7, 0.05), 0.05, 95, 0.4, ocena.BRAK),
+        (100, niep(0.5, 0.3, 0.7, 0.001), 0.001, 94.9, 0.4, ocena.BRAK),
+        (100, niep(0.5, 0.3, 0.7, 0.01), 0.051, 95, 0.4, ocena.BRAK),
+        (100, niep(0.5, 0.3, 0.7, 0.001), 0.001, 95, 0.0, ocena.BRAK),
+    ],
+)
+def test_progi_werdyktu(n, x, p, los, stres, oczekiwany):
+    w, powody = ocena.werdykt(n, x, p, los, stres)
+    assert w == oczekiwany and bool(powody) == (w != ocena.OBIECUJACA)
+
+
+def test_prawie_95_nie_wyglada_jak_95():
+    _, powody = ocena.werdykt(100, niep(0.5, 0.3, 0.7, 0.001), 0.001, 94.96, 0.4)
+    assert "94,9%" in powody[0]
+
+
+def test_wklad_przy_malej_liczbie_transakcji_bez_oceny():
+    r = niep(0.3, 0.1, 0.5, 0.001)
+    assert ocena.wklad(200, 200, r) == "poprawia wynik"
+    # A gain that disappears without costs comes from a wider SL, not from the block.
+    assert "mniejszy koszt" in ocena.wklad(200, 200, r, niep(0.0, -0.1, 0.1, 0.9))
+    assert ocena.wklad(200, 200, r, r) == "poprawia wynik"
+    strata = niep(-0.3, -0.5, -0.1, 0.001)
+    assert ocena.wklad(200, 200, strata, strata) == "pogarsza wynik"
+    assert "większy koszt" in ocena.wklad(200, 200, strata, niep(0.0, -0.1, 0.1, 0.9))
+    assert "za mało" in ocena.wklad(29, 200, r) and "za mało" in ocena.wklad(200, 29, r)
+
+
+def test_rok_wedlug_nowego_jorku():
+    t = {"wejscie_t": np.array([z_ny("2019-12-31 20:00")]), "para": np.array(["EURUSD"]), "kier": np.array([1]), "r": np.array([1.0])}  # fmt: skip
+    assert ocena.podzial(t)["rok"][0]["grupa"] == 2019
+
+
+def test_serie_strat_i_czas_bez_szczytu():
+    dzien = 86400
+    t = {"r": np.array([1.0, -1, -1, -1, 4, -1]), "wyjscie_t": np.array([10, 20, 30, 40, 50, 60]) * dzien}
+    assert ocena.serie(t, 0, 365.25 * dzien) == {"straty": 3, "na_miesiac": 0.5, "bez_szczytu_dni": 315}
+    # Never above zero: waiting for the first high lasts from the beginning.
+    assert (
+        ocena.serie({"r": np.array([-1.0, 0.5]), "wyjscie_t": np.array([10, 20]) * dzien}, 0, 100 * dzien)[
+            "bez_szczytu_dni"
+        ]
+        == 100
+    )
+
+
+def test_podzial_wedlug_sesji_dnia_powodu_i_wielkosci_sl():
+    wejscia = [
+        "2020-03-01 18:00",
+        "2020-03-02 02:59",
+        "2020-03-02 03:00",
+        "2020-03-02 09:30",
+        "2020-03-06 13:00",
+    ]
+    t = {
+        "wejscie_t": np.array([z_ny(x) for x in wejscia]), "para": np.array(["EURUSD"] * 5), "kier": np.ones(5, int),
+        "r": np.array([1.0, 2, 3, 4, 5]), "powod": np.array([0, 2, 2, 3, 0]), "koszt_spread": np.array([0.3, 0.2, 0.15, 0.06, 0.01]),
+    }  # fmt: skip
+    p = {k: [(g["grupa"], g["n"]) for g in v] for k, v in ocena.podzial(t).items()}
+    assert p["sesja"] == [
+        ("Azja (17–3)", 2),
+        ("Londyn (3–8)", 1),
+        ("Nowy Jork (8–12)", 1),
+        ("popołudnie NY (12–17)", 1),
+    ]
+    assert p["dzien"] == [("niedziela", 1), ("poniedziałek", 3), ("piątek", 1)]
+    assert p["powod"] == [("SL", 2), ("TP", 2), ("weekend", 1)]
+    assert p["sl_spready"] == [
+        ("do 5 spreadów", 1),
+        ("5–10 spreadów", 2),
+        ("10–20 spreadów", 1),
+        ("ponad 20 spreadów", 1),
+    ]
+
+
+def test_werdykt_z_sejfu():
+    x = niep(0.3, 0.1, 0.5, 0.001)
+    assert ocena.werdykt_z_sejfu(50, 0.2, x)[0] == ocena.POTWIERDZONA
+    w, powody = ocena.werdykt_z_sejfu(29, 0.2, x)
+    assert w == ocena.OBIECUJACA and "za mało transakcji" in powody[0]
+    for srednia in (None, 0.0, -0.1, 0.05, 0.6):
+        assert ocena.werdykt_z_sejfu(50, srednia, x)[0] == ocena.OBIECUJACA
+
+
+def test_prog_spreadu():
+    w = ocena.prog_spreadu({0.0: 0.2, 1.0: 0.1, 2.0: -0.1})
+    assert w == {"razy": pytest.approx(1.5), "wiecej": False}
+    assert ocena.prog_spreadu({0.0: -0.1, 1.0: -0.2}) == {"razy": 0.0, "wiecej": False}
+    assert ocena.prog_spreadu({0.0: 0.2, 3.0: 0.1}) == {"razy": 3.0, "wiecej": True}
+
+
+def test_wariant_opisany_slowami_edytora():
+    d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    b = rozwin(d, [
+        {"sygnal.ustawienia.prog": 35, "sygnal.ustawienia.okres": 7}, {"kontekst.0.ustawienia.strefa": 0.5},
+        {"godziny": []}, {"godziny": [["02:00", "10:00"]]}, {"waznosc.swiece": 24}, {"tp": {"typ": "r", "razy": 2}},
+    ])  # fmt: skip
+    assert b.opisy == (
+        "bez zmian", "RSI wraca z wyprzedania lub wykupienia H1: próg wyprzedania (wykupienie = 100 − próg) 35, okres RSI 7 świec",
+        "Cena na wsparciu lub oporze H4: strefa wokół poziomu: ± 0,5 × ATR(14)", "cała doba", "godziny 02:00–10:00", "ważność 24 świece H1", "TP 2 R",
+    )  # fmt: skip

@@ -27,6 +27,8 @@ DOZWOLONE_WYJATKI = {".gitignore", ".gitattributes", ".gitkeep"}
 # Charts and screenshots can show real prices; HTML and images only as parts of the interface.
 PLIKI_INTERFEJSU = "src/tester/web/static/"
 ROZSZERZENIA_INTERFEJSU = {".html", ".svg", ".ico", ".woff2"}
+# Parts of the installer: a drawn icon and its script. Named one by one, so no other image can slip in.
+PLIKI_INSTALATORA = {"wydanie/ikona.ico", "wydanie/instalator.nsi"}
 ZAKAZANE_KATALOGI = {"dane", "wyniki", "prywatne"}
 LIMIT_BAJTOW = 700_000
 BEZ_LIMITU = {"uv.lock"}
@@ -93,7 +95,12 @@ def sprawdz_plik(sciezka: str, tresc: bytes) -> list[str]:
     interfejs = sciezka.startswith(PLIKI_INTERFEJSU) and roz in ROZSZERZENIA_INTERFEJSU
     if p.name.lower().startswith(".env"):
         bledy.append(f"{nazwa}: plik .env")
-    elif not interfejs and roz not in DOZWOLONE_ROZSZERZENIA and p.name not in DOZWOLONE_WYJATKI:
+    elif (
+        not interfejs
+        and sciezka not in PLIKI_INSTALATORA
+        and roz not in DOZWOLONE_ROZSZERZENIA
+        and p.name not in DOZWOLONE_WYJATKI
+    ):
         bledy.append(f"{nazwa}: typ pliku spoza listy dozwolonych (dane, archiwum, obraz lub raport)")
     if ZAKAZANE_KATALOGI & {c.lower() for c in p.parts[:-1]} and not sciezka.startswith(("src/", "tests/")):
         bledy.append(f"{nazwa}: katalog przeznaczony na dane prywatne")

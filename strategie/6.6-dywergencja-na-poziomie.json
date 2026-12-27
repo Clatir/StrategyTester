@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "6.6 Dywergencja na poziomie",
+  "uzasadnienie": "Nowe ekstremum bez siły w RSI na poziomie H4 oznacza, że ruch traci paliwo tam, gdzie cena już wcześniej zawracała.",
+  "kontekst": [
+    {"klocek": "poziom", "interwal": "H4", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "dywergencja", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.swing": 3},
+    {"sygnal.ustawienia.okres": 7},
+    {"kontekst.0.ustawienia.strefa": 0.5},
+    {"kontekst.0.ustawienia.odbicia": 3},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

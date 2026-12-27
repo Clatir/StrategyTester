@@ -124,7 +124,7 @@ def test_tylko_kontrola_danych_omija_sejf():
         if _importuje_kontrole(drzewo):
             importy.add(nazwa)
     assert winni <= dozwolone
-    assert importy <= {"cli.py", "serwer.py"}
+    assert importy <= {"dane/przeglad.py"}
 
 
 def test_historii_sejfu_nie_da_sie_skasowac(tmp_path):

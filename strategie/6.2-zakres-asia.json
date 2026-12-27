@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "6.2 Wybicie z zakresu Asia",
+  "uzasadnienie": "Spokojna sesja azjatycka zbiera zlecenia po obu stronach zakresu, a otwarcie Europy wybija go częściej w stronę trendu dziennego.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "zakres", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H1"},
+  "godziny": [["00:00", "10:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.do": 2},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"godziny": [["02:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

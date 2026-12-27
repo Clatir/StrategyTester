@@ -21,6 +21,9 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D13 | Robimy od razu wersję finalną, nie MVP: pełny zakres faz 0–7 | wiadomość z 27.12.2026 |
 | D15 | Gdy program jest gotowy, najpierw instalator zbudowany lokalnie i wysłany w rozmowie, bez czekania na CI; wydanie z GitHub Actions dopiero potem | wiadomość z 27.12.2026 |
 | D16 | Tester ma być wolny od problemów, które wracały w trzech wcześniejszych programach właściciela, i mieć usprawnienia w ich duchu | wiadomość z 27.12.2026 |
+| D17 | Dokładny przegląd strategii ilościowych z internetu i prac naukowych; wnioski wdrożyć, a strategie, których nie ma w pierwotnym wyborze, dodać do programu i badania | wiadomość z 28.12.2026 |
+| D18 | Artykuły naukowe tylko z arXiv albo z otwartego dostępu | wiadomość z 28.12.2026 |
+| D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -82,3 +85,13 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T28** (27.12.2026) Poprawka Holma obejmuje wszystkie strategie badania. Strategia z mniej niż 100 transakcjami liczy się w niej jako p = 1. Wartość p jest dwustronna. | Holm tylko dla strategii z werdyktem; p jednostronne | Ostrzejsze z możliwych i zgodne z przedziałem 95%. | `badanie.zbadaj`, `statystyka._przedzial`.
 
 **T29** (27.12.2026) Deflated Sharpe Ratio liczony jest z tygodniowych sum R i stoi obok werdyktu, ale o nim nie decyduje. | próg DSR w werdykcie | Specyfikacja wymienia warunki werdyktu i DSR wśród nich nie ma. | `statystyka.dsr`.
+
+**T30** (28.12.2026) Losowa strategia przesuwa wszystkie transakcje jednego tygodnia o tę samą liczbę tygodni, wspólną dla wszystkich par, i zamyka się na prawdziwy warunek wyjścia. Gdy strategia ma kontekst, minuta jest losowana z minut tej samej godziny, w których kontekst był spełniony. Uzupełnia T26. | losowanie każdej transakcji osobno; czas trwania skopiowany z prawdziwej | Ten sam pomysł otwarty na dwóch parach to jeden zakład, a osobne losowanie robiło z niego dwa i zwężało porównanie. | `silnik/losowe.py`.
+
+**T31** (28.12.2026) Wkład klocka wymaga co najmniej 30 transakcji po obu stronach i jest sprawdzany także bez kosztów. Bez sygnału zaczyna potwierdzenie z najwyższego interwału, a przy remisie rozstrzyga treść warunku, nie kolejność. Uzupełnia T27. | sama różnica po kosztach | Klocek, który tylko odsuwa SL, płaci mniej w R za ten sam spread i wyglądałby na pomocny. | `ocena.wklad`, `strategia.bez_klocka`.
+
+**T32** (28.12.2026) Wynik z sejfu z mniej niż 30 transakcjami nie potwierdza ani nie obala strategii. | brak progu | Kilka transakcji daje przedział, który niczego nie mówi. | `ocena.PROG_SEJFU`.
+
+**T33** (28.12.2026) Na polecenie właściciela (D17) lista badanych strategii przekracza 14. Jest zamknięta przed pierwszym wynikiem na prawdziwych cenach. | zostać przy 14 | Każda strategia zaostrza poprawkę Holma, więc dokładanie po wynikach byłoby szukaniem szczęścia. | `strategie/badanie.json`, `docs/protokol.md`.
+
+**T34** (28.12.2026) Wynik jest ważny, dopóki nie zmieni się metoda: silnik, klocki, statystyka i zasady. Zmiana ekranów, poleceń i raportu go nie unieważnia. | skrót całego kodu | Poprawka tekstu na ekranie zmuszała do liczenia badania od nowa. | `wersja.POZA_METODA`.

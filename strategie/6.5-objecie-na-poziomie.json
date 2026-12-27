@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "nazwa": "6.5 Objęcie na poziomie w trendzie",
+  "uzasadnienie": "Objęcie na H1 na wsparciu z H4 i w stronę trendu dziennego łączy trzy powody, dla których inni kupują w tym samym miejscu.",
+  "kontekst": [
+    {"klocek": "poziom", "interwal": "H4", "ustawienia": {}},
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "objecie", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [["02:00", "04:40"], ["07:00", "10:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"kontekst.0.ustawienia.strefa": 0.5},
+    {"kontekst.0.ustawienia.odbicia": 3},
+    {"kontekst.1.ustawienia.szybka": 20, "kontekst.1.ustawienia.wolna": 100},
+    {"godziny": []},
+    {"tp": {"typ": "r", "razy": 1}},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}
