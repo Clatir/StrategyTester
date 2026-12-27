@@ -1,8 +1,9 @@
 # Postęp
 
 ## Teraz
-- **Fazy 0 i 1** zamknięte (PR #1, #2). **Faza 2** (silnik, strażnik przyszłości, licznik prób) w przeglądzie. Następna: faza 3, klocki.
-- Faza 2, ryzyka: wiedza z przyszłości, konflikt SL i TP w minucie, spread i swap wokół 17:00, dwa silniki zgodne w tym samym błędzie reguł. Zabezpieczenia: strażnik, ręczne przykłady, drugi silnik, świeże oko.
+- **Fazy 0, 1 i 2** zamknięte (PR #1–#3). **Faza 3** (klocki) w przeglądzie. Równolegle trwa **faza 4**: statystyka, werdykt i kalibracja na szumie.
+- Faza 3, ryzyka: detektor niezgodny z definicją, zdarzenie znane za wcześnie. Zabezpieczenia: testy z przykładami ze specyfikacji, test każdego zamknięcia świecy, trzech recenzentów z własnymi skryptami i 260 obejrzanych przykładów.
+- Faza 4, ryzyka: wybór wariantu z wiedzą z okna testu, losowe porównanie łatwiejsze niż strategia, werdykt „Obiecująca” na szumie. Zabezpieczenia: testy okien, te same godziny i odległości SL i TP, kalibracja na 200 zestawach.
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
 - Wyniki prywatne: folder z `TESTER_WYNIKI` (w tej sesji scratchpad `tester-strategii`).
 - Trwające obliczenia: brak.
@@ -13,7 +14,7 @@
 |---|---|---|
 | 0. Start | 0,5 h | 0,3 h |
 | 1. Dane | 0,5–1 h | 0,5 h |
-| 2. Silnik i test kontrolny | 1,5–2 h | |
+| 2. Silnik i test kontrolny | 1,5–2 h | 1,2 h |
 | 3. Klocki | 1,5–2 h | |
 | 4. Łączenie i statystyka | 1–1,5 h | |
 | 5. Badanie | 1–1,5 h | |

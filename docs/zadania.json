@@ -102,8 +102,8 @@
       "faza": 3,
       "opis": "Testy klocków na danych syntetycznych przechodzą",
       "polecenie": "pytest tests/klocki",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "27.12.2026: pytest tests/klocki → 97 testów zaliczonych, w tym cztery przykłady harmoniczne ze specyfikacji (long i short) i kontrola known_at każdego klocka na każdym zamknięciu świecy."
     },
     {
       "id": "3.2",
