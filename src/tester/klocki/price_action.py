@@ -11,7 +11,7 @@ from ..silnik.stale import CENA, NIGDY, R
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import BUFOR, EPS, atr, pierwsze_zamkniecie_za, swingi
+from .narzedzia import BUFOR, EPS, atr, odmien, pierwsze_zamkniecie_za, swingi
 
 NURT = "Price action"
 STREFA = 0.25  # half of the zone around a level, in ATR(14)
@@ -150,7 +150,7 @@ zarejestruj(Klocek(
         Parametr("strefa", "Strefa wokół poziomu: ±", STREFA, 0.05, 2, 0.05, jednostka="× ATR(14)"),
         SWING,
     ),
-    poziomy, lambda p: f"cena jest na wsparciu (co najmniej {p['odbicia']} odbicia, strefa ±{p['strefa']:g} × ATR(14)); dla short na oporze",
+    poziomy, lambda p: f"cena jest na wsparciu (co najmniej {p['odbicia']} {odmien(p['odbicia'], 'odbicie', 'odbicia', 'odbić')}, strefa ±{p['strefa']:g} × ATR(14)); dla short na oporze",
 ))  # fmt: skip
 SL_TP: dict[str, Any] = {
     "opis_sl": "za knotem świecy sygnału",

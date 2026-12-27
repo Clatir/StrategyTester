@@ -82,7 +82,10 @@ def _zdarzenie(ax, s: Swiece, z: Zdarzenia, e: int, a: int, b: int, cena: float)
     if np.isfinite(z.strefa_od[e]):
         ax.axhspan(z.strefa_od[e], z.strefa_do[e], color=NIEB, alpha=0.18, lw=0, zorder=1)
         ax.axhline(z.strefa_od[e], color=NIEB, lw=0.6, zorder=1)
-    pkt = [(_gdzie(s, int(t)), c, n) for n, t, c in zip(z.punkty, z.pkt_t[e], z.pkt_c[e], strict=True)]
+    # Zone D is touched in a known minute, so its dot must not stand to the right of known_at.
+    pkt = [
+        (min(x, _gdzie(s, int(t))), c, n) for n, t, c in zip(z.punkty, z.pkt_t[e], z.pkt_c[e], strict=True)
+    ]
     if len(pkt) > 2:
         ax.plot([p[0] for p in pkt], [p[1] for p in pkt], color=NIEB, lw=1.2, zorder=5)
     srodek = np.mean([s.h[a:b].max(), s.l[a:b].min()])

@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 import pytest
-from pomoc import godzina, sciezka, ze_swiec
+from pomoc import bladzenie, godzina, sciezka, ze_swiec
 from test_harmoniczne import OD, PRZYKLADY, formacja
 
 from tester.klocki import REJESTR
@@ -191,6 +191,42 @@ def test_zejscie_ponizej_poczatku_konczy_ruch(lustro):
     assert ruchy_z(h, l, a, min_atr=2, lustro=lustro) == [(4, 8, 10, k), (12, 18, 20, k)]
 
 
+@pytest.mark.parametrize("lustro", [False, True])
+@pytest.mark.parametrize(("gora_pozniej", "koniec"), [(True, 5), (False, 6), (None, 6)])
+def test_koncem_ruchu_jest_szczyt_tuz_po_poczatku_choc_nie_jest_swingiem(lustro, gora_pozniej, koniec):
+    # Low 10 in candle 5. The later swing high is only 14, but price was at 16 in candle 5 and 15 in 6.
+    h = [24, 22, 20, 19, 18, 16, 15, 12, 13, 14, 13, 12]
+    l = [23, 21, 19, 18, 17, 10, 11, 11, 12, 13, 12, 11]
+    k = -1 if lustro else 1
+    assert ruchy_z(h, l, 1, gora_pozniej=gora_pozniej, lustro=lustro) == [(5, koniec, 11, k)]
+
+
+@pytest.mark.parametrize("lustro", [False, True])
+def test_nowy_ruch_po_zejsciu_ponizej_poczatku_liczy_sie_od_szczytu(lustro):
+    k = -1 if lustro else 1
+    # Up from 10 to 14, down to 9 while ATR is 4 (too short to count), a bounce, then down to 5.
+    h, l = lamana((0, 15), (4, 10), (8, 14), (12, 9), (15, 11), (19, 5), (22, 7))
+    a = np.where(np.arange(23) < 11, 1.0, 4.0)
+    assert ruchy_z(h, l, a, min_atr=2, lustro=lustro) == [(4, 8, 10, k), (8, 19, 21, -k)]
+
+
+@pytest.mark.parametrize("ziarno", range(4))
+def test_oba_konce_kazdego_ruchu_sa_skrajne(ziarno):
+    s = zloz(bladzenie(OD, 250, ziarno, krok=0.0002, w_minucie=2), "H1")
+    a = atr(s.h, s.l, s.c, 14)
+    r = ruchy(s.h, s.l, s.h_t, s.l_t, a, swingi(s.h, s.l, 5), 2, 1.0)
+    assert len(r) > 500
+    for x, y, znany, k in r:
+        od, do = (s.l_t[x], s.h_t[y]) if k > 0 else (s.h_t[x], s.l_t[y])
+        assert od < do and y < znany
+        start, koniec = (s.l[x], s.h[y]) if k > 0 else (s.h[x], s.l[y])
+        # Extremes of candles that fell inside the move, by their minutes.
+        t, c = np.r_[s.h_t[x : y + 1], s.l_t[x : y + 1]], np.r_[s.h[x : y + 1], s.l[x : y + 1]]
+        c = c[(t >= od) & (t <= do)]
+        assert (k * (c - start)).min() >= 0 and (k * (koniec - c)).min() >= 0
+        assert k * (koniec - start) >= a[znany] - 1e-12
+
+
 # Flat, then up from 1.1000 to 1.1200 in candles of 40 pips; the zone is 1.10428-1.10764.
 def _swiece(*reszta):
     x = [(1.104, 1.106, 1.102, 1.104)] * 16
@@ -214,6 +250,20 @@ def test_knot_za_poczatkiem_ruchu_konczy_ruch(knot, jest):
     m1 = _swiece((1.118, 1.12, 1.117, 1.118), *SPADEK, (1.1095, 1.11, knot, 1.107), (1.1055, 1.109, 1.105, 1.1085),
                  (1.1085, 1.11, 1.108, 1.109))  # fmt: skip
     assert bool(len(zdarzenia(m1))) == jest
+
+
+@pytest.mark.parametrize(("knot", "jest"), [(1.1001, True), (1.0999, False)])
+def test_knot_za_poczatkiem_po_szczycie_tej_samej_swiecy_konczy_ruch(knot, jest):
+    x = [(1.104, 1.106, 1.102, 1.104)] * 16 + [(1.104, 1.104, 1.101, 1.101), (1.101, 1.102, 1.1, 1.102)]
+    x += [(1.102 + 0.004 * i, 1.106 + 0.004 * i, 1.102 + 0.004 * i, 1.106 + 0.004 * i) for i in range(4)]
+    # The last candle of the move first makes the high, then the wick; it closes above the zone.
+    x += [(1.118, 1.12, knot, 1.118), *SPADEK]
+    x += [(1.1095, 1.11, 1.106, 1.107), (1.106, 1.109, 1.1055, 1.1085), (1.1085, 1.11, 1.108, 1.109)]
+    # Upside down, because `ze_swiec` makes the low of a candle first.
+    m1 = ze_swiec(OD, [(2.2 - o, 2.2 - n, 2.2 - w, 2.2 - c) for o, w, n, c in x])
+    s = zloz(m1, "H1")
+    b = int(np.argmin(s.l))
+    assert s.l_t[b] < s.h_t[b] and bool(len(zdarzenia(m1))) == jest
 
 
 def test_dwa_rozne_ruchy_moga_zareagowac_w_jednej_swiecy():

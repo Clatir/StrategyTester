@@ -15,7 +15,7 @@ ROZSZERZENIA = (1.272, 1.618)
 
 
 @njit(cache=True)
-def _reakcje(o, h, l, c, r, plytko, gleboko):
+def _reakcje(o, h, l, c, h_t, l_t, r, plytko, gleboko):
     """For each move: candle of the first reaction in the zone, or -1.
 
     The move dies when a candle closes beyond the zone or price passes either end of the move.
@@ -25,7 +25,8 @@ def _reakcje(o, h, l, c, r, plytko, gleboko):
         a, b, znany, k = r[e]
         start, koniec = (l[a], h[b]) if k > 0 else (h[a], l[b])
         blizej, dalej = koniec - plytko * (koniec - start), koniec - gleboko * (koniec - start)
-        if k * (c[b] - dalej) < -EPS:
+        po_koncu = k * (l_t[b] - h_t[b]) >= 0  # the opposite extreme of the last candle came after the end
+        if k * (c[b] - dalej) < -EPS or (po_koncu and k * ((l[b] if k > 0 else h[b]) - start) < -EPS):
             continue
         for i in range(b + 1, min(len(c), b + MAKS_SWIEC)):
             przeciw, z_nim = (l[i], h[i]) if k > 0 else (h[i], l[i])
@@ -47,7 +48,7 @@ def _ruchy(s: Swiece, p: dict) -> tuple[np.ndarray, np.ndarray]:
 def zniesienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     a, r = _ruchy(s, p)
     plytko, gleboko = p["strefa_od"] / 100, p["strefa_do"] / 100
-    i = _reakcje(s.o, s.h, s.l, s.c, r, plytko, gleboko)
+    i = _reakcje(s.o, s.h, s.l, s.c, s.h_t, s.l_t, r, plytko, gleboko)
     # An extended move can meet the same reaction candle again: keep the latest version of the move.
     m = np.zeros(len(r), bool)
     widziane: set[tuple[int, int, int]] = set()

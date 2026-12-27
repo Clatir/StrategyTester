@@ -12,6 +12,13 @@ MIEJSCA = 9  # averages are rounded here, so that equal values stay equal in com
 BUFOR = 0.1  # "behind" a level means this part of ATR(14) further
 
 
+def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:
+    """Polish plural: 1 świeca, 2 świece, 5 świec, 12 świec, 22 świece."""
+    if n == 1:
+        return jeden
+    return kilka if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else wiele
+
+
 def sma(x: np.ndarray, n: int) -> np.ndarray:
     w = np.full(len(x), np.nan)
     if len(x) >= n:
@@ -97,6 +104,23 @@ def swingi(h, l, n):
 
 
 @njit(cache=True)
+def _skrajne_konce(h, l, h_t, l_t, a, b, kier):
+    """Real extremes of a move between two swings. One of them need not be a swing: right after the
+    start price can go further than ever later, but not further than it was before the start."""
+    zly, dobry = (l, h) if kier > 0 else (h, l)
+    zly_t, dobry_t = (l_t, h_t) if kier > 0 else (h_t, l_t)
+    start = a
+    for i in range(a + 1, b + 1):
+        if kier * (zly[i] - zly[start]) < 0 and (i < b or zly_t[i] < dobry_t[i]):
+            start = i
+    koniec = b
+    for i in range(b - 1, start - 1, -1):
+        if kier * (dobry[i] - dobry[koniec]) > 0 and (i > start or zly_t[i] < dobry_t[i]):
+            koniec = i
+    return start, koniec
+
+
+@njit(cache=True)
 def ruchy(h, l, h_t, l_t, a, sw, p, min_atr):
     """Moves between alternating swings, at least `min_atr` x ATR long, in the order they become known.
 
@@ -109,6 +133,7 @@ def ruchy(h, l, h_t, l_t, a, sw, p, min_atr):
     ile, a0, b0, kier = 0, -1, -1, 0  # pivots: start and end of the current move
     # Furthest opposite swing since the end of the move, too small to turn it: price and candle.
     prog, ip = 0.0, -1
+    przed = -1  # while the start is unknown: the furthest opposite swing before the end
     for q in range(len(sw)):
         s, i = q, sw[q, 0]
         para = q + 1 < len(sw) and sw[q + 1, 0] == i
@@ -126,8 +151,12 @@ def ruchy(h, l, h_t, l_t, a, sw, p, min_atr):
         if typ == kier:
             if typ * (cena - koniec) <= 0:
                 continue
-            if a0 < 0 and ip >= 0 and typ * (cena - prog) >= min_atr * a[k]:
-                a0 = ip  # the start was not known yet, so it is the extreme before this end
+            if a0 < 0:
+                z = l if typ > 0 else h
+                if ip >= 0 and (przed < 0 or typ * (z[ip] - z[przed]) <= 0):
+                    przed = ip
+                if przed >= 0 and typ * (cena - z[przed]) >= min_atr * a[k]:
+                    a0 = przed
             b0, prog, ip = i, cena, -1
             if a0 < 0:
                 continue
@@ -137,10 +166,12 @@ def ruchy(h, l, h_t, l_t, a, sw, p, min_atr):
             prog, ip = cena, i
             if np.isnan(a[k]) or typ * (cena - koniec) < min_atr * a[k]:
                 if a0 >= 0 and typ * (cena - (h[a0] if typ > 0 else l[a0])) > 0:
-                    # Beyond the start: the move is over and the next one is not measured yet.
-                    a0, b0, kier, ip = -1, i, typ, -1
+                    # Beyond the start: the move is over, the next one is still too short.
+                    przed, a0, b0, kier, ip = b0, -1, i, typ, -1
                 continue
             a0, b0, kier, ip = b0, i, typ, -1
+        a0, b0 = _skrajne_konce(h, l, h_t, l_t, a0, b0, kier)
+        prog, przed = h[b0] if kier > 0 else l[b0], -1
         w[ile, 0], w[ile, 1], w[ile, 2], w[ile, 3] = a0, b0, k, kier
         ile += 1
     return w[:ile]
