@@ -6,17 +6,14 @@ so it survives a trip to another process and cannot be made up without leaving a
 
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import hashlib
 import json
-import os
-import time
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import czas
+from .zamek import zamek
 
 SEJF_OD = czas.z_ny("2023-12-24 17:00")
 # Fields that describe a strategy without changing its rules.
@@ -63,28 +60,6 @@ def pilnuj(do: int, prawdziwe: bool, przepustka: Przepustka | None, skrot: str |
         )
 
 
-@contextlib.contextmanager
-def _zamek(plik: Path) -> Iterator[None]:
-    """Lock file held from the check to the write, so two windows cannot open the vault at once."""
-    zamek = plik.with_suffix(".zamek")
-    zamek.parent.mkdir(parents=True, exist_ok=True)
-    for _ in range(200):
-        try:
-            os.close(os.open(zamek, os.O_CREAT | os.O_EXCL))
-            break
-        except FileExistsError:
-            with contextlib.suppress(FileNotFoundError):
-                if time.time() - zamek.stat().st_mtime > 30:  # left by a killed process
-                    zamek.unlink()
-            time.sleep(0.05)
-    else:
-        raise SejfZamkniety("Inne okno programu właśnie używa sejfu. Spróbuj ponownie.")
-    try:
-        yield
-    finally:
-        zamek.unlink(missing_ok=True)
-
-
 class Sejf:
     """Frozen strategies and the history of openings, one JSON line per event."""
 
@@ -102,7 +77,7 @@ class Sejf:
             f.write(json.dumps(pola, ensure_ascii=False) + "\n")
 
     def zamroz(self, nazwa: str, definicja: dict) -> str:
-        with _zamek(self.plik):
+        with zamek(self.plik):
             if self.otwarcia(nazwa):
                 raise SejfZamkniety(f"Strategia „{nazwa}” miała już otwarty sejf. Nie można jej zmienić.")
             skrot = skrot_definicji(definicja)
@@ -121,7 +96,7 @@ class Sejf:
 
     def otworz(self, strategie: dict[str, dict]) -> Przepustka:
         """One opening for all given strategies. Recorded before any data are read."""
-        with _zamek(self.plik):
+        with zamek(self.plik):
             skroty = {n: skrot_definicji(d) for n, d in strategie.items()}
             for nazwa, definicja in strategie.items():
                 if not self.zamrozona(nazwa, definicja):
@@ -136,7 +111,7 @@ class Sejf:
 
     def powtorz(self, strategie: dict[str, dict]) -> Przepustka:
         """Recomputes an already seen result: the same rules only, and the repeat is recorded."""
-        with _zamek(self.plik):
+        with zamek(self.plik):
             for nazwa, definicja in strategie.items():
                 if skrot_definicji(definicja) not in {z["skroty"].get(nazwa) for z in self.otwarcia(nazwa)}:
                     raise SejfZamkniety(f"Sejf dla strategii „{nazwa}” w tej wersji nie był jeszcze otwarty.")

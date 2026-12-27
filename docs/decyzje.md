@@ -37,3 +37,11 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T7** (27.12.2026) Pojedyncze fałszywe kwotowania (knot ponad 30 pipsów i 15 razy dłuższy niż typowa świeca, bez śladu u sąsiadów) usuwamy tylko z danych od 2021. | usuwać wszędzie; nie usuwać | W starszym źródle ich nie ma, a usuwanie prawdziwych szpilek zawyżałoby wyniki. | `jakosc.kolce`.
 
 **T8** (27.12.2026) Sejf zaczyna się 24.12.2023 o 17:00 NY i trwa 3 lata, ale wejścia są w nim możliwe dopiero od 1.08.2024, czyli przez 29 miesięcy. | przesunąć sejf wcześniej | D7 każe zamknąć ostatnie 3 lata; skrót wynika z T4. | Stała `SEJF_OD`.
+
+**T9** (27.12.2026) Realizacja, gdzie zlecenie milczy: TP dokładnie po poziomie, nawet przy korzystnej luce; poślizg na każdym wyjściu rynkowym; w minucie wejścia limitem liczy się SL, a TP nie; sygnał przepada, gdy cena dotknie SL albo TP1 przed wejściem; brak wejść 60 minut po luce od 30 minut; spread ×3 i zakaz wejść 16:45–18:00 NY; jedna pozycja na parę i strategię. | łagodniejsze warianty | Przy każdej wątpliwości liczymy na niekorzyść strategii. | `docs/moduly/silnik.md` i stałe w `silnik/`.
+
+**T10** (27.12.2026) Kontekst jest sprawdzany w chwili sygnału, a jego strefa musi zachodzić na strefę sygnału. Potwierdzenie przychodzi ściśle po sygnale. Ważność liczymy w minutach otwartego rynku i obejmuje też czekanie na godziny wejścia. | sprawdzać kontekst w chwili wejścia; liczyć ważność kalendarzowo | Najbliższe dosłownemu brzmieniu spec. 5; weekend nie zjada ważności. | `strategia.zbuduj`.
+
+**T11** (27.12.2026) Strażnik przyszłości przelicza każdą strategię na danych uciętych w 24 chwilach przed każdym wynikiem. | tylko testy; mniej kontroli | Przy 6 kontrolach oszust czytający otwartą świecę H4 czasem przechodził. | `przyszlosc.KONTROLE`.
+
+**T12** (27.12.2026) Do poprawki na liczbę prób (DSR) liczą się różne zestawy zasad i zakresów, razem z wersjami bez klocka. Licznik pokazuje też wszystkie przebiegi. | same warianty | Ostrożniej: więcej prób to wyższy próg. | `licznik.PROBY`.
