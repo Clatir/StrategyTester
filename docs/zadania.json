@@ -1,197 +1,197 @@
 {
- "zasada": "Zmieniasz tylko passes i dowod. Dowody bez liczb z wyników: te są w folderze prywatnym.",
- "punkty": [
-  {
-   "id": "0.1",
-   "faza": 0,
-   "opis": "EODHD zwraca świece EURGBP albo dokładny powód blokady jest zapisany",
-   "polecenie": "tester proba",
-   "passes": true,
-   "dowod": "tester proba → „EODHD działa: EURGBP, 1440 świec M1” (27.12.2026)"
-  },
-  {
-   "id": "0.2",
-   "faza": 0,
-   "opis": "Próbny plik z fałszywym kluczem zostaje zablokowany przed commitem",
-   "polecenie": "pytest tests/test_publikacja.py",
-   "passes": true,
-   "dowod": "pytest tests/test_publikacja.py → wszystkie zaliczone; próbny plik w tym repozytorium: ZABLOKOWANE, kod 1"
-  },
-  {
-   "id": "0.3",
-   "faza": 0,
-   "opis": "Klient EODHD nie buduje adresu z api_token, maskuje klucz w logach i błędach",
-   "polecenie": "pytest tests/test_eodhd.py",
-   "passes": true,
-   "dowod": "pytest tests/test_eodhd.py → wszystkie zaliczone"
-  },
-  {
-   "id": "1.1",
-   "faza": 1,
-   "opis": "Zasięg sprawdzony: pierwsza data M1 i dni próbne z 2009, 2012, 2016, 2020 i 2026 dla każdej pary",
-   "polecenie": "tester kontrola-danych",
-   "passes": true,
-   "dowod": "tester kontrola-danych (27.12.2026): M1 od 25.09.2009 dla pięciu par, dni próbne z 2009, 2012, 2016, 2020 i 2026 mają po ok. 1400 świec; każda para ma ponad 13 lat zdatnych do wejść. Liczby: folder prywatny, kontrola_danych.md"
-  },
-  {
-   "id": "1.2",
-   "faza": 1,
-   "opis": "H1 złożone z M1 zgadza się z gotowym H1 z EODHD w okresie, w którym oba istnieją, także w tygodniach zmiany czasu w USA i Europie",
-   "polecenie": "tester kontrola-danych",
-   "passes": false,
-   "dowod": "Powód blokady po stronie EODHD: gotowe H1 to inny strumień cen niż M1. Sprawdzone i zgodne: zegar we wszystkich tygodniach zmiany czasu w USA i Europie, open i high dla EURAUD, EURGBP i USDCHF w okresie nieskażonym. Niezgodne: low (H1 EODHD ma zaniżone dołki) oraz ceny EURUSD i AUDUSD (H1 liczone z odwróconych, zaokrąglonych kursów). Zamiast tego poprawność M1 potwierdzają: otwarcie tygodnia, NFP i trójkąt walut. Liczby: folder prywatny, kontrola_danych.md"
-  },
-  {
-   "id": "1.3",
-   "faza": 1,
-   "opis": "Raport luk jest gotowy",
-   "polecenie": "tester kontrola-danych",
-   "passes": true,
-   "dowod": "tester kontrola-danych (27.12.2026): raport luk w folderze prywatnym, kontrola_danych.md"
-  },
-  {
-   "id": "2.1",
-   "faza": 2,
-   "opis": "Losowe wejścia z SL równym TP bez kosztów dają średnio 0R w granicach błędu, a z kosztami tracą tyle, ile wynoszą koszty w R (konflikt SL i TP rozstrzygany losowo tylko w tym teście)",
-   "polecenie": "pytest tests/test_silnik_losowe.py",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "2.2",
-   "faza": 2,
-   "opis": "Wynik do dnia T jest identyczny niezależnie od tego, czy dane kończą się w T, czy rok później",
-   "polecenie": "pytest tests/test_przyszlosc.py -k obciecie",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "2.3",
-   "faza": 2,
-   "opis": "Strategia, która specjalnie czyta niezamkniętą świecę H4, zostaje wykryta i zatrzymana",
-   "polecenie": "pytest tests/test_przyszlosc.py -k oszust",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "2.4",
-   "faza": 2,
-   "opis": "Zgadzają się ręcznie policzone przykłady: zwykły TP, zwykły SL, SL i TP w jednej świecy, luka przez SL, weekend, wejście o 17:00 NY",
-   "polecenie": "pytest tests/test_silnik_reczne.py",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "2.5",
-   "faza": 2,
-   "opis": "Subagent, który zna tylko specyfikację, napisał drugi silnik: prosty i wolny. Na tej samej próbce oba dają identyczną listę transakcji, a każda różnica jest wyjaśniona",
-   "polecenie": "pytest tests/test_drugi_silnik.py",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "2.6",
-   "faza": 2,
-   "opis": "Jedna prosta strategia przechodzi na danych syntetycznych całą drogę od świec do raportu",
-   "polecenie": "pytest -m dymny",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "3.1",
-   "faza": 3,
-   "opis": "Testy klocków na danych syntetycznych przechodzą",
-   "polecenie": "pytest tests/klocki",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "3.2",
-   "faza": 3,
-   "opis": "Dla każdego klocka narysowano 20 losowo wybranych przykładów z prawdziwych danych, z zaznaczonymi punktami i chwilą known_at; obrazy obejrzane, ocena każdego zapisana, sprawdzone też przypadki pominięte. Wykresy w folderze prywatnym",
-   "polecenie": "tester przyklady",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "4.1",
-   "faza": 4,
-   "opis": "Na co najmniej 200 zestawach sztucznego szumu bez przewagi werdykt „Obiecująca” pojawia się najwyżej w 5% przypadków",
-   "polecenie": "tester kalibracja --zestawy 200",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "4.2",
-   "faza": 4,
-   "opis": "Sztucznie dodaną wyraźną przewagę program znajduje",
-   "polecenie": "tester kalibracja --przewaga",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "5.1",
-   "faza": 5,
-   "opis": "Protokół zamrożony i wypchnięty przed pierwszym wynikiem na prawdziwych cenach",
-   "polecenie": "git log --follow docs/protokol.md",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "5.2",
-   "faza": 5,
-   "opis": "Każda liczba w raporcie daje się odtworzyć jednym poleceniem",
-   "polecenie": "tester badanie --odtworz",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "6.1",
-   "faza": 6,
-   "opis": "W automatycznej przeglądarce strategia 5.1 odtworzona od zera i test uruchomiony",
-   "polecenie": "node tests/e2e/przebieg.cjs",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "6.2",
-   "faza": 6,
-   "opis": "Obejrzane zrzuty każdego z pięciu ekranów, nieczytelne miejsca poprawione",
-   "polecenie": "node tests/e2e/przebieg.cjs",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "6.3",
-   "faza": 6,
-   "opis": "Wydanie z plikiem .exe opublikowane, a .exe uruchomiony w trybie testowym na danych syntetycznych w GitHub Actions",
-   "polecenie": "gh api repos/Clatir/StrategyTester/releases/latest",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "6.4",
-   "faza": 6,
-   "opis": "Instrukcja na jedną stronę",
-   "polecenie": "docs/instrukcja.md",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "7.1",
-   "faza": 7,
-   "opis": "Świeży subagent szukał powodu, żeby nie wierzyć wynikom: wiedza z przyszłości, koszty, strefy czasowe, licznik prób. Błędy zmieniające wyniki poprawione, różnica opisana",
-   "polecenie": "docs/archiwum/faza-7.md",
-   "passes": false,
-   "dowod": ""
-  },
-  {
-   "id": "7.2",
-   "faza": 7,
-   "opis": "Raport z sekcji 11 wysłany, pełny raport dołączony jako plik",
-   "polecenie": "wiadomość końcowa",
-   "passes": false,
-   "dowod": ""
-  }
- ]
+  "zasada": "Zmieniasz tylko passes i dowod. Dowody bez liczb z wyników: te są w folderze prywatnym.",
+  "punkty": [
+    {
+      "id": "0.1",
+      "faza": 0,
+      "opis": "EODHD zwraca świece EURGBP albo dokładny powód blokady jest zapisany",
+      "polecenie": "tester proba",
+      "passes": true,
+      "dowod": "tester proba → „EODHD działa: EURGBP, 1440 świec M1” (27.12.2026)"
+    },
+    {
+      "id": "0.2",
+      "faza": 0,
+      "opis": "Próbny plik z fałszywym kluczem zostaje zablokowany przed commitem",
+      "polecenie": "pytest tests/test_publikacja.py",
+      "passes": true,
+      "dowod": "pytest tests/test_publikacja.py → wszystkie zaliczone; próbny plik w tym repozytorium: ZABLOKOWANE, kod 1"
+    },
+    {
+      "id": "0.3",
+      "faza": 0,
+      "opis": "Klient EODHD nie buduje adresu z api_token, maskuje klucz w logach i błędach",
+      "polecenie": "pytest tests/test_eodhd.py",
+      "passes": true,
+      "dowod": "pytest tests/test_eodhd.py → wszystkie zaliczone"
+    },
+    {
+      "id": "1.1",
+      "faza": 1,
+      "opis": "Zasięg sprawdzony: pierwsza data M1 i dni próbne z 2009, 2012, 2016, 2020 i 2026 dla każdej pary",
+      "polecenie": "tester kontrola-danych",
+      "passes": true,
+      "dowod": "tester kontrola-danych (27.12.2026): M1 od 25.09.2009 dla pięciu par, dni próbne z 2009, 2012, 2016, 2020 i 2026 mają po ok. 1400 świec; każda para ma ponad 13 lat zdatnych do wejść. Liczby: folder prywatny, kontrola_danych.md"
+    },
+    {
+      "id": "1.2",
+      "faza": 1,
+      "opis": "H1 złożone z M1 zgadza się z gotowym H1 z EODHD w okresie, w którym oba istnieją, także w tygodniach zmiany czasu w USA i Europie",
+      "polecenie": "tester kontrola-danych",
+      "passes": false,
+      "dowod": "Powód blokady po stronie EODHD: gotowe H1 to inny strumień cen niż M1. Sprawdzone i zgodne: zegar we wszystkich tygodniach zmiany czasu w USA i Europie, open i high dla EURAUD, EURGBP i USDCHF w okresie nieskażonym. Niezgodne: low (H1 EODHD ma zaniżone dołki) oraz ceny EURUSD i AUDUSD (H1 liczone z odwróconych, zaokrąglonych kursów). Zamiast tego poprawność M1 potwierdzają: otwarcie tygodnia, NFP i trójkąt walut. Liczby: folder prywatny, kontrola_danych.md"
+    },
+    {
+      "id": "1.3",
+      "faza": 1,
+      "opis": "Raport luk jest gotowy",
+      "polecenie": "tester kontrola-danych",
+      "passes": true,
+      "dowod": "tester kontrola-danych (27.12.2026): raport luk w folderze prywatnym, kontrola_danych.md"
+    },
+    {
+      "id": "2.1",
+      "faza": 2,
+      "opis": "Losowe wejścia z SL równym TP bez kosztów dają średnio 0R w granicach błędu, a z kosztami tracą tyle, ile wynoszą koszty w R (konflikt SL i TP rozstrzygany losowo tylko w tym teście)",
+      "polecenie": "pytest tests/test_silnik_losowe.py",
+      "passes": true,
+      "dowod": "27.12.2026: 5 passed. Błądzenie losowe, 6 serii po 560 dni, SL = TP = 10 pipsów, ponad 15 000 transakcji: średnia bez kosztów w granicach 3 błędów standardowych od 0R, z kosztami równa −koszt w R (bid i mid)."
+    },
+    {
+      "id": "2.2",
+      "faza": 2,
+      "opis": "Wynik do dnia T jest identyczny niezależnie od tego, czy dane kończą się w T, czy rok później",
+      "polecenie": "pytest tests/test_przyszlosc.py -k obciecie",
+      "passes": true,
+      "dowod": "27.12.2026: test_obciecie przechodzi: trzy daty T, transakcje zamknięte do T identyczne co do bitu."
+    },
+    {
+      "id": "2.3",
+      "faza": 2,
+      "opis": "Strategia, która specjalnie czyta niezamkniętą świecę H4, zostaje wykryta i zatrzymana",
+      "polecenie": "pytest tests/test_przyszlosc.py -k oszust",
+      "passes": true,
+      "dowod": "27.12.2026: test_oszust przechodzi dla 7 oszustów (otwarta świeca H4, niepotwierdzony swing, przyszłe wyjście, poziom limitu z tej samej minuty, filtr z zamknięcia i z głębokości minuty dotknięcia, sygnały kasowane wstecz) i 4 ziaren każdy: CzytaPrzyszlosc, brak wyniku."
+    },
+    {
+      "id": "2.4",
+      "faza": 2,
+      "opis": "Zgadzają się ręcznie policzone przykłady: zwykły TP, zwykły SL, SL i TP w jednej świecy, luka przez SL, weekend, wejście o 17:00 NY",
+      "polecenie": "pytest tests/test_silnik_reczne.py",
+      "passes": true,
+      "dowod": "27.12.2026: 33 passed, wszystkie przykłady policzone ręcznie z docs/moduly/silnik.md."
+    },
+    {
+      "id": "2.5",
+      "faza": 2,
+      "opis": "Subagent, który zna tylko specyfikację, napisał drugi silnik: prosty i wolny. Na tej samej próbce oba dają identyczną listę transakcji, a każda różnica jest wyjaśniona",
+      "polecenie": "pytest tests/test_drugi_silnik.py",
+      "passes": true,
+      "dowod": "27.12.2026: 25 passed. tests/drugi_silnik.py napisał subagent bez wglądu w silnik główny. 24 losowe zestawy po 400 zleceń, identyczne listy transakcji, ceny, powody i koszty; bez różnic. 8 celowych usterek w kopii silnika: każda wykryta."
+    },
+    {
+      "id": "2.6",
+      "faza": 2,
+      "opis": "Jedna prosta strategia przechodzi na danych syntetycznych całą drogę od świec do raportu",
+      "polecenie": "pytest -m dymny",
+      "passes": true,
+      "dowod": "27.12.2026: test_od_swiec_do_raportu przechodzi: strategia 5.4 na danych syntetycznych, od M1 do raportu, powtórka identyczna."
+    },
+    {
+      "id": "3.1",
+      "faza": 3,
+      "opis": "Testy klocków na danych syntetycznych przechodzą",
+      "polecenie": "pytest tests/klocki",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "3.2",
+      "faza": 3,
+      "opis": "Dla każdego klocka narysowano 20 losowo wybranych przykładów z prawdziwych danych, z zaznaczonymi punktami i chwilą known_at; obrazy obejrzane, ocena każdego zapisana, sprawdzone też przypadki pominięte. Wykresy w folderze prywatnym",
+      "polecenie": "tester przyklady",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "4.1",
+      "faza": 4,
+      "opis": "Na co najmniej 200 zestawach sztucznego szumu bez przewagi werdykt „Obiecująca” pojawia się najwyżej w 5% przypadków",
+      "polecenie": "tester kalibracja --zestawy 200",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "4.2",
+      "faza": 4,
+      "opis": "Sztucznie dodaną wyraźną przewagę program znajduje",
+      "polecenie": "tester kalibracja --przewaga",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "5.1",
+      "faza": 5,
+      "opis": "Protokół zamrożony i wypchnięty przed pierwszym wynikiem na prawdziwych cenach",
+      "polecenie": "git log --follow docs/protokol.md",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "5.2",
+      "faza": 5,
+      "opis": "Każda liczba w raporcie daje się odtworzyć jednym poleceniem",
+      "polecenie": "tester badanie --odtworz",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "6.1",
+      "faza": 6,
+      "opis": "W automatycznej przeglądarce strategia 5.1 odtworzona od zera i test uruchomiony",
+      "polecenie": "node tests/e2e/przebieg.cjs",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "6.2",
+      "faza": 6,
+      "opis": "Obejrzane zrzuty każdego z pięciu ekranów, nieczytelne miejsca poprawione",
+      "polecenie": "node tests/e2e/przebieg.cjs",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "6.3",
+      "faza": 6,
+      "opis": "Wydanie z plikiem .exe opublikowane, a .exe uruchomiony w trybie testowym na danych syntetycznych w GitHub Actions",
+      "polecenie": "gh api repos/Clatir/StrategyTester/releases/latest",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "6.4",
+      "faza": 6,
+      "opis": "Instrukcja na jedną stronę",
+      "polecenie": "docs/instrukcja.md",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "7.1",
+      "faza": 7,
+      "opis": "Świeży subagent szukał powodu, żeby nie wierzyć wynikom: wiedza z przyszłości, koszty, strefy czasowe, licznik prób. Błędy zmieniające wyniki poprawione, różnica opisana",
+      "polecenie": "docs/archiwum/faza-7.md",
+      "passes": false,
+      "dowod": ""
+    },
+    {
+      "id": "7.2",
+      "faza": 7,
+      "opis": "Raport z sekcji 11 wysłany, pełny raport dołączony jako plik",
+      "polecenie": "wiadomość końcowa",
+      "passes": false,
+      "dowod": ""
+    }
+  ]
 }

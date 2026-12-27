@@ -111,3 +111,14 @@ def z_ny(tekst: str) -> int:
 
 def z_utc(tekst: str) -> int:
     return int(dt.datetime.fromisoformat(tekst).replace(tzinfo=dt.UTC).timestamp())
+
+
+def dodaj_minuty_rynku(t: np.ndarray, minuty: int) -> np.ndarray:
+    """Moment after `minuty` of open market; a weekend in between does not count."""
+    t = np.asarray(t, np.int64)
+    cel = minuty_rynku(t) + minuty
+    tydzien, reszta = np.divmod(cel, 5 * 1440)
+    # A target at Friday 17:00 stays there: nothing can happen before the market opens again.
+    na_koniec = (reszta == 0) & (minuty > 0)
+    tydzien, reszta = tydzien - na_koniec, np.where(na_koniec, 5 * 1440, reszta)
+    return z_lokalnego(tydzien * TYDZIEN + reszta * MINUTA - PRZESUNIECIE_DOBY - 3 * DOBA)

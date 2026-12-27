@@ -17,6 +17,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D10 | Koszty: spread 1 / 1,4 / 2,5 / 1,6 / 1,6 pipsa, poślizg 0,5, swap 0,5 za noc (środa ×3), spread ×3 wokół 17:00 NY | spec. 8 |
 | D11 | Weekend: zamknięcie w piątek o 16:00 NY; transakcja do 5 dni | spec. 8 |
 | D12 | Program .exe na Windows, pięć ekranów, eksport CSV i pliku strategii | spec. 9 |
+| D14 | Co pół godziny krótki stan prac w rozmowie, z szacowanym końcem etapu i całości | wiadomość z 27.12.2026 |
 | D13 | Robimy od razu wersję finalną, nie MVP: pełny zakres faz 0–7 | wiadomość z 27.12.2026 |
 
 ## Decyzje podjęte w trakcie
@@ -37,3 +38,21 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T7** (27.12.2026) Pojedyncze fałszywe kwotowania (knot ponad 30 pipsów i 15 razy dłuższy niż typowa świeca, bez śladu u sąsiadów) usuwamy tylko z danych od 2021. | usuwać wszędzie; nie usuwać | W starszym źródle ich nie ma, a usuwanie prawdziwych szpilek zawyżałoby wyniki. | `jakosc.kolce`.
 
 **T8** (27.12.2026) Sejf zaczyna się 24.12.2023 o 17:00 NY i trwa 3 lata, ale wejścia są w nim możliwe dopiero od 1.08.2024, czyli przez 29 miesięcy. | przesunąć sejf wcześniej | D7 każe zamknąć ostatnie 3 lata; skrót wynika z T4. | Stała `SEJF_OD`.
+
+**T9** (27.12.2026) Realizacja, gdzie zlecenie milczy: TP dokładnie po poziomie, nawet przy korzystnej luce; poślizg na każdym wyjściu rynkowym; w minucie wejścia limitem liczy się SL, a TP nie; sygnał przepada, gdy cena dotknie SL albo TP1 przed wejściem; brak wejść 60 minut po luce od 30 minut; spread ×3 i zakaz wejść 16:45–18:00 NY; jedna pozycja na parę i strategię. | łagodniejsze warianty | Przy każdej wątpliwości liczymy na niekorzyść strategii. | `docs/moduly/silnik.md` i stałe w `silnik/`.
+
+**T10** (27.12.2026) Kontekst jest sprawdzany w chwili sygnału, a jego strefa musi zachodzić na strefę sygnału. Potwierdzenie przychodzi ściśle po sygnale. Ważność liczymy w minutach otwartego rynku i obejmuje też czekanie na godziny wejścia. | sprawdzać kontekst w chwili wejścia; liczyć ważność kalendarzowo | Najbliższe dosłownemu brzmieniu spec. 5; weekend nie zjada ważności. | `strategia.zbuduj`.
+
+**T11** (27.12.2026) Strażnik przyszłości przelicza każdą strategię na danych uciętych w 24 chwilach przed każdym wynikiem. | tylko testy; mniej kontroli | Przy 6 kontrolach oszust czytający otwartą świecę H4 czasem przechodził. | `przyszlosc.KONTROLE`.
+
+**T12** (27.12.2026) Do poprawki na liczbę prób (DSR) liczą się różne zestawy zasad i zakresów, razem z wersjami bez klocka. Licznik pokazuje też wszystkie przebiegi. | same warianty | Ostrożniej: więcej prób to wyższy próg. | `licznik.PROBY`.
+
+**T13** (27.12.2026) Limit wypełniony na otwarciu minuty poza poziomem płaci poślizg, ale cena wejścia nigdy nie jest gorsza niż limit. Uzupełnia T9. | wypełnienie bez poślizgu | To w praktyce wejście rynkowe; bez poślizgu wynik byłby zawyżony. | `realizacja.py`, `docs/moduly/silnik.md`.
+
+**T14** (27.12.2026) Strażnik sprawdza po 24 chwile z każdego źródła, 48 kolejnych godzin i dwie wersje minuty dotknięcia. Zastępuje T11. | 24 chwile łącznie | Przegląd pokazał trzech oszustów, których stary strażnik przepuszczał. | `przyszlosc.KONTROLE`, `przyszlosc.GESTO`.
+
+**T15** (27.12.2026) Silnik odmawia liczenia na prawdziwych cenach bez wpisu w liczniku. Zmiana kodu klocków lub silnika tworzy nową próbę. Historia sejfu jest chroniona tak samo jak licznik. Uzupełnia T12. | licznik tylko w `uruchom` | Bez tego dało się policzyć wynik albo otworzyć sejf po cichu. | `licznik.pilnuj`, `historia.py`.
+
+**T16** (27.12.2026) Wpis w liczniku otwiera prawdziwe ceny tylko dla tych samych zasad, kosztów, par i zakresu, i tylko do końca przebiegu. Plik kontrolny ma dwie kopie: przy wynikach i przy danych. Wersja zasad obejmuje kod wspólny i użyte klocki, bez opisów i komentarzy. Uzupełnia T15. | sam numer próby | Druga runda przeglądu pokazała, że jeden wpis otwierał ceny dla dowolnych wariantów. | `licznik.pilnuj`, `wersja.WSPOLNE`.
+
+**T17** (27.12.2026) Transakcja otwarta na końcu zakresu nie wchodzi do wyniku, a raport o niej mówi. | domykać po cenie końcowej; czytać dalej niż zakres | Zamknięcie wymyśloną ceną zniekształca wynik, a czytanie dalej łamie zakres i sejf. | `przebieg.uruchom`, `raport.py`.

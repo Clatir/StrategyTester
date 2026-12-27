@@ -1,0 +1,31 @@
+# Moduł: strategia, klocki, przebieg
+
+Pliki: `strategia.py` (plik strategii i łączenie), `klocki/` (jeden moduł na nurt), `przyszlosc.py` (strażnik), `przebieg.py` (jeden test), `licznik.py` (licznik prób), `raport.py`.
+
+## Zdarzenie: wspólny język klocków
+Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`klocki/baza.py`). Najważniejsze pola: `znane` (known_at), `kier`, strefa cenowa, `niewazne` (od kiedy unieważnione), SL, TP1, TP2, `limit` (poziom znany przed zdarzeniem), punkty do wykresu. Nowy klocek: nowa funkcja i wpis `zarejestruj(...)`. Silnik się nie zmienia.
+
+## Łączenie
+1. **Sygnał** tworzy najwyżej jedno zlecenie.
+2. **Kontekst** musi być aktywny w chwili sygnału: `znane <= sygnał < niewazne`, ten sam kierunek, a strefa kontekstu i strefa sygnału mają część wspólną. Kontekst bez strefy (trend) pasuje do każdej ceny.
+3. **Potwierdzenie** to pierwsze zdarzenie w tym samym kierunku ściśle po sygnale i najpóźniej na koniec ważności. Przy kilku potwierdzeniach muszą przyjść wszystkie, a zlecenie jest gotowe przy ostatnim.
+4. **Ważność** liczymy w minutach otwartego rynku: 12 świec H1 od piątku 15:00 kończy się w poniedziałek o 3:00 NY. Obejmuje też czekanie na godziny wejścia.
+5. **Unieważnienie** sygnału albo użytego potwierdzenia przed wejściem kasuje zlecenie.
+6. **Dotknięcie poziomu bez potwierdzeń:** zlecenie limit leży na poziomie od minuty dotknięcia, a kontekst musi być znany na początku tej minuty. Z potwierdzeniami: wejście rynkowe po ostatnim z nich.
+7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu.
+
+## Strażnik przyszłości
+Przed każdym wynikiem strategia jest budowana jeszcze raz na danych uciętych w wielu chwilach: po 24 z każdego źródła (zlecenia, poznanie i unieważnienie zdarzeń, zmiany wyjść, losowe minuty) i po 48 kolejnych zamknięć świec każdego użytego interwału (dla H4 i D także co godzinę), żeby złapać sygnały kasowane wstecz. Wszystko, co miało być wtedy znane, musi wyjść identycznie, inaczej `CzytaPrzyszlosc` i nie ma wyniku. Dla zleceń na poziomie minuta dotknięcia jest zastępowana trzema sztucznymi (wraca nad poziom, zamyka się za nim, przebija go o 2%): zlecenie musi istnieć w każdej.
+
+Strażnik jest próbką, więc każdy klocek ma też test na każdym zamknięciu świecy: `tests/klocki/test_wiedza.py`. Klocki nie mogą trzymać pamięci między wywołaniami (test w `test_droga.py`), bo strażnik by tego nie zobaczył.
+
+## Licznik prób
+Wpis „start” powstaje przed liczeniem, więc przerwane i błędne próby też są w nim. Wpisy łączy łańcuch skrótów, a drugi plik pamięta ich liczbę. Zmiana, skrócenie albo usunięcie pliku zatrzymuje program. Drugi plik ma dwie kopie: przy wynikach i przy danych rynkowych, więc utrata jednego folderu niczego nie zeruje ani nie blokuje. Skasowanie wszystkiego wykryje porównanie z kopią w repozytorium (`sprawdz_z_kopia`).
+- **Przebiegi:** wszystkie uruchomienia. **Próby:** różne zestawy zasad, zakresów i wersji kodu klocków (warianty i wersje bez klocka). Koszty i losowe porównanie wymagają próby z tymi samymi zasadami, kodem i zakresem, a sejf z tymi samymi zasadami i kodem, i tylko dla okresu zamkniętego w sejfie. Silnik liczy na prawdziwych cenach tylko to, co opisuje trwający wpis. Do Deflated Sharpe Ratio idzie liczba prób.
+
+## Sejf
+Historia sejfu ma taką samą ochronę jak licznik (`historia.py`). Zamrożenie, otwarcie i powtórka zapisują wersję kodu. Kolejność warunków, opis i zapis godzin nie tworzą nowej strategii.
+
+## Pułapki
+- Wskaźnik musi dawać tę samą wartość niezależnie od tego, gdzie kończą się dane. Sumy kroczące z odejmowaniem gromadzą błąd i strażnik je odrzuci.
+- `Rynek` pamięta świece i zdarzenia jednej pary. Nie zmieniaj tablic, które zwraca.

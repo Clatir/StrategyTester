@@ -9,6 +9,7 @@ from tester import sejf
 from tester.dane import dostep
 from tester.dane.magazyn import Magazyn, Zakres
 from tester.dane.zrodlo import SwieceSurowe
+from tester.historia import HistoriaNaruszona
 from tester.rownolegle import pula
 from tester.sejf import SEJF_OD, Przepustka, Sejf, SejfZamkniety, skrot_definicji
 
@@ -33,7 +34,7 @@ def test_bez_przepustki_sejf_jest_zamkniety(magazyn, tmp_path):
     with pytest.raises(SejfZamkniety):  # not even one second
         dostep.wczytaj(magazyn, "EURUSD", 0, SEJF_OD + 1)
     with pytest.raises(SejfZamkniety):  # a pass without a recorded opening does not work
-        falszywa = Przepustka(str(tmp_path / "sejf.jsonl"), frozenset({"x"}))
+        falszywa = Przepustka(str(tmp_path / "sejf.jsonl"), str(tmp_path / "s"), frozenset({"x"}))
         dostep.wczytaj(magazyn, "EURUSD", 0, SEJF_OD + 60, falszywa, "x")
     s = Sejf(tmp_path / "sejf.jsonl")
     s.zamroz("A", A)
@@ -124,3 +125,23 @@ def test_tylko_kontrola_danych_omija_sejf():
             importy.add(nazwa)
     assert winni <= dozwolone
     assert importy <= {"cli.py", "serwer.py"}
+
+
+def test_historii_sejfu_nie_da_sie_skasowac(tmp_path):
+    s = Sejf(tmp_path / "wyniki" / "sejf.jsonl", tmp_path / "dane" / "kontrola.json")
+    s.zamroz("A", A)
+    s.otworz({"A": A})
+    s.historia.plik.unlink()
+    with pytest.raises(HistoriaNaruszona):
+        s.otwarcia()
+    with pytest.raises(HistoriaNaruszona):
+        s.zamroz("B", B)
+
+
+def test_kolejnosc_warunkow_nie_tworzy_nowej_strategii():
+    a = {"kontekst": [{"k": 1}, {"k": 2}], "godziny": [["02:00", "04:00"], ["07:00", "10:00"]]}
+    b = {"kontekst": [{"k": 2}, {"k": 1}], "godziny": [["07:00", "10:00"], ["02:00", "04:00"]]}
+    assert skrot_definicji(a) == skrot_definicji(b)
+    a = {"kontekst": [{"k": 1, "z": 9}, {"k": 2, "z": 0}]}
+    b = {"kontekst": [{"z": 9, "k": 1}, {"z": 0, "k": 2}]}
+    assert skrot_definicji(a) == skrot_definicji(b)

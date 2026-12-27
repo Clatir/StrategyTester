@@ -1,0 +1,168 @@
+"""One run of one strategy: counter first, then the future guard, then the engine."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable
+from dataclasses import dataclass, fields
+
+import numpy as np
+
+from . import sejf, statystyka
+from .licznik import Licznik, Proba
+from .przyszlosc import KONTROLE, sprawdz
+from .silnik import Koszty, Tasma, Transakcje, symuluj
+from .strategia import Budowniczy, Plan, Rynek, Strategia, budowniczy, zbuduj
+from .swiece import DaneM1
+
+
+class Przerwane(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Zakres:
+    pary: tuple[str, ...]
+    od: int
+    do: int
+
+    def __post_init__(self) -> None:
+        if not self.pary or len(set(self.pary)) != len(self.pary):
+            raise ValueError("Podaj co najmniej jedną parę, każdą tylko raz.")
+        if self.od >= self.do:
+            raise ValueError("Początek zakresu musi być wcześniejszy niż koniec.")
+
+    def slownik(self) -> dict:
+        return {"pary": sorted(self.pary), "od": self.od, "do": self.do}
+
+
+@dataclass(frozen=True)
+class WynikPary:
+    para: str
+    transakcje: Transakcje
+    plan: Plan
+    dane: str  # fingerprint of the candles used
+
+
+@dataclass(frozen=True)
+class Wynik:
+    nr: int
+    strategia: Strategia
+    zakres: Zakres
+    koszty: Koszty
+    pary: tuple[WynikPary, ...]
+
+    def tabela(self) -> dict[str, np.ndarray]:
+        """All trades of all pairs in the order they were closed."""
+        kol = [w.transakcje.kolumny() for w in self.pary]
+        t = {k: np.concatenate([x[k] for x in kol]) for k in kol[0]} if kol else {}
+        t["para"] = np.repeat([w.para for w in self.pary], [len(w.transakcje) for w in self.pary])
+        kolej = np.lexsort((t["para"], t["wejscie_t"], t["wyjscie_t"]))
+        return {k: v[kolej] for k, v in t.items()}
+
+    def skrot(self) -> dict:
+        """Main figures, written to the counter next to the settings."""
+        r = self.tabela()["r"]
+        return {
+            "transakcje": len(r), "sredni_r": float(r.mean()) if len(r) else None, "suma_r": float(r.sum()),
+            "obsuniecie_r": statystyka.obsuniecie(r),
+        }  # fmt: skip
+
+
+def skrot_danych(d: DaneM1) -> str:
+    h = hashlib.blake2b(digest_size=8)
+    for p in fields(d):
+        v = getattr(d, p.name)
+        h.update(v.tobytes() if isinstance(v, np.ndarray) else repr(v).encode())
+    return h.hexdigest()
+
+
+def policz_pare(
+    s: Strategia,
+    m1: DaneM1,
+    koszty: Koszty,
+    *,
+    proba: Proba | None = None,
+    przepustka: sejf.Przepustka | None = None,
+    ziarno: int = 0,
+    rynek: Rynek | None = None,
+    buduj: Budowniczy | None = None,
+    kontrole: int = KONTROLE,
+    od: int | None = None,
+) -> WynikPary:
+    """`od`: signals count from here, earlier candles only warm up the indicators.
+
+    `buduj` replaces the blocks with own code; the guard and the engine stay the same.
+    """
+    if buduj and m1.prawdziwe:
+        raise ValueError("Własny kod zamiast klocków działa tylko na danych syntetycznych.")
+    skrot = sejf.skrot_definicji(s.slownik())
+    sejf.pilnuj(m1.wiedza_do, m1.prawdziwe, przepustka, skrot)
+    rynek = rynek or Rynek(m1)
+    plan = buduj(m1) if buduj else zbuduj(s, rynek)
+    szybko = None if buduj else lambda chwila: zbuduj(s, rynek.do(chwila))
+    sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, ile=kontrole, kroki=s.kroki, ziarno=ziarno)
+    if od is not None:
+        plan = plan.od(od)
+    t = symuluj(
+        Tasma.z(m1),
+        plan.zlecenia,
+        koszty,
+        plan.wyjscia,
+        s.okna,
+        przepustka=przepustka,
+        skrot=skrot,
+        proba=proba,
+        ziarno=ziarno,
+    )
+    return WynikPary(m1.para, t, plan, skrot_danych(m1))
+
+
+def uruchom(
+    s: Strategia,
+    zrodlo: Callable[[str], DaneM1],
+    zakres: Zakres,
+    koszty: Koszty,
+    licznik: Licznik,
+    *,
+    rodzaj: str = "wariant",
+    dane: str = "EODHD M1",
+    przepustka: sejf.Przepustka | None = None,
+    ziarno: int = 0,
+    postep: Callable[[int, int, str], None] | None = None,
+    przerwij: Callable[[], bool] | None = None,
+) -> Wynik:
+    """Runs on every pair. The trial is counted even when it fails or is interrupted.
+
+    `zrodlo` may return earlier candles than the range: they warm up the indicators. Trades start
+    from signals inside the range and nothing after its end is used.
+    """
+    zapis = licznik.rozpocznij(
+        rodzaj,
+        s.nazwa,
+        s.slownik(),
+        zakres=zakres.slownik(),
+        koszty=koszty.slownik(),
+        dane=dane,
+        ziarno=ziarno,
+    )
+    try:
+        wyniki = []
+        for i, para in enumerate(zakres.pary):
+            if przerwij and przerwij():
+                raise Przerwane("Test przerwany.")
+            if postep:
+                postep(i, len(zakres.pary), para)
+            m1 = zrodlo(para)
+            if m1.wiedza_do < zakres.do:
+                raise ValueError(f"Dane {para} kończą się przed końcem zakresu testu.")
+            m1 = m1.do(zakres.do)
+            wyniki.append(
+                policz_pare(s, m1, koszty, proba=zapis, przepustka=przepustka, ziarno=ziarno, od=zakres.od)
+            )
+        w = Wynik(zapis.nr, s, zakres, koszty, tuple(wyniki))
+        licznik.zakoncz(zapis, {**w.skrot(), "dane": {x.para: x.dane for x in wyniki}})
+        return w
+    except BaseException as e:
+        licznik.zakoncz(zapis, {"blad": f"{type(e).__name__}: {e}"})
+        raise

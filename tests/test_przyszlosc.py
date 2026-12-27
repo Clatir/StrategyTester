@@ -1,0 +1,247 @@
+"""The future guard: honest strategies pass, cheating ones are stopped."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+from pomoc import bladzenie
+
+from tester import czas
+from tester.czas import z_ny
+from tester.klocki.baza import zdarzenia
+from tester.przebieg import policz_pare
+from tester.przyszlosc import CzytaPrzyszlosc, sprawdz
+from tester.silnik import Koszty, Wyjscia, Zlecenia
+from tester.strategia import Plan, Rynek, budowniczy, wczytaj, zbuduj
+from tester.swiece import DaneM1, zloz
+
+STRATEGIE = sorted((Path(__file__).parent.parent / "strategie").glob("*.json"))
+OD = z_ny("2020-01-05 17:00")
+
+
+@pytest.fixture(scope="module")
+def dane():
+    return bladzenie(OD, 700, 5, krok=0.0002)
+
+
+SREDNIE = next(p for p in STRATEGIE if p.name.startswith("5.4"))
+
+
+def strategia(plik=SREDNIE):
+    return wczytaj(json.loads(plik.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
+def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, plik):
+    s = strategia(plik)
+    pelny = policz_pare(s, dane, Koszty()).transakcje
+    for dzien in (380, 520, 655):
+        t = OD + dzien * 86400 + 4567 * 60
+        uciety = policz_pare(s, dane.do(t), Koszty()).transakcje
+        zamkniete = pelny.wyjscie_t + 60 <= t
+        assert len(uciety) == zamkniete.sum()
+        for k, v in uciety.kolumny().items():
+            if k != "zlecenie":  # numbering may shift, trades may not
+                assert np.array_equal(v, pelny.kolumny()[k][zamkniete], equal_nan=v.dtype.kind == "f"), k
+
+
+@pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
+def test_uczciwa_strategia_przechodzi_gesta_kontrole(dane, plik):
+    s = strategia(plik)
+    sprawdz(budowniczy(s), dane, zbuduj(s, Rynek(dane)), ile=30, gesto=100, ziarno=1)
+
+
+def plan(d: DaneM1, znane, kier, limit=None, wyjscia=None) -> Plan:
+    n = len(znane)
+    nan = np.full(n, np.nan)
+    j = np.ones(n)
+    z = Zlecenia(
+        znane if limit is None else znane - 60, znane if limit is None else znane - 60, znane + 3600,
+        np.full(n, 2**62), kier, nan if limit is None else limit, j, j * 0.002, j * 2, j, nan, j,
+    )  # fmt: skip
+    pusto = np.empty((n, 0), np.int64)
+    return Plan(z, wyjscia or Wyjscia.brak(), zdarzenia(znane, kier), (), (), np.arange(n), pusto, pusto)
+
+
+def _swiece_bez_pytania(d: DaneM1, sek: int = 14400):
+    """Candles including the last, still open one."""
+    start = czas.poczatek_swiecy(d.t, sek)
+    poz = np.flatnonzero(np.r_[True, start[1:] != start[:-1]])
+    return start[poz], d.o[poz], d.c[np.r_[poz[1:], len(start)] - 1]
+
+
+def oszust_h4(d):
+    """At the end of every first hour of H4 it already knows how the candle closes."""
+    t, o, c = _swiece_bez_pytania(d)
+    ok = t + 3600 <= d.wiedza_do
+    return plan(d, t[ok] + 3600, np.where(c > o, 1, -1)[ok])
+
+
+def oszust_swing(d):
+    """Uses a swing at its own candle, two candles before it is confirmed."""
+    s = zloz(d, "H1")
+    h = np.r_[s.h, [-1.0, -1.0]]
+    i = np.array([i for i in range(2, len(s)) if h[i] > max(h[i - 2], h[i - 1], h[i + 1], h[i + 2])])
+    return plan(d, s.znane[i], np.full(len(i), -1))
+
+
+def oszust_wyjscia(d):
+    s = zloz(d, "H4")
+    return plan(
+        d,
+        s.znane[::20],
+        np.ones(len(s.znane[::20])),
+        wyjscia=Wyjscia.stany(s.znane, s.c > np.r_[s.c[1:], 0], s.c < 0),
+    )
+
+
+def oszust_limit(d):
+    """Pretends that an order was waiting exactly at the low of the coming hour's first minute."""
+    s = zloz(d, "H1")
+    i = np.searchsorted(d.t, s.znane)
+    i = i[i < len(d)]
+    return plan(d, d.t[i] + 60, np.ones(len(i)), limit=d.l[i])
+
+
+def oszust_filtr(d):
+    """A limit at the last H4 low that exists only when the touch minute closes back above it."""
+    s = zloz(d, "H4")
+    ix = np.searchsorted(s.znane, d.t, side="right") - 1
+    dol = np.where(ix >= 0, s.l[ix], np.nan)
+    dotyk = np.flatnonzero((d.l <= dol) & (d.c > dol))
+    dotyk = dotyk[np.r_[True, np.diff(ix[dotyk]) > 0]] if len(dotyk) else dotyk
+    return plan(d, d.t[dotyk] + 60, np.ones(len(dotyk)), limit=dol[dotyk])
+
+
+def oszust_kasujacy(d):
+    """Every signal looks honest, but losing ones are deleted two hours later."""
+    s = zloz(d, "H1")
+    i = np.arange(20, len(s), 12)
+    pozniej = np.minimum(i + 2, len(s) - 1)
+    zostaje = (i + 2 >= len(s)) | (s.c[pozniej] >= s.c[i])
+    return plan(d, s.znane[i[zostaje]], np.ones(zostaje.sum()))
+
+
+def oszust_plytki(d):
+    """A limit at the last H4 low, kept only when the touch minute did not run far against it."""
+    s = zloz(d, "H4")
+    ix = np.searchsorted(s.znane, d.t, side="right") - 1
+    dol = np.where(ix >= 0, s.l[ix], np.nan)
+    pierwszy = np.flatnonzero(d.l <= dol)
+    pierwszy = pierwszy[np.r_[True, np.diff(ix[pierwszy]) > 0]] if len(pierwszy) else pierwszy
+    i = pierwszy[d.l[pierwszy] >= dol[pierwszy] - 1.5 * d.pip]
+    return plan(d, d.t[i] + 60, np.ones(len(i)), limit=dol[i])
+
+
+@pytest.mark.parametrize(
+    "oszust",
+    [oszust_h4, oszust_swing, oszust_wyjscia, oszust_limit, oszust_filtr, oszust_plytki, oszust_kasujacy],
+)
+def test_oszust_zostaje_zatrzymany(dane, oszust):
+    for ziarno in range(4):  # the default, sparse check is enough
+        with pytest.raises(CzytaPrzyszlosc, match=r"przyszłości|nie było wcześniej znane"):
+            policz_pare(strategia(), dane, Koszty(), buduj=oszust, ziarno=ziarno)
+
+
+def oszust_tp2(d):
+    """Honest level and TP1, but TP2 depends on how the touch minute ended."""
+    p = oszust_limit(d)
+    i = np.searchsorted(d.t, p.zlecenia.gotowe)
+    z = replace(
+        p.zlecenia,
+        limit=d.o[i] - 0.0001,
+        tp_typ=np.zeros(len(i)),
+        tp1=d.o[i] + 0.002,
+        tp2=d.o[i] + 0.004 + d.c[i],
+    )
+    return replace(p, zlecenia=z)
+
+
+def test_oszustwo_w_dalszym_polu_zlecenia_na_poziomie(dane):
+    with pytest.raises(CzytaPrzyszlosc, match="nie było wcześniej znane"):
+        policz_pare(strategia(), dane, Koszty(), buduj=oszust_tp2)
+
+
+@pytest.mark.parametrize("ile_wczesniej", [4, 8])
+def test_oszust_w_kontekscie_dziennym(dane, ile_wczesniej, monkeypatch):
+    """A daily trend that claims every change a few hours before the candle closes."""
+    s = strategia()
+    k = s.kontekst[0].klocek
+
+    def wczesniej(sw, m1, p):
+        t, _, c = _swiece_bez_pytania(m1, 86400)
+        ok = t + 86400 - ile_wczesniej * 3600 <= m1.wiedza_do
+        n = int(ok.sum())
+        udawane = replace(
+            sw, t=t[ok], znane=t[ok] + 86400, o=c[ok], h=c[ok], l=c[ok], c=c[ok], n=np.ones(n, int)
+        )
+        z = k.zdarzenia(udawane, m1, p)
+        przes = ile_wczesniej * 3600
+        return replace(
+            z, znane=z.znane - przes, niewazne=np.where(z.niewazne < 2**62, z.niewazne - przes, 2**62)
+        )
+
+    zly = replace(s, kontekst=(replace(s.kontekst[0], klocek=replace(k, zdarzenia=wczesniej)),))
+    zatrzymane = 0
+    for ziarno in range(10):
+        try:
+            policz_pare(zly, dane, Koszty(), ziarno=ziarno)
+        except CzytaPrzyszlosc:
+            zatrzymane += 1
+    assert zatrzymane >= 9
+
+
+def test_skrot_przez_gotowe_swiece_to_to_samo_co_skladanie_od_nowa(dane):
+    s = strategia()
+    r = Rynek(dane)
+    zbuduj(s, r)
+    for t in np.random.default_rng(3).choice(dane.t, 12):
+        for i in ("H1", "D"):
+            a, b = r.do(int(t)).swiece(i), zloz(dane.do(int(t)), i)
+            assert all(
+                np.array_equal(getattr(a, x), getattr(b, x)) for x in ("t", "znane", "o", "h", "l", "c", "n")
+            )
+
+
+def test_ta_sama_strategia_bez_oszustwa_przechodzi(dane):
+    def uczciwa(d):
+        s = zloz(d, "H4")
+        return plan(d, s.znane, np.where(s.c > s.o, 1, -1))
+
+    assert len(policz_pare(strategia(), dane, Koszty(), buduj=uczciwa).transakcje) > 100
+
+
+def test_sygnal_m5_skasowany_w_tej_samej_godzinie(dane):
+    """Full hours never see it, so the guard has to step by the shortest interval used."""
+
+    def buduj(d):
+        s = zloz(d, "M5")
+        i = np.arange(20, len(s), 6)
+        pozniej = np.minimum(i + 2, len(s) - 1)
+        zostaje = (i + 2 >= len(s)) | (s.c[pozniej] >= s.c[i])
+        return plan(d, s.znane[i[zostaje]], np.ones(zostaje.sum()))
+
+    d = strategia().slownik()
+    d["kontekst"][0]["interwal"] = "M5"
+    s = wczytaj(d)
+    assert 300 in s.kroki
+    for ziarno in range(4):
+        with pytest.raises(CzytaPrzyszlosc):
+            policz_pare(s, dane, Koszty(), buduj=buduj, ziarno=ziarno)
+
+
+def test_seria_zamkniec_obejmuje_tez_swiece_dzienne(dane):
+    """A daily signal deleted two candles later: hours alone would cover two days only."""
+
+    def buduj(d):
+        s = zloz(d, "D")
+        i = np.arange(5, len(s), 6)
+        pozniej = np.minimum(i + 2, len(s) - 1)
+        zostaje = (i + 2 >= len(s)) | (s.c[pozniej] >= s.c[i])
+        return plan(d, s.znane[i[zostaje]], np.ones(zostaje.sum()))
+
+    for ziarno in range(4):
+        with pytest.raises(CzytaPrzyszlosc):
+            sprawdz(buduj, dane, buduj(dane), ile=1, kroki={86400}, ziarno=ziarno)
