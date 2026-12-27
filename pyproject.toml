@@ -40,7 +40,7 @@ extend-exclude = ["src/tester/web/static"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "RUF", "SIM", "PL"]
-ignore = ["RUF001", "RUF002", "RUF003", "PLR2004", "PLR0913", "PLR0915", "PLR0912", "PLR0911", "SIM108", "PLC0415"]
+ignore = ["RUF001", "RUF002", "RUF003", "PLR2004", "PLR0913", "PLR0917", "PLR0915", "PLR0912", "PLR0911", "SIM108", "E741", "E501", "PLC0415"]
 
 [tool.mypy]
 python_version = "3.12"

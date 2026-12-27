@@ -15,11 +15,14 @@ class SwieceSurowe:
     t: np.ndarray
     o: np.ndarray
     h: np.ndarray
-    l: np.ndarray  # noqa: E741
+    l: np.ndarray
     c: np.ndarray
 
     def __len__(self) -> int:
         return len(self.t)
+
+    def wybierz(self, maska: np.ndarray) -> SwieceSurowe:
+        return SwieceSurowe(*(x[maska] for x in (self.t, self.o, self.h, self.l, self.c)))
 
     @staticmethod
     def puste() -> SwieceSurowe:

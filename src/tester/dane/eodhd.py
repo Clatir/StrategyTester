@@ -12,6 +12,7 @@ import email.utils
 import json
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -50,6 +51,7 @@ class LicznikWywolan:
 
     def __init__(self, plik: Path, limit: int = LIMIT_DOBOWY) -> None:
         self.plik, self.limit = plik, limit
+        self._zamek = threading.Lock()
 
     def _dzis(self) -> str:
         return dt.datetime.now(dt.UTC).date().isoformat()
@@ -68,6 +70,10 @@ class LicznikWywolan:
         return int(stan.get("wywolania", 0)) if stan.get("dzien") == self._dzis() else 0
 
     def dolicz(self, ile: int) -> None:
+        with self._zamek:
+            self._dolicz(ile)
+
+    def _dolicz(self, ile: int) -> None:
         suma = self.zuzyte() + ile
         if suma > self.limit:
             raise LimitWywolan(
@@ -123,7 +129,7 @@ class KlientEODHD:
         ]
         if not wiersze:
             return SwieceSurowe.puste()
-        t, o, h, l, c = zip(*wiersze, strict=True)  # noqa: E741
+        t, o, h, l, c = zip(*wiersze, strict=True)
         return SwieceSurowe(np.array(t, np.int64), *(np.array(x, np.float64) for x in (o, h, l, c)))
 
     def _zapytaj(self, adres: str) -> list[dict]:

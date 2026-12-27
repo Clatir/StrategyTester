@@ -1,16 +1,16 @@
 # Postęp
 
 ## Teraz
-- **Faza 0** w toku, gałąź `claude/awesome-edison-i57ru1`.
-- Zapytanie próbne do EODHD działa (EURGBP M1), pierwsze dni z 2009–2026 dla pięciu par też.
-- Następne: pull request fazy 0, potem faza 1.
-- Otwarte pull requesty: brak. Trwające obliczenia: brak.
+- **Faza 0** zamknięta (PR #1). **Faza 1** gotowa, w przeglądzie. Następna: faza 2, silnik.
+- Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
+- Wyniki prywatne: folder z `TESTER_WYNIKI` (w tej sesji scratchpad `tester-strategii`).
+- Trwające obliczenia: brak.
 
 ## Czas: szacunek i wykonanie
 | Faza | Szacunek | Wykonanie |
 |---|---|---|
-| 0. Start | 0,5 h | w toku od 27.12.2026 20:57 (czas polski) |
-| 1. Dane | 0,5–1 h | |
+| 0. Start | 0,5 h | 0,3 h |
+| 1. Dane | 0,5–1 h | 0,5 h |
 | 2. Silnik i test kontrolny | 1,5–2 h | |
 | 3. Klocki | 1,5–2 h | |
 | 4. Łączenie i statystyka | 1–1,5 h | |
@@ -21,7 +21,7 @@
 ## Do przejrzenia
 Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniejszej, najwyżej 15.
 
-(jeszcze nic)
+1. **T3, T4, T5:** EODHD ma trzy wady, o których dokumentacja milczy: zły zegar do 2021, skażone ceny od 2021 do lipca 2024 i ceny bid. Badanie używa więc lat 2009–2020, a sejf zaczyna wejścia od sierpnia 2024.
 
 ## Uwagi na później
 (jeszcze nic)
