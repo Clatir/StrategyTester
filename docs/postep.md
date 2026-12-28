@@ -35,6 +35,7 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 9. **T31:** wkład klocka jest sprawdzany także bez kosztów, bo szerszy SL sam obniża koszt w R.
 10. **T78:** program sam pobiera nowe wersje z GitHuba i instaluje je przy zamknięciu. Wyłącznik jest pod numerem wersji na dole strony.
 11. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
+12. **T80:** wersja 1.2.1 liczy to samo co 1.2.0, ale innym kodem. Test powtórzony po aktualizacji jest więc nową próbą, a przed otwarciem sejfu trzeba go powtórzyć. Tak samo było przy 1.1.0 i 1.2.0.
 
 ## Uwagi na później
 - Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).
