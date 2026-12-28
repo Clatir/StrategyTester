@@ -216,6 +216,7 @@ class Zlozone:
     nazwa: str
     podstawy: tuple[dict, ...]  # {"id", "nazwa", "definicja"}
     osie: tuple[tuple[Os, ...], ...]  # all that the template offers, for each of the strategies
+    reczne: tuple[str, ...]  # axes of a single strategy that stay off until the user turns them on
     wartosci: dict[str, list[str]] | None  # chosen values in words, None: all
     plan: tuple[Konfiguracja, ...]
     mozliwych: int
@@ -321,11 +322,13 @@ def _pary(podane: object, probny: bool) -> object:
 
 
 @lru_cache(512)
-def _osie(definicja: str, szablon: str, dostepne: frozenset[str]) -> tuple[Os, ...]:
-    """Most of the time of a preview, and the same for every click on the screen."""
+def _osie(definicja: str, szablon: str, dostepne: frozenset[str]) -> tuple[tuple[Os, ...], tuple[Os, ...]]:
+    """What the template changes and what only the user may add to it. Most of the time of a preview, and the
+    same for every click on the screen."""
     from ..szukanie import zakresy
 
-    return tuple(zakresy.osie(json.loads(definicja), zakresy.SZABLONY[szablon], dostepne=dostepne))
+    d, s = json.loads(definicja), zakresy.SZABLONY[szablon]
+    return tuple(zakresy.osie(d, s, dostepne=dostepne)), tuple(zakresy.reczne(d, s, dostepne=dostepne))
 
 
 def _z_szablonu(osie: tuple[Os, ...], wartosci: dict[str, list[str]] | None) -> tuple[Os, ...]:
@@ -342,14 +345,16 @@ def _niepuste(osie: Iterable[Os]) -> tuple[Os, ...]:
     return tuple(o for o in osie if o.wartosci)
 
 
-def _wybrane(osie: tuple[tuple[Os, ...], ...], wybor: object) -> tuple[tuple[Os, ...], ...]:
+def _wybrane(
+    osie: tuple[tuple[Os, ...], ...], domyslne: tuple[tuple[Os, ...], ...], wybor: object
+) -> tuple[tuple[Os, ...], ...]:
     """`wybor`: per axis the numbers of values on the list that the preview has given."""
     if wybor is None:
-        if not any(osie):
+        if not any(domyslne):
             raise ZleSzukanie(
                 "Ten szablon nie ma czego zmieniać w wybranych strategiach. Wybierz inny.", "szablon"
             )
-        return osie
+        return domyslne
     ile = {o.klucz: len(o.wartosci) for o in osie[0]}
     if len(osie) > 1:
         raise ZleSzukanie("Wartości wybiera się tylko wtedy, gdy przeszukujesz jedną strategię.", "osie")
@@ -406,13 +411,16 @@ def zloz(z: object, *, probny: bool) -> Zlozone:
         {**podane, "strategie": [definicje[0]], "pary": _pary(podane["pary"], probny)}, probny=probny
     ).ustawienia
     pary, osobno, jedna = u.zakres.pary, bool(podane["pary_osobno"]), len(podstawy) == 1
-    pelne = tuple(_osie(json.dumps(d), szablon, dostepne) for d in definicje)
+    obie = [_osie(json.dumps(d), szablon, dostepne) for d in definicje]
+    zwykle, pelne = tuple(o for o, _ in obie), tuple((*o, *r) for o, r in obie)
     osie = tuple(_z_szablonu(o, slowa) for o in pelne)
-    wybrane = _wybrane(osie, podane["osie"])
+    wybrane = _wybrane(osie, zwykle if slowa is None else osie, podane["osie"])
     lata = podziel_lata(u.zakres.od, u.zakres.do, _przerwa(definicje, wybrane, u))
     numery: dict[str, list[int]] | None = None
+    reczne: tuple[str, ...] = ()
     if jedna:  # without the user's template the same values can still be named by their numbers
-        slowa = None if wybrane == pelne else {o.klucz: [x["opis"] for x in o.wartosci] for o in wybrane[0]}
+        reczne = tuple(o.klucz for o in obie[0][1]) if slowa is None else ()
+        slowa = None if wybrane == zwykle else {o.klucz: [x["opis"] for x in o.wartosci] for o in wybrane[0]}
         pelna = {o.klucz: o.wartosci for o in pelne[0]}
         if slowa is not None:
             numery = {o.klucz: [pelna[o.klucz].index(w) for w in o.wartosci] for o in wybrane[0]}
@@ -424,10 +432,11 @@ def zloz(z: object, *, probny: bool) -> Zlozone:
             **podane, "szablon": szablon if jedna else podane["szablon"], "osie": numery, "pary": list(pary),
             "pary_osobno": osobno, "koszty": _zapis_kosztow(u.koszty),
         },
-        szablon=szablon, nazwa=_nazwa(podane["strategie"], podstawy), podstawy=tuple(podstawy), osie=osie, wartosci=slowa,
+        szablon=szablon, nazwa=_nazwa(podane["strategie"], podstawy), podstawy=tuple(podstawy), osie=osie,
+        reczne=reczne, wartosci=slowa,
         # The product of the axes also counts what is not valid. A plan below the limit has all there is.
         plan=ulozone, mozliwych=mozliwych if len(ulozone) == ile else len(ulozone), lata=lata,
-        ostrzezenia=_ostrzezenia(podstawy, bez_danych, pelne, dostepne, pary, lata, probny),
+        ostrzezenia=_ostrzezenia(podstawy, bez_danych, zwykle, dostepne, pary, lata, probny),
     )  # fmt: skip
 
 
@@ -607,7 +616,8 @@ class Kolejka:
             "lata": {"przesiew": list(x.lata.przesiew), "sprawdzian": list(x.lata.sprawdzian)},
             "ostrzezenia": list(x.ostrzezenia),
             "osie": [
-                {"klucz": o.klucz, "nazwa": o.nazwa, "grupa": o.grupa, "wartosci": [w["opis"] for w in o.wartosci]}
+                {"klucz": o.klucz, "nazwa": o.nazwa, "grupa": o.grupa, "wartosci": [w["opis"] for w in o.wartosci],
+                 "domyslnie": o.klucz not in x.reczne}
                 for o in x.osie[0]
             ] if len(x.osie) == 1 else [],
         }  # fmt: skip

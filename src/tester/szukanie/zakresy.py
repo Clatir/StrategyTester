@@ -227,6 +227,11 @@ def wszystkie(d: dict, *, dostepne: Collection[str]) -> tuple[Os, ...]:
     return tuple(o for o, _ in _osie(d, dostepne))
 
 
+def reczne(d: dict, szablon: Szablon, *, dostepne: Collection[str]) -> tuple[Os, ...]:
+    """Axes that fit the template but change the idea, such as the hour of a strategy that is one hour."""
+    return tuple(o for o, reczna in _osie(d, dostepne) if o.grupa in szablon.grupy and reczna)
+
+
 def osie(
     d: dict, szablon: Szablon, *, dostepne: Collection[str], wybor: Mapping[str, Sequence[int]] | None = None
 ) -> tuple[Os, ...]:

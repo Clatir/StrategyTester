@@ -91,6 +91,7 @@ class Przesiewanie:
         self.finalisci = FINALISCI
         self.policzyc = None
         self.blad = None
+        self.reczne = ()
 
     def przesiej(
         self, plan, lata, koszty, zrodlo, *, licznik, dane, pula, folder, postep, przerwij, do_kiedy=None
@@ -166,7 +167,7 @@ def szukanie(tmp_path, monkeypatch):
         for i, n in (("wszystko", "Po trochu wszystkiego"), ("ustawienia", "Dostrój"), ("pora", "Pora"))
     }
     atrapy = {
-        "zakresy": SimpleNamespace(SZABLONY=szablony, osie=_osie),
+        "zakresy": SimpleNamespace(SZABLONY=szablony, osie=_osie, reczne=lambda d, s, *, dostepne: x.reczne),
         "siatka": SimpleNamespace(uloz=_uloz, ile_mozliwych=lambda osie, *, pary: 41 * pary),
         "prowadz": SimpleNamespace(przesiej=x.przesiej),
         "wybor": SimpleNamespace(
@@ -273,6 +274,7 @@ def test_podglad_mowi_wszystko_i_niczego_nie_wpisuje(k, szukanie):
         "nazwa": "Take profit",
         "grupa": "wyjscia",
         "wartosci": ["TP 2 R", "TP 3 R"],
+        "domyslnie": True,
     }
     granica = czas.z_ny("2015-01-01 00:00")
     # Positions may be held for 20 days, so the break between the two parts is longer than a week.
@@ -311,6 +313,22 @@ def test_zle_zlecenie_jest_odrzucone_zanim_cokolwiek_powstanie(k, szukanie, zmia
         o = k.post(adres, json=z)
         assert o.status_code == 422 and czego in o.json()["blad"] and o.json()["pole"] == pole, o.text
     assert k.get("/api/szukanie").json()["pozycje"] == [] and k.get("/api/stan").json()["proby"] == 0
+
+
+def test_os_wylaczona_na_poczatku_dziala_dopiero_po_wybraniu(k, szukanie):
+    dni = {"dni": ["wt"]}
+    szukanie.reczne = (Os("dni", "Dni wejścia", "pora", ({"zmiany": dni, "opis": "tylko wtorek"},)),)
+    szukania._osie.cache_clear()
+    z = {"strategie": [dodaj_strategie(k)], "pary": ["EURUSD"]}
+    p = k.post("/api/szukanie/podglad", json=z).json()
+    assert [(o["klucz"], o["domyslnie"]) for o in p["osie"]][-1] == ("dni", False)
+    assert all(o["domyslnie"] for o in p["osie"][:-1]) and p["konfiguracji"] == 1 + sum(
+        len(o["wartosci"]) for o in p["osie"][:-1]
+    )
+    id_ = zamow(k, id=z["strategie"][0], osie={"dni": [0]})
+    az_stan(k, id_, "gotowe")
+    assert [x.opis for x in szukanie.wolania[-1].plan] == ["bez zmian", "tylko wtorek"]
+    assert k.get(f"/api/szukanie/{id_}").json()["zlecenie"]["osie"] == {"dni": [0]}
 
 
 def test_wybrane_wartosci_trafiaja_do_planu_i_do_wyniku(k, szukanie):

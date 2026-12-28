@@ -15,8 +15,8 @@ Pola `strategie`, `pary`, `od`, `do`, `koszty`, `ziarno` mają ten sam zapis i t
 
 | Zapytanie | Odpowiedź |
 |---|---|
-| `GET /api/szukanie` | `{"szablony": [{"id", "nazwa", "opis", "wlasny": bool}], "domyslne": ZLECENIE, "limity": {"konfiguracje": [500, 2000], "maks": 5000}, "pozycje": [POZYCJA]}`, najnowsze na końcu |
-| `POST /api/szukanie/podglad` | `{"konfiguracji", "mozliwych", "nowych_prob", "sekund", "lata": {"przesiew": [od, do], "sprawdzian": [od, do]}, "ostrzezenia": [str], "osie": [{"klucz", "nazwa", "grupa", "wartosci": [str]}]}`; `osie` tylko dla jednej strategii, inaczej `[]` |
+| `GET /api/szukanie` | `{"szablony": [{"id", "nazwa", "opis", "wlasny": bool}], "domyslne": ZLECENIE, "limity": {"konfiguracje": [500, 2000], "maks": 5000}, "pozycje": [POZYCJA], "nieczytelne": [...]}`, najnowsze na końcu. Własny szablon ma też `zlecenie`, a `nieczytelne` to uszkodzone pliki przeszukiwań |
+| `POST /api/szukanie/podglad` | `{"konfiguracji", "mozliwych", "nowych_prob", "sekund", "lata": {"przesiew": [od, do], "sprawdzian": [od, do]}, "ostrzezenia": [str], "osie": [{"klucz", "nazwa", "grupa", "wartosci": [str], "domyslnie": bool}]}`; `osie` tylko dla jednej strategii, inaczej `[]`. `domyslnie: false`: szablon jej nie rusza, ale użytkownik może ją włączyć |
 | `POST /api/szukanie` | `{"id": str}` |
 | `POST /api/szukanie/{id}/wstrzymaj`, `/wznow`, `/ukryj` | `{"ok": true}` |
 | `DELETE /api/szukanie/{id}` | tylko pozycja, która jeszcze nie ruszyła |
@@ -27,7 +27,7 @@ Pola `strategie`, `pary`, `od`, `do`, `koszty`, `ziarno` mają ten sam zapis i t
 
 `POZYCJA` = `{"id", "nazwa", "stan": "czeka" | "trwa" | "wstrzymane" | "gotowe" | "blad", "etap": str, "policzone": int, "wszystkich": int, "zostalo_s": int | null, "komunikat": str | null, "naglowek": str | null, "kiedy": s}`.
 
-`WYNIK` = `{"format": 1, "id", "nazwa", "kiedy", "dane": "syntetyczne" | "prawdziwe" (jak w wyniku testu), "zlecenie": ZLECENIE, "lata": {...}, "podstawy": [{"id", "nazwa"}], "planowano": int, "policzono": int, "werdykt": {"naglowek": str, "notatka": str | null}, "przypadek": {"p": 0–1, "na_100": int} | null, "finalisci": [FINALISTA], "konfiguracje": {kolumna: [...]}, "kod_zasad", "skroty_danych": {para: str}}`.
+`WYNIK` = `{"format": 1, "id", "nazwa", "kiedy", "dane": "syntetyczne" | "prawdziwe", "zlecenie": ZLECENIE, "lata": {...}, "podstawy": [{"id", "nazwa"}], "planowano": int, "policzono": int, "werdykt": {"naglowek": str, "notatka": str | null}, "przypadek": {"p": 0–1, "na_100": int} | null, "finalisci": [FINALISTA], "konfiguracje": {kolumna: [...]}, "kod_zasad", "skroty_danych": {para: str}}`.
 `FINALISTA` = `{"nr", "opis", "wynik_id", "wynik_nr", "przesiew": MIARA, "sprawdzian": MIARA, "werdykt": str, "sciagnieta": R, "sasiedzi": {"na_plusie", "wszystkich"}, "lata": {"na_plusie", "wszystkich"}}`.
 Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `n`, `srednia`, `dol`, `gora`, `trafnosc`, `powod` (null = finalista). Gdy `n` = 0, miary są null.
 
@@ -42,7 +42,7 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - Najpierw podstawy, potem pojedyncze zmiany, potem losowe połączenia 2–4 zmian z ziarna. Strategie idą na przemian. Pełna siatka zmieniałaby prawie wszystko naraz i nie byłoby z czym jej porównać. Mała siatka wychodzi w całości.
 - Jedna oś to jeden klucz w `zmiany`. Klucze `sl.granice`, `tp.granice`, `kontekst.0.klocek`, `kontekst.dodaj` i `potwierdzenie.dodaj` rozumie tylko `zakresy.zmien`, a `badanie.rozwin` nie.
 - Najwyżej jeden nowy albo podmieniony klocek na konfigurację. Dodane potwierdzenie wydłuża ważność sygnału do co najmniej 3 świec, bo inaczej nie zdążyłoby przyjść.
-- Osie zegara (godziny, minuty) i wyjścia bez skutku przy danym TP są wyłączone domyślnie. Ekran poznaje je z różnicy `wszystkie()` i `osie()`.
+- Osie zegara (godziny, minuty) i wyjścia bez skutku przy danym TP są wyłączone domyślnie. Podgląd podaje je z `domyslnie: false` (`zakresy.reczne`), a włącza je tylko użytkownik.
 - `mozliwych` to górna granica: część połączeń odrzuca `wczytaj`.
 
 **Przesiew (`prowadz`, `pracownik`)**
@@ -60,3 +60,11 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 ## Pułapki
 - `OPENBLAS` z czterema wątkami na zajętej maszynie liczy `przypadek` kilka razy dłużej niż z jednym.
 - Finalistów może być 0: wtedy wszystkie konfiguracje mają powód, a werdykt mówi to wprost.
+
+## Kolejka (`web/szukania.py`)
+- Jeden wątek liczy jedno przeszukiwanie naraz. Po starcie programu wznawia niedokończone, chyba że zostały wstrzymane ręcznie. Po ręcznym wstrzymaniu następne czeka 60 s, żeby dało się uruchomić zwykły test.
+- `plan.json` trzyma pełne definicje, więc wznowienie nie zależy od `uloz`. „Policzone” liczy tylko pełne transze, bo reszta policzy się jeszcze raz.
+- Zmiana cen albo zasad w przerwie: liczenie rusza od nowa, z komunikatem.
+- Własny szablon pamięta wartości słowami, bo ten sam numer w innej strategii znaczy co innego.
+- Finaliści jeszcze niepoliczeni wchodzą do poprawki Holma jako p = 1 (`wykonaj(..., inne=…)`).
+- `/ukryj` przyjmuje też `{"ukryty": false}`.
