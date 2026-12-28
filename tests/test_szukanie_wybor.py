@@ -225,7 +225,7 @@ PRAWDZIWE = podziel_lata(czas.z_ny("2009-09-25 00:00"), czas.z_ny("2021-01-08 00
 
 @pytest.mark.parametrize(("werdykty", "tekst"), [
     (["Brak przewagi", "Obiecująca", "Za mało danych"],
-     "Znaleziono: 1 z 3 finalistów jest „Obiecująca”. Wynik utrzymał się w latach 2015–2020, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf."),
+     "Znaleziono: ocenę „Obiecująca” ma 1 z 3 finalistów. Wynik utrzymał się w latach 2015–2020, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf."),
     (["Brak przewagi", "Za mało danych"],
      "Nic nie przeszło sprawdzianu. Najlepsze z 500 konfiguracji zarabiały w latach 2009–2014, ale nie wykazały przewagi w latach 2015–2020. Tak kończy się większość przeszukiwań."),
     ([],

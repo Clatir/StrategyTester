@@ -196,7 +196,7 @@ def werdykt(werdykty: Sequence[str], *, planowano: int, policzono: int, lata: La
     wczesniej, pozniej = slownie(lata.przesiew), slownie(lata.sprawdzian)
     k = list(werdykty).count(ocena.OBIECUJACA)
     if k:
-        w = f"Znaleziono: {k} z {len(werdykty)} finalistów jest „{ocena.OBIECUJACA}”. Wynik utrzymał się w latach {pozniej}, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf."
+        w = f"Znaleziono: ocenę „{ocena.OBIECUJACA}” ma {k} z {len(werdykty)} finalistów. Wynik utrzymał się w latach {pozniej}, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf."
     elif werdykty:
         w = f"Nic nie przeszło sprawdzianu. Najlepsze z {policzono} konfiguracji zarabiały w latach {wczesniej}, ale nie wykazały przewagi w latach {pozniej}. Tak kończy się większość przeszukiwań."
     else:

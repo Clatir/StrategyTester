@@ -27,7 +27,7 @@ const OSIE = [
 ];
 const DOMYSLNE = { strategie: 'wszystkie', szablon: 'wszystko', osie: null, limit: { konfiguracje: 2000, minuty: null }, pary: null, pary_osobno: false, ziarno: 0, finalistow: 3 };
 const NAGLOWKI = {
-  dobry: 'Znaleziono: 1 z 3 finalistów jest „Obiecująca”. Wynik utrzymał się w latach 2015–2017, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf.',
+  dobry: 'Znaleziono: ocenę „Obiecująca” ma 1 z 3 finalistów. Wynik utrzymał się w latach 2015–2017, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf.',
   zly: 'Nic nie przeszło sprawdzianu. Najlepsze z 500 konfiguracji zarabiały w latach 2012–2014, ale nie wykazały przewagi w latach 2015–2017. Tak kończy się większość przeszukiwań.',
   brak: 'Nie było czego sprawdzać. Żadna z 500 konfiguracji nie zarobiła po kosztach w latach 2012–2014 przy wystarczającej liczbie transakcji.',
 };
