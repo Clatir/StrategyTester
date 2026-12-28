@@ -57,9 +57,7 @@ def _pierwsza_od(cel, t, godz, wolno, godzin):
     for a in range(cel.shape[0]):
         for b in range(cel.shape[1]):
             m = -(-cel[a, b] // 60) - od
-            while m < 0:
-                m += 1440
-            w[a, b] = siatka[m] if m < len(siatka) else brak
+            w[a, b] = siatka[m] if 0 <= m < len(siatka) else brak
             if w[a, b] == brak:
                 w[a, b] = nastepna[(od + m) // 60 % godzin]
     return w
