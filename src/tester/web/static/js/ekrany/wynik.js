@@ -363,7 +363,7 @@ function okna(s) {
   ];
 }
 
-const granicePoziomu = ({ min, max, poza }) => (min || max
+const granicePoziomu = ({ min, max, poza } = {}) => (min || max
   ? `${[min && `od ${liczba(min, 0, 2)}`, max && `do ${liczba(max, 0, 2)}`].filter(Boolean).join(' ')} pipsów, ${poza === 'pomin' ? 'poza nimi bez transakcji' : 'poza nimi przesuwany do granicy'}`
   : 'brak');
 

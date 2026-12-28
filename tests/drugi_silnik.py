@@ -323,6 +323,9 @@ def _sprawdz_warunki(numer, zlecenie, i, m, cena, stany):
         if zlecenie.get("sl_pomin", False):
             return POZA_GRANICAMI
         sl = cena - kier * granica
+        # The other side of the market is a whole spread away from the entry price in every minute.
+        if granica <= 2 * m.pol_spreadu + 1e-9:
+            return CENA_ZA
     # Checked again, because a stop pulled closer can end up inside the spread.
     if _za_sl(kier, otwarcie, cena, sl):
         return CENA_ZA

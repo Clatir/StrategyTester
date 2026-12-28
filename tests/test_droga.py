@@ -1,6 +1,7 @@
 """One simple strategy all the way from synthetic candles to the report."""
 
 import json
+import re
 from dataclasses import fields
 from pathlib import Path
 
@@ -199,7 +200,10 @@ def test_granice_sl_i_tp_w_definicji():
     assert (s.slownik()["sl"], s.slownik()["tp"]) == (sl, tp) and wczytaj(s.slownik()) == s
     assert skrot_definicji(s.slownik()) != skrot_definicji(d)
     opis = opisz(s)
-    assert ", nie bliżej niż 10 i nie dalej niż 30 pipsów. TP: 2 × ryzyko. " in opis
+    assert (
+        "Gdy SL wypada bliżej niż 10 albo dalej niż 30 pipsów od wejścia, przesuwam go do tej granicy."
+        in opis
+    )
     assert "Gdy TP wypada dalej niż 62,5 pipsów od wejścia, nie ma transakcji." in opis
     assert "Gdy SL wypada bliżej niż 5 albo dalej niż 9 pipsów od wejścia, nie ma transakcji." in opisz(
         z(sl={"typ": "atr", "razy": 1, "min": 5, "max": 9, "poza": "pomin"})
@@ -229,6 +233,60 @@ def test_granic_tp_nie_mozna_podac_bez_tp():
             wczytaj({**d, "tp": {"typ": typ, "min": 10}})
     # The version without its signal is made by the program, so it has to be accepted.
     assert wczytaj({**d, "tp": {"typ": "sygnal", "min": 10}}, ablacja=True).tp["min"] == 10
+
+
+def test_opis_granic_nie_obiecuje_za_duzo():
+    """A bound stands in a sentence of its own, and a target from the chart does not follow a moved stop."""
+
+    def opis(nazwa, **x):
+        return opisz(wczytaj({**strategia(nazwa).slownik(), **x}))
+
+    sl = {"sl": {"typ": "sygnal", "min": 40}}
+    zostaje = "TP z wykresu zostaje wtedy na swoim miejscu, więc stosunek zysku do ryzyka może być inny niż w opisie."
+    ile = 0
+    for p in STRATEGIE.glob("*.*-*.json"):
+        s = strategia(p.stem)
+        tp = s.sygnal.klocek.opis_poziomu("tp", s.sygnal.ustawienia)
+        if s.tp["typ"] != "sygnal" or tp.startswith("brak"):
+            continue
+        z_wykresu = not re.match(r"[\d.]+ ?(× ryzyko|R)", tp)
+        assert (zostaje in opis(p.stem, **sl)) == z_wykresu, p.stem
+        ile += z_wykresu
+    assert ile > 3
+    assert zostaje not in opis(
+        "9.4-ict-kierunek-dnia-i-cel", sl={"typ": "sygnal", "max": 40, "poza": "pomin"}
+    )
+    assert zostaje not in opis("9.4-ict-kierunek-dnia-i-cel", **sl, tp={"typ": "r", "razy": 2})
+    okragle = opis("7.11-okragle-poziomy", tp={"typ": "sygnal", "max": 40})
+    assert (
+        "zamykam pozycję." in okragle
+        and "Gdy TP wypada dalej niż 40 pipsów od wejścia, przesuwam go do tej granicy." in okragle
+    )
+
+
+def test_najmniejszy_sl_nie_udaje_zmiany_przy_kroczacym_sl():
+    """The trailing stop starts where the signal put it, so a wider one would change nothing but the R."""
+    sl = {"typ": "sygnal", "min": 100}
+    d = strategia("8.2-supertrend").slownik()
+    for typ in (sl, {"typ": "atr", "razy": 2, "min": 100}):
+        with pytest.raises(ZlaStrategia, match=r"^SL: .*kroczący SL"):
+            wczytaj({**d, "sl": typ})
+    for dobre in (
+        {"sl": {**sl, "poza": "pomin"}}, {"sl": {"typ": "sygnal", "max": 100}},
+        {"sl": sl, "tp": {"typ": "r", "razy": 2}},
+    ):  # fmt: skip
+        wczytaj({**d, **dobre})
+    assert wczytaj({**d, "sl": sl}, ablacja=True).sl == sl
+    c = strategia("7.12-pierwsze-cofniecie").slownik()
+    wczytaj({**c, "sl": sl})
+    with pytest.raises(ZlaStrategia, match="kroczący SL"):
+        wczytaj(
+            {
+                **c,
+                "sl": sl,
+                "sygnal": {**c["sygnal"], "ustawienia": {**c["sygnal"]["ustawienia"], "kroczacy": 5}},
+            }
+        )
 
 
 def test_granice_dzialaja_w_calej_drodze():

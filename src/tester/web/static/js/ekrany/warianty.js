@@ -61,9 +61,11 @@ export function zGranicami(nowy, stary) {
 /** Smallest and largest distance in pips. They live in the level itself and leave it when the field is empty. */
 export function granice(x, { etykieta, idp, droga, liczbaPole, zmiana, krok }) {
   if (x.typ === 'kontekst') return null;
+  // the saved order of the fields, so that a bound typed back is not taken for a change
+  const uloz = () => { for (const k of [...GRANICE, 'poza'].filter((g) => g in x)) { const v = x[k]; delete x[k]; x[k] = v; } };
   const poza = pole(`Gdy ${etykieta} wypada poza`, el('select', {
     id: `${idp}-poza`, value: x.poza || 'przesun', 'data-droga': `${droga}.poza`,
-    onchange: (e) => { if (e.target.value === 'pomin') x.poza = 'pomin'; else delete x.poza; zmiana(krok); },
+    onchange: (e) => { if (e.target.value === 'pomin') x.poza = 'pomin'; else delete x.poza; uloz(); zmiana(krok); },
   }, el('option', { value: 'przesun' }, 'przesuń do granicy'), el('option', { value: 'pomin' }, 'nie wchodź')));
   const pokaz = () => { poza.hidden = !GRANICE.some((k) => k in x); };
   pokaz();
@@ -71,6 +73,7 @@ export function granice(x, { etykieta, idp, droga, liczbaPole, zmiana, krok }) {
     GRANICE.map((k, i) => pole(`${etykieta} ${i ? 'najwięcej' : 'najmniej'} pipsów`, liczbaPole({ min: 1, maks: 5000, krok: 1, puste: true }, x[k], (v) => {
       if (v === undefined) delete x[k]; else x[k] = v;
       if (!GRANICE.some((g) => g in x)) { delete x.poza; poza.querySelector('select').value = 'przesun'; }
+      uloz();
       pokaz();
     }, { id: `${idp}-${k}`, nazwa: `granice ${etykieta}`, droga: `${droga}.${k}`, placeholder: 'brak' }))),
     poza,

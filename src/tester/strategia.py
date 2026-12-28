@@ -169,11 +169,11 @@ def _granice(x: dict, nazwa: str) -> dict:
     return {**w, "poza": "pomin"} if w and poza == "pomin" else w
 
 
-def opis_granic(x: dict) -> str:
-    """„nie bliżej niż 10 i nie dalej niż 30 pipsów”, or nothing."""
-    slowa = ("nie bliżej niż", "nie dalej niż") if x.get("poza") != "pomin" else ("bliżej niż", "dalej niż")
+def opis_granic(x: dict, *, poza: bool) -> str:
+    """„bliżej niż 10 albo dalej niż 30 pipsów” (`poza`) or „nie bliżej niż 10 i nie dalej niż 30 pipsów”."""
+    slowa = ("bliżej niż", "dalej niż") if poza else ("nie bliżej niż", "nie dalej niż")
     w = [f"{s} {x[k]:g}" for s, k in zip(slowa, GRANICE, strict=True) if k in x]
-    return f"{(' albo ' if x.get('poza') == 'pomin' else ' i ').join(w)} pipsów" if w else ""
+    return f"{(' albo ' if poza else ' i ').join(w)} pipsów" if w else ""
 
 
 def _trzymanie(x: object) -> Trzymanie:
@@ -247,11 +247,21 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
         tp["typ"] == "kontekst" or (tp["typ"] == "sygnal" and _bez_tp(sygnal))
     ):  # fmt: skip
         raise ZlaStrategia("TP: ta strategia nie ma TP, więc nie ma czego ograniczać. Usuń granice albo wybierz TP jako mnożnik × ryzyko.")  # fmt: skip
+    sl = _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL")
+    k = sygnal.klocek.kroczacy
+    # The trailing stop would close the trade where it always did, and only 1R would grow.
+    if (
+        "min" in sl
+        and sl.get("poza") != "pomin"
+        and tp["typ"] == "sygnal"
+        and k
+        and k(sygnal.ustawienia)
+        and not ablacja
+    ):
+        raise ZlaStrategia("SL: ta strategia ma kroczący SL, który od początku stoi tam, gdzie SL z sygnału, więc „najmniej” go nie odsunie. Wybierz „nie wchodź” albo TP jako mnożnik × ryzyko.")  # fmt: skip
     return Strategia(
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
-        (ile, waz["interwal"]), _scal(godziny),
-        _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL"),
-        tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
+        (ile, waz["interwal"]), _scal(godziny), sl, tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
     )  # fmt: skip
 
 
@@ -336,13 +346,14 @@ def opisz(s: Strategia) -> str:
     }[s.tp["typ"]]()  # fmt: skip
     if s.trzymanie.weekend:
         tp = tp.removesuffix(", trzymam do piątku")  # how long it stays open is said below
-    przesuwane = [
-        f", {g}" if (g := opis_granic(x)) and x.get("poza") != "pomin" else "" for x in (s.sl, s.tp)
-    ]
-    zdania.append(f"SL: {sl}{przesuwane[0]}. TP: {tp}{przesuwane[1]}.")
+    zdania.append(f"SL: {sl}. TP: {tp}.")
     for nazwa, x in (("SL", s.sl), ("TP", s.tp)):
-        if x.get("poza") == "pomin":
-            zdania.append(f"Gdy {nazwa} wypada {opis_granic(x)} od wejścia, nie ma transakcji.")
+        if g := opis_granic(x, poza=True):
+            skutek = "nie ma transakcji" if x.get("poza") == "pomin" else "przesuwam go do tej granicy"
+            zdania.append(f"Gdy {nazwa} wypada {g} od wejścia, {skutek}.")
+        # A target that is a multiple of the risk moves together with the stop. One from the chart does not.
+        if nazwa == "SL" and g and x.get("poza") != "pomin" and s.tp["typ"] == "sygnal" and not re.match(r"brak|[\d.]+ ?(× ryzyko|R)", tp):  # fmt: skip
+            zdania.append("TP z wykresu zostaje wtedy na swoim miejscu, więc stosunek zysku do ryzyka może być inny niż w opisie.")  # fmt: skip
     if p.get("min_sl"):
         zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")
     dni = f"{s.trzymanie.dni} {odmien(s.trzymanie.dni, 'dzień', 'dni', 'dni')}"

@@ -112,16 +112,17 @@ def opis_zmian(d: dict, zmiany: dict, podstawa: dict) -> str:
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
             jak = "× ATR(14)" if sciezka == "sl" else "R"
-            granice = opis_granic(v)
-            if granice:
-                granice = f", bez transakcji, gdy {granice}" if v.get("poza") == "pomin" else f", {granice}"
-            elif set(podstawa.get(sciezka, {})) & set(GRANICE):
+            x = {k: y for k, y in v.items() if y is not None}
+            pomin = x.get("poza") == "pomin"
+            if granice := opis_granic(x, poza=pomin):
+                granice = f", bez transakcji, gdy {granice}" if pomin else f", {granice}"
+            elif x["typ"] != "kontekst" and set(podstawa.get(sciezka, {})) & set(GRANICE):
                 granice = ", bez granic"
             czesci[
                 (
-                    f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal"
-                    else "wyjście z końcem kontekstu zamiast TP" if v["typ"] == "kontekst"
-                    else f"{sciezka.upper()} {v['razy']:g} {jak}"
+                    f"{sciezka.upper()} według sygnału" if x["typ"] == "sygnal"
+                    else "wyjście z końcem kontekstu zamiast TP" if x["typ"] == "kontekst"
+                    else f"{sciezka.upper()} {x['razy']:g} {jak}"
                 ).replace(".", ",") + granice.replace(".", ",")
             ] = []  # fmt: skip
         elif sciezka.endswith(".interwal") and (rola := sciezka.split("."))[0] in (

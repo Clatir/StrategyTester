@@ -57,7 +57,7 @@ export function ogloś(tekst) {
 /** Marks one field as wrong, with the reason under it. An empty text clears the mark. */
 export function bladPola(kontrolka, tekst) {
   const id = `${kontrolka.id}-blad`;
-  const miejsce = kontrolka.closest('.pole, .zmiana, fieldset') || kontrolka.parentElement;
+  const miejsce = kontrolka.closest('.pole, .zmiana, .wariant, fieldset') || kontrolka.parentElement;
   // the field may be a part of a view that is not on the page yet
   let opis = miejsce?.querySelector(`[id="${CSS.escape(id)}"]`);
   const inne = (kontrolka.getAttribute('aria-describedby') || '').split(' ').filter((x) => x && x !== id);

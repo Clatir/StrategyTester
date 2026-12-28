@@ -483,6 +483,15 @@ def test_szerszy_sl_nie_ozywia_sygnalu_ktory_juz_przegral():
     assert bieg(d, zlec(sl=1.0990, sl_max=P)).odrzucone["cena za SL lub TP"] == 1
 
 
+def test_sl_przesuniety_w_glab_spreadu_odrzuca_tez_zlecenie_limit():
+    # Ask comes down to the limit within the minute, when bid is 3 pips lower: a stop 2 or 3 pips away
+    # has already been passed there, one 4 pips away has not.
+    d = m1_z_cen(WTOREK, [(1.1010, 1.1010, 1.0990, 1.0992), *plasko(1.0992, 3)])
+    for sl_max, wchodzi in ((2, False), (3, False), (4, True)):
+        w = bieg(d, zlec(limit=1.1, sl=1.0980, sl_max=sl_max * P), koszty=Koszty(spread={"EURUSD": 3.0}))
+        assert (w.odrzucone["cena za SL lub TP"] == 0) == wchodzi == bool(len(w) or w.otwarta_od), sl_max
+
+
 def test_sprzeczne_granice_sa_bledem():
     with pytest.raises(ValueError, match="większa niż największa"):
         bieg(ruch(1), zlec(sl=1.0990, sl_min=20 * P, sl_max=10 * P))

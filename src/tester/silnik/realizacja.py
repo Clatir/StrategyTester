@@ -110,6 +110,9 @@ def _wejscie(
             return -1, POZA, nan, nan, nan, nan
         ryzyko = min(max(ryzyko, sl_min), sl_max)
         sl = cena - k * ryzyko
+        # A limit order fills later than at the open, but always a whole spread away from the closing side.
+        if ryzyko <= d_bid[i] + d_ask[i] + EPS:
+            return -1, ZLE_CENY, nan, nan, nan, nan
     if tp_typ == DYSTANS:
         tp1, tp2 = cena + k * tp1, cena + k * tp2
     elif tp_typ == R:

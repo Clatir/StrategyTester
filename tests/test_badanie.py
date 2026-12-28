@@ -647,6 +647,14 @@ def test_wariant_moze_zmienic_granice_sl_i_tp():
         "SL 1,5 × ATR(14), bez transakcji, gdy dalej niż 20,5 pipsów",
         "SL według sygnału, bez granic", "TP 2 R, nie bliżej niż 15 pipsów",
     )  # fmt: skip
+    # An empty bound means the same as in the strategy itself, and an exit without a TP has none to lose.
+    b = rozwin({**d, "tp": {"typ": "r", "razy": 2, "max": 50}}, [
+        {"sl": {"typ": "sygnal", "min": None, "max": 30}}, {"tp": {"typ": "kontekst"}},
+    ])  # fmt: skip
+    assert b.opisy[1:] == (
+        "SL według sygnału, nie dalej niż 30 pipsów",
+        "wyjście z końcem kontekstu zamiast TP",
+    )
 
 
 def test_wariant_opisany_slowami_edytora():

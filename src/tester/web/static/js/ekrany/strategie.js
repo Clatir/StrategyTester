@@ -122,6 +122,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       ostatnie = teraz;
       wrociloZeSzkicu = false;
       bladZapisu.textContent = '';
+      // a reason that belongs to several fields at once is checked only by the program, at the next save
+      for (const k of edytor.querySelectorAll('[aria-invalid]:not(input, select, textarea)')) bladPola(k, '');
       zapamietaj(kluczSzkicu(), brudny() ? { d } : null);
       zaznaczSzkic();
     }

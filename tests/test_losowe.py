@@ -15,6 +15,7 @@ from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
 from tester.silnik import losowe as modul
 from tester.silnik.losowe import _wolno_wejsc, losowe
 from tester.silnik.stale import DYSTANS
+from tester.strategia import wczytaj
 
 OD = z_ny("2020-01-05 17:00")
 
@@ -47,10 +48,13 @@ def policz(dane, s, w, koszty=None, **k):
     )  # fmt: skip
 
 
-def test_wejscie_w_tej_samej_minucie_daje_wynik_silnika(dane):
+@pytest.mark.parametrize(
+    "granice", [{}, {"sl": {"typ": "sygnal", "min": 15, "max": 25}, "tp": {"typ": "sygnal", "max": 30}}]
+)
+def test_wejscie_w_tej_samej_minucie_daje_wynik_silnika(dane, granice):
     """With the original minutes as the only candidates both ways of computing have to agree."""
     s = strategia("5.2-fibo-w-trendzie")
-    s = type(s)(**{**s.__dict__, "kontekst": (), "potwierdzenie": (), "godziny": ()})
+    s = type(s)(**{**s.__dict__, "kontekst": (), "potwierdzenie": (), "godziny": (), **granice})
     w = policz_pare(s, dane, Koszty())
     x = w.transakcje
     maski = {k: np.isin(dane.t, x.wejscie_t[x.kier == k]) for k in (1, -1)}
@@ -58,6 +62,21 @@ def test_wejscie_w_tej_samej_minucie_daje_wynik_silnika(dane):
     r = policz(dane, s, w, maski=maski, ile=300)
     for i in range(len(x)):  # its own minute has to be among the draws
         assert np.isclose(r[i], x.r[i], atol=1e-9).any()
+
+
+def test_losowe_dostaja_sl_po_przesunieciu(dane, monkeypatch):
+    """The order still holds the stop of the signal; a random trade has to risk what the real one did."""
+    zebrane = {}
+    monkeypatch.setattr(
+        pracownik, "losowe", lambda _, x, *__, **k: zebrane.update(x=x) or np.zeros((len(x), k["ile"]))
+    )
+    d = strategia("5.2-fibo-w-trendzie").slownik()
+    d |= {"kontekst": [], "potwierdzenie": [], "sl": {"typ": "sygnal", "min": 40}}
+    w = policz_pare(wczytaj(d, ablacja=True), dane, Koszty())
+    p = Praca("losowe", d, Koszty(), wejscia={"EURUSD": w.transakcje.wejscie_t})
+    pracownik.policz(lambda _: dane, Zadanie("EURUSD", (p,), OD, dane.wiedza_do, OD, 5))
+    x = zebrane["x"]
+    assert len(x) > 5 and (abs(x.wejscie - x.sl) / dane.pip > 40 - 1e-6).all()
 
 
 def minuty(dane, s, w, monkeypatch, **k):
