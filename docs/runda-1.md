@@ -30,6 +30,9 @@ Zlecenie może mieć znacznik „po TP1 SL przechodzi na cenę wejścia”. Dzia
 ### Wyjście, gdy kończy się kontekst
 Zamiast TP strategia może wychodzić wtedy, gdy przestaje być spełniony jej kontekst, na przykład kierunek z ostatnich miesięcy. Losowe strategie trzymają wtedy pozycję tyle samo czasu, ile trzymałaby prawdziwa, bez patrzenia na kontekst. Inaczej wchodziłyby tylko w ten sam kierunek i porównanie sprawdzałoby samą chwilę wejścia.
 
+### Znane ograniczenie
+Na cenach bez przewagi błąd średniej w 9.1 i 9.3 wychodzi o ok. 5–10% mniejszy od prawdziwego rozrzutu. Przedział jest więc odrobinę za wąski, a wynik tuż nad zerem trzeba czytać jak wynik na granicy. Zmierzyliśmy to przed wynikiem na 111 zestawach sztucznych cen.
+
 ## Strategie
 | Nr | Nazwa | Skąd | Co ją obali |
 |---|---|---|---|
