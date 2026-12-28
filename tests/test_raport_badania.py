@@ -82,6 +82,26 @@ def test_raport_podaje_dsr_i_mowi_z_czym_porownano_sygnal():
     assert "porównanie z losowymi chwilami wejścia" not in raport_badania.html(w)
 
 
+def test_tabela_klockow_mowi_gdzie_pomogl_i_ile_wychodzi_z_przypadku():
+    w = maly_wynik((20, 0.4), (30, 0.1))
+    for s, nazwa, slowa in zip(
+        w["strategie"],
+        ("7.15 Przed Fed", "6.1 Wybicie"),
+        ("poprawia wynik", "bez wyraźnego wpływu"),
+        strict=True,
+    ):
+        s["nazwa"] = nazwa
+        s["wklad"] = [{
+            "rola": "kontekst", "klocek": "trend", "interwal": "D", "losowo": False, "bez_srednia": 0.0, "bez_n": 90,
+            "roznica": {"srednia": 0.1, "od": -0.1, "do": 0.3, "p": 0.2}, "ocena": slowa,
+        }]  # fmt: skip
+    t = raport_badania.html(w)
+    t = t[t.index("Co wnosi każdy klocek") : t.index("Każda strategia osobno")]
+    assert "Ocen jest 2" in t and "ok. 0,1" in t
+    assert "<td class=tekst>poprawia: 7.15</td>" in t and "6.1" not in t
+    assert t.index("poprawia wynik</th>") < t.index("bez wyraźnego wpływu</th>")
+
+
 def test_zero_nie_ma_znaku():
     assert [raport_badania.r(x) for x in (-0.004, 0.0, 0.006, -0.2, None)] == [
         "0,00R",
