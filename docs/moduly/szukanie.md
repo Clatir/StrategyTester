@@ -36,3 +36,27 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - `siatka.uloz(podstawy, osie, pary, *, pary_osobno, limit, ziarno) -> tuple[Konfiguracja, ...]`, `siatka.ile_mozliwych(osie, *, pary) -> int`. `podstawy`: definicje, `osie`: krotka osi dla każdej podstawy. Kolejność jest stała: plan z limitem n to początek planu z limitem 2n.
 - `prowadz.przesiej(plan, lata, koszty, zrodlo, *, licznik, dane, pula, folder, postep, przerwij, do_kiedy=None) -> Przesiew`; argumenty jak w `badanie.Liczenie`, `do_kiedy` (sekundy zegara) zatrzymuje między transzami.
 - `wybor.podsumuj(x, plan, lata, *, ziarno, ile) -> dict` z polami `przypadek`, `konfiguracje` i `finalisci` (bez `wynik_id`, `wynik_nr`, `sprawdzian`, `werdykt`), `wybor.werdykt(werdykty, *, planowano, policzono, lata) -> str`.
+
+## Reguły
+**Plan (`zakresy`, `siatka`)**
+- Najpierw podstawy, potem pojedyncze zmiany, potem losowe połączenia 2–4 zmian z ziarna. Strategie idą na przemian. Pełna siatka zmieniałaby prawie wszystko naraz i nie byłoby z czym jej porównać. Mała siatka wychodzi w całości.
+- Jedna oś to jeden klucz w `zmiany`. Klucze `sl.granice`, `tp.granice`, `kontekst.0.klocek`, `kontekst.dodaj` i `potwierdzenie.dodaj` rozumie tylko `zakresy.zmien`, a `badanie.rozwin` nie.
+- Najwyżej jeden nowy albo podmieniony klocek na konfigurację. Dodane potwierdzenie wydłuża ważność sygnału do co najmniej 3 świec, bo inaczej nie zdążyłoby przyjść.
+- Osie zegara (godziny, minuty) i wyjścia bez skutku przy danym TP są wyłączone domyślnie. Ekran poznaje je z różnicy `wszystkie()` i `osie()`.
+- `mozliwych` to górna granica: część połączeń odrzuca `wczytaj`.
+
+**Przesiew (`prowadz`, `pracownik`)**
+- Cały wsad trafia do licznika, zanim powstanie pierwsza liczba (T90). Zgodność co do bitu z `badanie` jest liczona na parę; łączna suma dodaje pary alfabetycznie i może różnić się na ostatnich bitach.
+- Strażnik rusza raz, po pierwszym wpisie i przed pierwszą liczbą, na przedstawicielach całej niegotowej części planu. Godziny, dni i trzymanie czyta tylko silnik, więc nie mają przedstawicieli.
+- Limit czasu działa między transzami. Pierwsza transza liczy się zawsze, a gotowe części zostają. Wznowienie zapisuje nowe przebiegi, ale liczba prób przez to nie rośnie.
+- `zrodlo` jest jedno na całe przeszukiwanie i już po `obok.z_obok`.
+
+**Wybór (`wybor`)**
+- `przypadek` liczy test maksimum z błędem liczonym od nowa w każdym losowaniu (T88) i obejmuje tylko konfiguracje z wystarczającą liczbą transakcji. `na_100` jest zaokrąglane w górę.
+- `sciagnieta` traktuje konfiguracje jak niezależne, więc przy podobnych ściąga mocniej, niż trzeba.
+- `sasiedzi` to konfiguracje różniące się jedną osią. Przy `wszystkich` = 0 ekran nie pokazuje tej linii.
+- Lata pisze `slownie`: końcówka roku krótsza niż 60 dni jest pomijana, jak w `badanie.okna_lat`.
+
+## Pułapki
+- `OPENBLAS` z czterema wątkami na zajętej maszynie liczy `przypadek` kilka razy dłużej niż z jednym.
+- Finalistów może być 0: wtedy wszystkie konfiguracje mają powód, a werdykt mówi to wprost.
