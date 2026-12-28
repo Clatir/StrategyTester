@@ -2,6 +2,7 @@
 
 ## 1.2.0 (2026-12-28)
 - Program sam sprawdza, czy wyszła nowa wersja, pobiera ją w tle i instaluje, gdy go zamkniesz. Możesz też kliknąć „Zainstaluj teraz”. Trwającego testu nie przerywa. Wyłącznik jest pod numerem wersji na dole strony.
+- Przerwana albo nieudana instalacja nie psuje już programu. Poprzednia wersja działa, dopóki nowa nie jest gotowa w całości.
 - Strategia może czytać dane spoza wykresu: dwuletnie stopy procentowe pięciu walut i raporty COT o pozycjach dużych graczy. Pobierasz je na ekranie „Dane”, bez klucza.
 - Nowe klocki: zmiana różnicy stóp, wyższa stopa, kurs, który nie nadąża za stopami, i skrajne pozycje z COT. Każda liczba działa dopiero od chwili, w której była opublikowana.
 - Cztery nowe strategie, od 11.1 do 11.4.
