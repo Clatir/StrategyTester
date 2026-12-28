@@ -36,6 +36,10 @@ export const MIARY = {
     nazwa: 'Największe obsunięcie', ile: (s) => (s.n ? -s.obsuniecie : null), pokaz: (s) => r(s.n ? -s.obsuniecie : null, 1),
     opis: (s) => `Największy spadek od szczytu w historii.${Number.isFinite(s.obsuniecie_mozliwe?.p95) ? ` Przy innej kolejności tygodni w 95 na 100 przypadków nie przekraczał ${bezZnaku(s.obsuniecie_mozliwe.p95, 1)}.` : ''}`,
   },
+  stop: {
+    nazwa: 'Kiedy przestać', ile: (s) => s.prog_przerwania, pokaz: (s) => (Number.isFinite(s.prog_przerwania) ? `spadek ponad ${bezZnaku(s.prog_przerwania, 1)}` : BRAK),
+    opis: () => 'W ciągu roku tak duży spadek zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa.',
+  },
   // never shown without the mean: on its own it says nothing about profit
   trafnosc: {
     nazwa: 'Trafność', ile: (s) => s.trafne, pokaz: (s) => (s.n ? `${procent(s.trafne * 100)} przy średnio ${r(s.srednia, 2, 0)}` : BRAK),

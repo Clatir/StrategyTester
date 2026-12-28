@@ -70,7 +70,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
 
   // --- the editor's own frame: built once, so the focus and the texts do not jump
 
-  const listaMiejsce = el('ul', { class: 'lista-strategii' });
+  const listaMiejsce = el('ul', { class: 'lista-strategii', onscroll: () => { if (listaMiejsce.isConnected) widokListy.gora = listaMiejsce.scrollTop; } });
   const edytor = el('div', {});
   const opisMiejsce = el('div', { class: 'opis-tekst', 'aria-live': 'polite', tabindex: 0, role: 'region', 'aria-label': 'Opis całej strategii' });
   const bladZapisu = el('p', { class: 'blad', role: 'alert' });
@@ -663,14 +663,13 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   });
   pilnuj.observe(panel);
 
-  let kolumna;
   const nieMa = wybrana && wybrana !== 'nowa' && !strategie.some((s) => s.id === wybrana);
   wymien(miejsce,
     el('h1', { tabindex: -1 }, 'Strategie'),
     nieMa ? el('p', { class: 'uwaga', role: 'status' }, 'Nie ma już tej strategii na liście. Pokazuję inną.') : null,
     nieczytelne(zlePliki, { co: 'strategie', jeden: 'Nie wczytano 1 pliku strategii.', wiele: 'Nie wczytano plików strategii', uwaga: 'Pozostałe działają. Popraw plik albo wyjmij go z folderu.' }),
     el('div', { class: 'strategie' },
-      kolumna = el('div', { class: 'blok lista-kolumna', onscroll: () => { if (kolumna.isConnected) widokListy.gora = kolumna.scrollTop; } },
+      el('div', { class: 'blok lista-kolumna z-lista' },
         el('div', { class: 'przyciski' },
           el('a', { class: 'przycisk', href: '#/strategie/nowa', id: 'nowa' }, 'Nowa strategia'),
           el('button', { type: 'button', onclick: () => plik.click() }, 'Wczytaj z pliku'), plik),
@@ -690,8 +689,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     wczytajDo(!nieMa && wybrana ? wybrana : (strategie.find((s) => s.id === ost) || strategie[0])?.id);
     if (nieMa) ctx.zastap(id ? `#/strategie/${id}` : '#/strategie/nowa');
   }
-  kolumna.scrollTop = widokListy.gora;
-  wWidoku(kolumna, listaMiejsce.querySelector('.wybrana'));
+  listaMiejsce.scrollTop = widokListy.gora;
+  wWidoku(listaMiejsce, listaMiejsce.querySelector('.wybrana'));
 
   return {
     zapisz, cofnij,

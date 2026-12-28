@@ -104,7 +104,7 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   await strona.fill('#szukaj-strategii', '');
   await strona.reload();
   await gotowe(strona);
-  warunek(await strona.evaluate(() => { const [a, b] = ['.lista-kolumna', '.lista-strategii .wybrana'].map((x) => document.querySelector(x).getBoundingClientRect()); return b.top >= a.top && b.bottom <= a.bottom; }), 'otwarta strategia jest widoczna na długiej liście');
+  warunek(await strona.evaluate(() => { const [a, b] = ['.lista-strategii', '.lista-strategii .wybrana'].map((x) => document.querySelector(x).getBoundingClientRect()); return b.top >= a.top && b.bottom <= a.bottom; }), 'otwarta strategia jest widoczna na długiej liście');
 
   const kopia = lista.find((s) => s.definicja.nazwa === `${nazwa} (2)`).id;
   await strona.goto(`${adres}/#/strategie/${kopia}`);
@@ -294,6 +294,7 @@ async function ekranWyniku(strona, { adres }, wynik) {
   warunek(await strona.locator('#statystyka').evaluate((d) => !d.open) && /Holma/.test(await strona.textContent('#statystyka')), 'p po Holmie i DSR są zwinięte pod „Szczegóły statystyczne”');
   warunek(/przy średnio/.test(await strona.locator('.miary', { hasText: 'Trafność' }).first().textContent()), 'trafność stoi razem ze średnim wynikiem');
   warunek(/w 95 na 100 przypadków nie przekraczał [\d,]+/.test(await strona.locator('.miary').first().textContent()), 'obok obsunięcia z historii stoi możliwe obsunięcie');
+  warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'obok obsunięcia stoi „Kiedy przestać”');
   warunek(await strona.locator('#pozniej tbody tr').count() === 4 && /średni wynik wyniósłby/.test(await strona.textContent('#sl-najgorzej')), 'jest tabela „Gdy wejdziesz później” i wynik przy najgorszym wypełnieniu SL');
   const podzialy = await strona.locator('[data-podzial]').evaluateAll((x) => x.map((y) => y.dataset.podzial));
   for (const k of ['rok', 'para', 'kierunek', 'dzien', 'sesja', 'powod', 'sl_spready', 'godzina']) {

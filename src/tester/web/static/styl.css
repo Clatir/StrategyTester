@@ -122,6 +122,7 @@ label.wybor span { min-width: 0; overflow-wrap: anywhere; }
 .do-pola { margin-top: 1.5rem; }
 .pole-klucza .pole { flex: 1 1 11rem; }
 .z-gory { margin-top: 1rem; }
+.waskie { max-width: 36rem; }
 .nad-tabela { margin-bottom: .6rem; }
 .przyciski { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 fieldset { border: 0; border-top: 1px solid var(--linia); margin: 0; padding: .7rem 0 1rem; min-width: 0; }
@@ -187,11 +188,15 @@ tr.ukryty td { color: var(--cichy); }
 /* strategies */
 .strategie { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .strategie.waska-lista { grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); }
+.waska-lista fieldset { margin-top: .6rem; }
 .waska-lista .lista-kolumna > .pole { margin-bottom: .5rem; }
 .lista-kolumna > .pole input, .lista-kolumna > .pole select { width: 100%; }
 .lista-kolumna > .pole { margin-top: .6rem; }
 .pod-lista { margin-top: .8rem; }
 .lista-strategii { list-style: none; margin: .5rem 0 0; padding: 0; }
+/* the search and the buttons stay, only the list moves */
+.z-lista { display: flex; flex-direction: column; }
+.z-lista .lista-strategii { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .lista-strategii li { border-top: 1px solid var(--linia); padding: .4rem .4rem; overflow-wrap: anywhere; }
 .lista-strategii li.nurt { padding: .7rem .4rem .2rem; border-top: 0; }
 .lista-strategii li.nurt h2 { margin: 0; font-size: .9rem; color: var(--cichy); }
@@ -318,6 +323,7 @@ dialog.szerokie { width: 96vw; max-width: 110rem; max-height: 96vh; }
   .opis-calosci { position: static; }
   .opis-tekst { max-height: none; }
   .lista-kolumna { max-height: 18rem; overflow-y: auto; }
+  .lista-kolumna.z-lista { max-height: 26rem; }
 }
 @media (max-height: 800px) and (min-width: 901px) {
   /* a low window: the heading says nothing that the text under it does not */

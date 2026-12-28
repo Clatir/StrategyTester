@@ -1,5 +1,7 @@
 """Liquidity blocks: hand-made candles, then a slow plain reference on a random walk."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from pomoc import bladzenie, godzina, m1_z_cen
@@ -143,6 +145,18 @@ def test_wymiatanie_zakresu_azji():
     m1 = dni(18, d16=[*azja, (8, 1.104), (8.5, 1.101), (9.2, 1.103), (16, 1.106), (24, 1.105)])
     z = w_dniu(zdarzenia("wymiatanie", m1, "M15", zrodlo="asia"), 16)
     assert list(z.znane) == [godzina(OD, 24 * 16 + 9)] and z.strefa_do == pytest.approx([1.102])
+
+
+@pytest.mark.parametrize(("minut", "jest"), [(120, 1), (119, 0)])
+def test_dziurawy_zakres_azji_nie_daje_poziomu(minut, jest):
+    azja = [(2.9, 1.104), (3, 1.104), (5, 1.102), (6.9, 1.104)]
+    m1 = dni(18, d16=[*azja, (8, 1.104), (8.5, 1.101), (9.2, 1.103), (16, 1.106), (24, 1.105)])
+    # Keep that many minutes of 20:00-00:00, counted around the low.
+    od = godzina(OD, 24 * 16 + 5) - 60 * 60
+    zakres = (m1.t >= godzina(OD, 24 * 16 + 3)) & (m1.t < godzina(OD, 24 * 16 + 7))
+    zostaje = ~zakres | ((m1.t >= od) & (m1.t < od + minut * 60))
+    m1 = replace(m1, **{n: getattr(m1, n)[zostaje] for n in "tohlc"})
+    assert len(w_dniu(zdarzenia("wymiatanie", m1, "M15", zrodlo="asia"), 16)) == jest
 
 
 def test_wymiatanie_poprzedniej_swiecy_i_swingu():
@@ -385,6 +399,15 @@ def test_liczy_sie_ostatnia_znana_luka():
     assert list(z.znane) == [godzina(OD, 42 + 2 / 60)] and z.limit[0] == cena(5)
 
 
+@pytest.mark.parametrize(("czekanie", "jest"), [(0, True), (1, False)])
+def test_luka_najpozniej_dwie_swiece_po_przelamaniu(czekanie, jest):
+    # The gap from 6 to 18 is known two candles after the break, or three when a quiet one comes first.
+    spokoj = [(-2, 6, -21, 4)] * czekanie
+    m1 = swiece(*MSS, *spokoj, (4, 30, -21, 28), (28, 32, 18, 30), (30, 31, 5, 20))
+    z = zdarzenia("struktura", m1, wejscie="luka")
+    assert list(z.limit[z.kier == 1]) == ([cena(18)] if jest else [])
+
+
 # Break of the swing high at -6 in candle 39. The last falling candle at or before the low is 35.
 BLOK = [*SPADEK, (-18, -17, -26, -25), (-25, -21, -34, -22), (-22, -12, -23, -14), (-14, -9, -15, -10), (-10, 12, -11, 10), (10, 12, 2, 5)]  # fmt: skip
 
@@ -403,6 +426,24 @@ def test_blok_zlecen(kier):
     assert z.wybierz(z.kier == kier).limit[0] == cena(-21.5, kier)
     # The candle that breaks the swing has a body below 3 ATR, so there is no break and no block.
     assert len(zdarzenia("blok", m1, korpus=3)) == 0
+
+
+@pytest.mark.parametrize(("miedzy", "jest"), [(4, True), (5, False)])
+def test_blok_najdalej_piec_swiec_przed_dolkiem(miedzy, jest):
+    # Rising candles between the falling one and the low push it away.
+    x = [*BLOK[:6], *[(-25, -21, -27, -24)] * miedzy, (-25, -21, -34, -22), *BLOK[7:], (5, 6, -19, 0)]
+    z = zdarzenia("blok", swiece(*x))
+    assert (z.kier == 1).any() == jest
+
+
+@pytest.mark.parametrize(("szczyt", "jest"), [(-24, True), (-21, False)])
+def test_blok_najwyzej_na_jeden_atr(szczyt, jest):
+    # The block is the candle with the low: 10 or 13 pips tall, with ATR just above 10.
+    x = [*BLOK[:6], *[(-25, -21, -27, -24)] * 4, (-25, szczyt, -34, -24), *BLOK[7:], (5, 6, -26, 0)]
+    m1 = swiece(*x)
+    s = zloz(m1, "H1")
+    assert 10 * P < atr(s.h, s.l, s.c, 14)[-2] < 11 * P
+    assert (zdarzenia("blok", m1, wybor="skrajna").kier == 1).any() == jest
 
 
 def test_blok_dziala_dopiero_po_przelamaniu():

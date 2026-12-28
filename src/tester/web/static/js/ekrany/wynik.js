@@ -152,12 +152,27 @@ function zdanieWerdyktu(s) {
 function miary(s, w) {
   const z = (k, klasa) => zMiary(MIARY[k], s, w, klasa);
   return [
-    el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), z('losowe'), z('trafnosc', 'mniejsza'),
+    el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), s.prog_przerwania ? z('stop') : null, z('losowe'), z('trafnosc', 'mniejsza'),
       s.serie ? [z('straty', 'mniejsza'), z('czekanie', 'mniejsza'), z('tempo', 'mniejsza'), Number.isFinite(s.serie.naraz) ? z('naraz', 'mniejsza') : null] : null),
+    ostrozniej(s),
     naProcenty(s),
     el('details', { id: 'statystyka' }, el('summary', {}, 'Szczegóły statystyczne'),
       el('dl', { class: 'miary bez-linii' }, z('holm'), z('dsr'), z('prob', 'mniejsza'))),
   ];
+}
+
+/** What makes the mean above look better than it should be read. */
+function ostrozniej(s) {
+  const zdania = [];
+  if (Number.isFinite(s.sciagniete)) {
+    zdania.push(s.srednia > s.sciagniete
+      ? `Najlepsze wyniki są zwykle po części szczęściem. Patrząc na wszystkie badane strategie, rozsądniej spodziewać się ${r(s.sciagniete, 2, 0)} niż ${r(s.srednia, 2, 0)}.`
+      : `Po uwzględnieniu wyników pozostałych strategii: ${r(s.sciagniete, 2, 0)}.`);
+  }
+  if (s.seriami && s.przedzial.od > 0 && (s.seriami.od ?? 0) <= 0) {
+    zdania.push(`Dobre i złe tygodnie chodzą tu seriami. Po uwzględnieniu tego przedział to ${przedzial(s.seriami.od, s.seriami.do)}, więc wynik przestaje być wyraźny.`);
+  }
+  return zdania.length ? el('div', { id: 'ostrozniej', class: 'z-gory' }, zdania.map((t) => el('p', {}, t))) : null;
 }
 
 /** R stays the unit. Percent of the account only on request, as a line of small print. */
@@ -270,7 +285,7 @@ function odpornosc(s) {
 function pozniej(s) {
   if (!s.pozniej?.length || !s.n) return null;
   const wiersz = (kiedy, x) => el('tr', {}, el('td', {}, kiedy), el('td', { class: 'l' }, r(x.srednia, 2, 0)), el('td', { class: 'l' }, liczba(x.n)));
-  return el('div', { id: 'pozniej' }, el('h3', {}, 'Gdy wejdziesz później'),
+  return el('div', { id: 'pozniej', class: 'waskie' }, el('h3', {}, 'Gdy wejdziesz później'),
     el('table', {},
       el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Opóźnienie'), el('th', { scope: 'col', class: 'l' }, MIARY.srednia.nazwa), el('th', { scope: 'col', class: 'l' }, MIARY.transakcji.nazwa))),
       el('tbody', {}, wiersz('bez opóźnienia', s), s.pozniej.map((x) => wiersz(`${liczba(x.minuty)} ${odmien(x.minuty, 'minuta', 'minuty', 'minut')}`, x)))),
@@ -402,7 +417,8 @@ async function jeden(miejsce, id, nr, ctx) {
         el('dl', { class: 'miary' }, miara(MIARY.transakcji.nazwa, liczba(x.n), 'W sejfie.'), miara(MIARY.srednia.nazwa, r(x.srednia, 2, 0), `Przedział 95%: ${przedzial(x.od, x.do)}.`),
           miara(MIARY.suma.nazwa, r(x.suma, 1), 'Razem w sejfie.'), miara(MIARY.obsuniecie.nazwa, r(-x.obsuniecie, 1), 'Spadek od szczytu w sejfie.')));
     }
-    if (s.werdykt !== 'Obiecująca') return null;
+    if (s.werdykt !== 'Obiecująca') return el('p', { class: 'maly cichy', id: 'brak-sejfu' }, 'Sejf z ostatnimi trzema latami cen otwiera się tylko dla werdyktu „Obiecująca”.');
+    const szansa = s.szansa_w_sejfie;
     const powod = w.dane === 'syntetyczne' ? 'Sejf jest tylko dla wyników na prawdziwych cenach. Tego wyniku nie da się w nim sprawdzić.'
       : w.sejf ? 'Dla tego wyniku sejf był już otwarty.' : w.sejf_mozliwy ? '' : 'Sejf otwiera się tylko dla wyników policzonych w tym programie.';
     const guzik = powod ? null : el('button', {
@@ -415,7 +431,9 @@ async function jeden(miejsce, id, nr, ctx) {
       }),
     }, 'Otwórz sejf');
     return el('section', { class: 'blok', id: 'sejf', 'aria-label': 'Sejf' }, el('h2', {}, 'Sejf'),
-      el('p', {}, powod || 'Strategia przeszła test. Ostatnie sprawdzenie to ostatnie trzy lata cen, zamknięte do tej pory. Można to zrobić tylko raz.'), guzik, bladSejfu);
+      el('p', {}, powod || 'Strategia przeszła test. Ostatnie sprawdzenie to ostatnie trzy lata cen, zamknięte do tej pory. Można to zrobić tylko raz.'),
+      !powod && szansa ? el('p', { id: 'szansa-w-sejfie' }, `Jeśli przewaga jest prawdziwa i się nie zmieniła, sejf potwierdzi ją w ${liczba(100 * szansa.przewaga)} przypadkach na 100. Strategia bez przewagi przeszłaby w ${liczba(100 * szansa.bez_przewagi)} na 100.`) : null,
+      guzik, bladSejfu);
   };
 
   function doEdytora() {
@@ -448,6 +466,7 @@ async function jeden(miejsce, id, nr, ctx) {
       el('div', { class: 'blok' },
         el('p', { class: 'werdykt', id: 'werdykt' }, znak(s.werdykt), zdanieWerdyktu(s)),
         czegoNieWidac(s),
+        s.na_granicy ? el('p', { class: 'cichy', id: 'na-granicy' }, 'Wartość p po poprawce leży na granicy 5%: inne losowanie próbek mogłoby zmienić werdykt.') : null,
         el('p', { class: 'cichy', id: 'ile' }, `${transakcji(s.n)} · ${prob(w.proby)} w liczniku w chwili testu · ${opisDanych(w.dane)}`),
         zmienioneZasady ? el('p', { class: 'maly', id: 'stare-zasady' }, 'Policzone wcześniejszą wersją zasad. Ten sam test w tej wersji może dać inne liczby.') : null,
         miary(s, w),

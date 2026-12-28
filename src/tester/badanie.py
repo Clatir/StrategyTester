@@ -20,10 +20,12 @@ import numpy as np
 
 from . import czas, ocena
 from . import statystyka as st
+from .bledy import BladUzytkownika
 from .historia import skrot
 from .klocki import REJESTR
 from .klocki.narzedzia import odmien
 from .licznik import Licznik, kod_zasad
+from .pliki import czytaj_bajty, zapisz_bajty
 from .pracownik import Praca, Zadanie, Zrodlo, policz
 from .przebieg import Przerwane, Zakres
 from .sejf import Przepustka, skrot_definicji
@@ -125,6 +127,27 @@ def okna_lat(od: int, do: int, pierwszy: int) -> tuple[tuple[int, int], ...]:
     return tuple(itertools.pairwise([*granice, do]))
 
 
+class CenySieZmienily(BladUzytkownika):
+    pass
+
+
+def _z_pliku(plik: Path) -> dict | None:
+    """A finished partial result. A damaged one is computed again."""
+    try:
+        return pickle.loads(czytaj_bajty(plik))
+    except (
+        OSError,
+        EOFError,
+        ValueError,
+        KeyError,
+        AttributeError,
+        ImportError,
+        IndexError,
+        pickle.UnpicklingError,
+    ):
+        return None
+
+
 class Liczenie:
     """Runs computations on all pairs, writes them to the counter first and keeps partial results."""
 
@@ -158,7 +181,7 @@ class Liczenie:
             for p in u.zakres.pary
         }  # fmt: skip
         pliki = {p: self._plik(z) for p, z in zadania.items()}
-        gotowe = {p: pickle.loads(f.read_bytes()) for p, f in pliki.items() if f and f.exists()}
+        gotowe = {p: w for p, f in pliki.items() if f and (w := _z_pliku(f))}
         if not self._w_liczniku(prace):
             gotowe = {}  # files that outlived the counter would give results nobody counted
         brak = [p for p in zadania if p not in gotowe]
@@ -166,7 +189,7 @@ class Liczenie:
             gotowe |= self._policz(etap, prace, {p: zadania[p] for p in brak}, pliki, gotowe)
         nowe = {p: gotowe[p]["dane"] for p in zadania}
         if any(self.skroty.get(p, s) != s for p, s in nowe.items()):
-            raise RuntimeError("Ceny zmieniły się w trakcie badania. Uruchom je jeszcze raz.")
+            raise CenySieZmienily("Ceny zmieniły się w trakcie badania. Uruchom je jeszcze raz.")
         self.skroty |= nowe
         return [{p: gotowe[p]["wyniki"][i] for p in zadania} for i in range(len(prace))]
 
@@ -199,10 +222,7 @@ class Liczenie:
             for i, (p, w) in enumerate(self._po_kolei(zad)):
                 wynik[p] = w
                 if f := pliki[p]:
-                    f.parent.mkdir(parents=True, exist_ok=True)
-                    robocza = f.with_suffix(".tmp")
-                    robocza.write_bytes(pickle.dumps(w))
-                    robocza.replace(f)
+                    zapisz_bajty(f, pickle.dumps(w))
                 if self.postep:
                     self.postep(etap, i + 1, len(zad))
             return wynik
@@ -366,7 +386,11 @@ def zbadaj(
         s: x["przedzial"]["p"] if x["n"] >= ocena.PROG_TRANSAKCJI else 1.0
         for s, x in zip(skroty, strategie, strict=True)
     }
-    holm = st.holm({**(inne_p or {}), **moje_p})
+    # Another result of a strategy tested before is one more hypothesis; the same result is not.
+    dawne = {
+        f"{s}, wcześniej" if s in moje_p else s: p for s, p in (inne_p or {}).items() if moje_p.get(s) != p
+    }
+    holm = st.holm(dawne | moje_p)
     for s, x in zip(skroty, strategie, strict=True):
         x["p_holm"] = holm[s]
         x["werdykt"], x["powody"] = ocena.werdykt(

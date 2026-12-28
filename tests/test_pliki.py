@@ -118,4 +118,4 @@ def test_nikt_nie_zapisuje_plikow_na_wlasna_reke():
             podmiana = (w.func.attr == "replace" and len(w.args) == 1) or ast.unparse(w.func) == "os.replace"
             if podmiana or w.func.attr in ("write_text", "write_bytes"):
                 winni.add(p.name)
-    assert winni - wolno <= {"badanie.py"}
+    assert winni <= wolno

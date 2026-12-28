@@ -15,6 +15,7 @@ from tester.badanie import Liczenie, Ustawienia, okna_lat, rozwin, sklej, wybier
 from tester.czas import z_ny
 from tester.licznik import Licznik
 from tester.przebieg import Zakres
+from tester.sejf import skrot_definicji
 from tester.strategia import ZlaStrategia
 
 OD, DO = z_ny("2018-01-07 17:00"), z_ny("2020-01-05 17:00")
@@ -198,7 +199,7 @@ def test_zmiana_cen_w_trakcie_badania_jest_bledem(ustawienia):
         m1 = zrodlo(para)
         return m1 if len(wolania) <= 2 else replace(m1, c=m1.c + 1e-5)
 
-    with pytest.raises(RuntimeError, match="Ceny zmieniły się"):
+    with pytest.raises(badanie.CenySieZmienily):
         zbadaj([rozwin(definicja(), [])], ustawienia, Liczenie(ustawienia, zmienne, licznik=None, dane="x"))
 
 
@@ -231,9 +232,25 @@ def test_po_wznowieniu_wpis_obejmuje_wszystkie_pary(ustawienia, tmp_path):
         return [x["wynik"] for x in licz.wpisy() if x["typ"] == "koniec"]
 
     calosc = policz()
-    for p in (tmp_path / "czesciowe").glob("EURUSD-*"):  # stopped before this pair was saved
-        p.unlink()
+    for i, p in enumerate(sorted((tmp_path / "czesciowe").glob("EURUSD-*"))):
+        if i:
+            p.unlink()  # stopped before this pair was saved
+        else:
+            p.write_bytes(p.read_bytes()[:100])  # a damaged file is computed again
     assert policz() == calosc * 2
+
+
+def test_wczesniejszy_wynik_tej_samej_strategii_to_osobna_hipoteza(wynik, ustawienia):
+    badane, licz, w, f = wynik
+    s, p = skrot_definicji(badane[0].warianty[0]), w["strategie"][0]["przedzial"]["p"]
+
+    def rodzina(inne):
+        jeszcze = Liczenie(
+            ustawienia, zrodlo, licznik=licz.licznik, dane="syntetyczne", folder=f / "czesciowe"
+        )
+        return zbadaj(badane, ustawienia, jeszcze, inne)["rodzina"]
+
+    assert [rodzina(x) for x in ({}, {s: p}, {s: 0.5}, {"obca": 0.5})] == [2, 2, 3, 3]
 
 
 def test_godzina_o_innej_zmiennosci_nie_wygrywa_szczesciem():
