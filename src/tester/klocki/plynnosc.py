@@ -37,7 +37,7 @@ DLUGO, KROTKO = 120, 24  # candles for which a break of structure and the way ba
 
 
 @dataclass(frozen=True)
-class _Czyste:
+class Czyste:
     """Candles with highs and lows that skip the minutes of a wide spread; NaN when nothing is left."""
 
     h: np.ndarray
@@ -76,7 +76,7 @@ def _bez_spreadu(t, h, l, spokojna, od, do):
     return wh, wl, ht, lt
 
 
-def _zegar(m1: DaneM1) -> tuple[np.ndarray, ...]:
+def zegar_m1(m1: DaneM1) -> tuple[np.ndarray, ...]:
     """Minutes after 17:00 New York, the FX day and is the spread usual, for every M1."""
     return po_minutach(m1, "zegar", _czytaj_zegar)
 
@@ -91,20 +91,20 @@ def _czytaj_zegar(m1: DaneM1) -> tuple[np.ndarray, ...]:
     return minuta, np.repeat(lokalny // czas.DOBA, ile), (minuta >= SPREAD_DO) & (minuta < SPREAD_OD)
 
 
-def _spokojne(m1: DaneM1) -> np.ndarray:
-    return _zegar(m1)[2]
+def spokojne(m1: DaneM1) -> np.ndarray:
+    return zegar_m1(m1)[2]
 
 
-def _czyste(s: Swiece, m1: DaneM1, spokojna: np.ndarray) -> _Czyste:
+def czyste(s: Swiece, m1: DaneM1, spokojna: np.ndarray) -> Czyste:
     def skraje(s: Swiece, d: DaneM1) -> tuple[np.ndarray, ...]:
-        return _bez_spreadu(d.t, d.h, d.l, spokojna if d is m1 else _spokojne(d), s.t, s.znane)
+        return _bez_spreadu(d.t, d.h, d.l, spokojna if d is m1 else spokojne(d), s.t, s.znane)
 
     h, l, h_t, l_t = po_swiecach(s, m1, "bez spreadu", skraje)
-    return _Czyste(h, l, h_t, l_t, atr(s.h, s.l, s.c, 14))
+    return Czyste(h, l, h_t, l_t, atr(s.h, s.l, s.c, 14))
 
 
-def bez_spreadu(s: Swiece, m1: DaneM1) -> _Czyste:
-    return _czyste(s, m1, _spokojne(m1))
+def bez_spreadu(s: Swiece, m1: DaneM1) -> Czyste:
+    return czyste(s, m1, spokojne(m1))
 
 
 @njit(cache=True)
@@ -122,11 +122,11 @@ def _bloki(m1: DaneM1, spokojna: np.ndarray) -> tuple[np.ndarray, ...]:
     """Highest high and lowest low in the calm minutes of every full BLOK minutes, to skip most of them."""
     if not m1.skrot:
         return _skraje_blokow(m1.h, m1.l, spokojna)
-    w = m1.skrot.calosc.wez("bloki bez spreadu", lambda d: _skraje_blokow(d.h, d.l, _spokojne(d)))
+    w = m1.skrot.calosc.wez("bloki bez spreadu", lambda d: _skraje_blokow(d.h, d.l, spokojne(d)))
     return tuple(x[: m1.skrot.minut // BLOK] for x in w)
 
 
-def cale_swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def cale_swingi(x: Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Swing highs (k = 1) or lows: the first of the `n` candles, the extreme one and the last, which confirms it."""
     i = np.flatnonzero(x.jest)
     w = swingi(x.h[i], x.l[i], n)
@@ -134,7 +134,7 @@ def cale_swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray, np.
     return i[j - n // 2], i[j], i[j + n // 2]
 
 
-def _swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray]:
+def _swingi(x: Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray]:
     return cale_swingi(x, n, k)[1:]
 
 
@@ -152,13 +152,13 @@ def _zamkniecie_za(c, znane, od, do, poziom, kier):
     return w
 
 
-def _niewazne(s: Swiece, od: np.ndarray, do: np.ndarray, poziom: np.ndarray, k: np.ndarray) -> np.ndarray:
+def niewazne_od(s: Swiece, od: np.ndarray, do: np.ndarray, poziom: np.ndarray, k: np.ndarray) -> np.ndarray:
     """The first close beyond `poziom`, at the latest `do`."""
     i = _zamkniecie_za(s.c, s.znane, od, do, poziom, k)
     return np.where(i >= 0, s.znane[i], do) if len(s) else do
 
 
-def _po_swiecach(s: Swiece, i: np.ndarray, ile: int) -> np.ndarray:
+def koniec_waznosci(s: Swiece, i: np.ndarray, ile: int) -> np.ndarray:
     """`ile` candles of open market after the close of candle `i`."""
     return czas.dodaj_minuty_rynku(s.znane[i], ile * INTERWALY[s.interwal] // 60)
 
@@ -189,7 +189,7 @@ class _Poziomy:
 
 
 @njit(cache=True)
-def _azja(minuta, doba, h, l):
+def zakres_sesji(minuta, doba, h, l):
     """Rows: last minute read in the range, minute of the high, of the low."""
     w = np.empty((doba[-1] - doba[0] + 1 if len(doba) else 0, 3), np.int64)
     ile, n, g, d = 0, 0, 0, 0
@@ -225,7 +225,7 @@ def _skrajny_z_dni(x, n, k):
 
 def _poziomy(m1: DaneM1, minuta: np.ndarray, doba: np.ndarray, p: dict) -> dict[int, _Poziomy]:
     """Levels per direction of the trade: lows for a long, highs for a short."""
-    zrodlo, spokojna = p["zrodlo"], _spokojne(m1)
+    zrodlo, spokojna = p["zrodlo"], spokojne(m1)
     d = zloz(m1, "D")
     atr_d = np.r_[np.nan, atr(d.h, d.l, d.c, 14)]
 
@@ -238,14 +238,14 @@ def _poziomy(m1: DaneM1, minuta: np.ndarray, doba: np.ndarray, p: dict) -> dict[
 
     w = {}
     if zrodlo == "asia":
-        ost, ig, il = _azja(minuta, doba, m1.h, m1.l).T
+        ost, ig, il = zakres_sesji(minuta, doba, m1.h, m1.l).T
         od = m1.t[ost] + (AZJA_DO - minuta[ost]) * 60
         do = od + (1440 - AZJA_DO) * 60
         return {
             1: zloz_poziomy(m1.l[il], m1.t[il], od, do), -1: zloz_poziomy(m1.h[ig], m1.t[ig], od, do),
         }  # fmt: skip
     s = d if zrodlo in ("dzien", "n_dni") else zloz(m1, p["poziom_z"])
-    x = _czyste(s, m1, spokojna)
+    x = czyste(s, m1, spokojna)
     for k in (1, -1):
         cena, kiedy = x.skraj(-k)
         if zrodlo == "swing":
@@ -254,7 +254,7 @@ def _poziomy(m1: DaneM1, minuta: np.ndarray, doba: np.ndarray, p: dict) -> dict[
             w[k] = zloz_poziomy(cena[i], kiedy[i], od, np.r_[od[1:], NIGDY] if len(od) else od, 0, NIGDY)
             continue
         i, uzyj = np.arange(len(s)), np.ones(len(s), bool)
-        od, do = s.znane, _po_swiecach(s, i, 1)
+        od, do = s.znane, koniec_waznosci(s, i, 1)
         if zrodlo == "n_dni":
             i = _skrajny_z_dni(cena, p["dni"], -k)
             uzyj = (i >= 0) & (np.arange(len(s)) + 1 - i >= SESJE)
@@ -365,8 +365,8 @@ def _wymiecenia(
 
 
 def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    minuta, doba, spokojna = _zegar(m1)
-    x, poziomy = _czyste(s, m1, spokojna), _poziomy(m1, minuta, doba, p)
+    minuta, doba, spokojna = zegar_m1(m1)
+    x, poziomy = czyste(s, m1, spokojna), _poziomy(m1, minuta, doba, p)
     na_cene = p["powrot"] != "zamkniecie"
     czesci, obie = [], 0
     for k in (1, -1):
@@ -398,7 +398,7 @@ def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     do = czas.dodaj_minuty_rynku(znane, p["aktywne"] * 60)
     w = zdarzenia(
         znane, kier, strefa_od=np.minimum(poziom, ekstremum), strefa_do=np.maximum(poziom, ekstremum),
-        niewazne=_niewazne(s, ost + 1, do, ekstremum, kier),
+        niewazne=niewazne_od(s, ost + 1, do, ekstremum, kier),
         sl=ekstremum - kier * BUFOR * np.r_[x.a, np.nan][ost], tp_typ=R, tp1=2.0,
         punkty={"poziom": (t_poziomu, poziom), "ekstremum": (t_ekstremum, ekstremum), "powrót": (t_powrotu, powrot)},
         pominiete={"obie strony naraz": obie},
@@ -443,15 +443,15 @@ def _odbicie(c, h, l, znane, od, do, poziom, kier):
     return w
 
 
-def _powroty(
-    s: Swiece, m1: DaneM1, x: _Czyste, spokojna: np.ndarray, i: np.ndarray, k: np.ndarray, blisko: np.ndarray,
+def powroty(
+    s: Swiece, m1: DaneM1, x: Czyste, spokojna: np.ndarray, i: np.ndarray, k: np.ndarray, blisko: np.ndarray,
     daleko: np.ndarray, za: np.ndarray, p: dict, punkty: dict[str, tuple[np.ndarray, np.ndarray]],
 ) -> Zdarzenia:  # fmt: skip
     """The first return to each zone known at the close of candle `i`. `za`: the stop goes behind it.
 
     Everything but the touch is fixed before the touch, so an order could really wait there.
     """
-    do = _niewazne(s, i + 1, _po_swiecach(s, i, p["waznosc"]), daleko, k)
+    do = niewazne_od(s, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
     if p["wejscie"] == "zamkniecie":
         q = _odbicie(s.c, x.h, x.l, s.znane, i + 1, do, blisko, k)
         m = np.flatnonzero(q >= 0)
@@ -472,7 +472,7 @@ def _powroty(
     return z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
 
 
-def _luki(s: Swiece, x: _Czyste, korpus: float, wysokosc: float) -> tuple[np.ndarray, ...]:
+def luki(s: Swiece, x: Czyste, korpus: float, wysokosc: float) -> tuple[np.ndarray, ...]:
     """Third candle, direction, nearer and farther edge of every gap. Known at the close of the third.
 
     Three candles in a row: neither a weekend nor a missing candle in between makes a gap.
@@ -494,12 +494,12 @@ def _luki(s: Swiece, x: _Czyste, korpus: float, wysokosc: float) -> tuple[np.nda
 
 
 def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    spokojna = _spokojne(m1)
-    x = _czyste(s, m1, spokojna)
-    i, k, blisko, daleko = _luki(s, x, p["korpus"], p["wysokosc"])
+    spokojna = spokojne(m1)
+    x = czyste(s, m1, spokojna)
+    i, k, blisko, daleko = luki(s, x, p["korpus"], p["wysokosc"])
     punkty = {"luka": (s.t[i - 1], daleko)}
     if p["rodzaj"] == "odwrocona":
-        q = _zamkniecie_za(s.c, s.znane, i + 1, _po_swiecach(s, i, p["waznosc"]), daleko, k)
+        q = _zamkniecie_za(s.c, s.znane, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
         m = q >= 0
         i, k, blisko, daleko = q[m], -k[m], daleko[m], blisko[m]
         punkty = {n: (t[m], c[m]) for n, (t, c) in punkty.items()} | {"przebicie luki": (s.t[i], s.c[i])}
@@ -507,7 +507,7 @@ def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     za = daleko
     if p["sl"] == "swiece":
         za = k * np.fmin(k * x.wybrany(pierwsza, -k), k * x.wybrany(pierwsza + 1, -k))
-    return _powroty(s, m1, x, spokojna, i, k, blisko, daleko, za, p, punkty)
+    return powroty(s, m1, x, spokojna, i, k, blisko, daleko, za, p, punkty)
 
 
 # --- breaks of structure ---
@@ -558,7 +558,7 @@ def _przelamania(o, c, dobry, zly, dobry_t, zly_t, a, znane, sw, potw, k, korpus
     return w[:ile]
 
 
-def _struktura(s: Swiece, x: _Czyste, p: dict, okno: int) -> tuple[np.ndarray, ...]:
+def przelamania_rynku(s: Swiece, x: Czyste, p: dict, okno: int) -> tuple[np.ndarray, ...]:
     """Candle of the break, swing, start of the move and direction, both directions together."""
     czesci = []
     for k in (1, -1):
@@ -609,18 +609,18 @@ def _powroty_do_luk(t, h, l, spokojna, c, znane, b, e, kier, do, gi, gk, gblisko
 
 
 def struktura(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    spokojna = _spokojne(m1)
-    x = _czyste(s, m1, spokojna)
-    b, j, e, k = _struktura(s, x, p, p["okno"] if p["rodzaj"] == "mss" else 0)
+    spokojna = spokojne(m1)
+    x = czyste(s, m1, spokojna)
+    b, j, e, k = przelamania_rynku(s, x, p, p["okno"] if p["rodzaj"] == "mss" else 0)
     swing, start = x.wybrany(j, k), x.wybrany(e, -k)
     na_zamknieciu = p["wejscie"] == "zamkniecie"
-    do = _niewazne(s, b + 1, _po_swiecach(s, b, DLUGO if na_zamknieciu else KROTKO), start, k)
+    do = niewazne_od(s, b + 1, koniec_waznosci(s, b, DLUGO if na_zamknieciu else KROTKO), start, k)
     pominiete = {}
     if na_zamknieciu:
         m = np.arange(len(b))
         znane, limit, cena, blisko, daleko = s.znane[b], np.full(len(b), np.nan), s.c[b], swing, start
     else:
-        gi, gk, gblisko, gdaleko = _luki(s, x, p["korpus"], LUKA_WYSOKOSC)
+        gi, gk, gblisko, gdaleko = luki(s, x, p["korpus"], LUKA_WYSOKOSC)
         srodek = p["wejscie"] == "srodek"
         q, g = _powroty_do_luk(
             m1.t, m1.h, m1.l, spokojna, s.c, s.znane, b, e, k, do, gi, gk, gblisko, gdaleko, srodek
@@ -644,7 +644,7 @@ def struktura(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         sl=start - k * BUFOR * x.a[b], tp_typ=R, tp1=2.0, limit=limit, punkty=punkty, pominiete=pominiete,
     )  # fmt: skip
     w = z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
-    return _z_celem(w, w.pkt_c[:, -1], m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
+    return z_celem(w, w.pkt_c[:, -1], m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
 
 
 # --- targets where the other side has its stops ---
@@ -682,10 +682,10 @@ def _najblizszy_cel(chwila, od_ceny, poziom_od, poziom_do, cena, k, najdalej):
     return w
 
 
-def _z_celem(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, spokojna: np.ndarray, min_rr: float) -> Zdarzenia:
+def z_celem(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, spokojna: np.ndarray, min_rr: float) -> Zdarzenia:
     """TP at the nearest untouched high (low for a short) of a day or of an H4 swing; events without one go."""
     d, h4 = zloz(m1, "D"), zloz(m1, "H4")
-    xd, xh = _czyste(d, m1, spokojna), _czyste(h4, m1, spokojna)
+    xd, xh = czyste(d, m1, spokojna), czyste(h4, m1, spokojna)
     # An order at a level knows only what was closed before the minute that filled it.
     chwila = np.where(np.isnan(z.limit), z.znane, z.znane - 60)
     cel, bloki = np.full(len(z), np.nan), _bloki(m1, spokojna)
@@ -742,9 +742,9 @@ def kierunek_dnia(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 
 def blok(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    spokojna = _spokojne(m1)
-    x = _czyste(s, m1, spokojna)
-    b, _, e, k = _struktura(s, x, p, 0)
+    spokojna = spokojne(m1)
+    x = czyste(s, m1, spokojna)
+    b, _, e, k = przelamania_rynku(s, x, p, 0)
     nr = e.copy()
     if p["wybor"] == "przeciwna":
         nr = np.full(len(e), -1)
@@ -755,7 +755,7 @@ def blok(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     ok = (nr >= 0) & (k * (blisko - daleko) <= MAKS_BLOK * x.a[b] + EPS) & (k * (s.c[b] - blisko) > EPS)
     znany = b.copy()
     if p["luka"] == "tak":
-        gi, gk, _, _ = _luki(s, x, p["korpus"], LUKA_WYSOKOSC)
+        gi, gk, _, _ = luki(s, x, p["korpus"], LUKA_WYSOKOSC)
         for kier in (1, -1):
             swoje = np.r_[gi[gk == kier], NIGDY]
             m = k == kier
@@ -768,14 +768,14 @@ def blok(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     za = k * np.minimum(k * daleko, k * x.wybrany(e, -k))
     punkty = {"blok": (s.t[nr], daleko), "przełamanie": (s.t[b], s.c[b])}
     if p["rodzaj"] == "przelamany":
-        q = _zamkniecie_za(s.c, s.znane, znany + 1, _po_swiecach(s, znany, p["waznosc"]), daleko, k)
+        q = _zamkniecie_za(s.c, s.znane, znany + 1, koniec_waznosci(s, znany, p["waznosc"]), daleko, k)
         m = q >= 0
         znany, k, blisko, daleko = q[m], -k[m], daleko[m], blisko[m]
         za = daleko
         punkty = {n: (t[m], c[m]) for n, (t, c) in punkty.items()} | {
             "przebicie bloku": (s.t[znany], s.c[znany])
         }
-    return _powroty(s, m1, x, spokojna, znany, k, blisko, daleko, za, p, punkty)
+    return powroty(s, m1, x, spokojna, znany, k, blisko, daleko, za, p, punkty)
 
 
 # --- registration ---

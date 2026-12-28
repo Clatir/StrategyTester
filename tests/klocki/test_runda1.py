@@ -8,7 +8,7 @@ from pomoc import bladzenie
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.klocki.baza import zdarzenia
-from tester.klocki.plynnosc import _spokojne, _z_celem
+from tester.klocki.plynnosc import spokojne, z_celem
 from tester.silnik.stale import NIGDY
 from tester.swiece import zloz
 
@@ -103,7 +103,7 @@ def test_cel_na_plynnosci_jak_w_drugiej_wersji(dane):
         limit=np.where(zlecenie, cena, np.nan),
         punkty={"wejście": (dane.t[i], cena)},
     )
-    w = _z_celem(z, z.pkt_c[:, 0], dane, _spokojne(dane), 2.0)
+    w = z_celem(z, z.pkt_c[:, 0], dane, spokojne(dane), 2.0)
     dni, h4, m1 = lista(zloz(dane, "D")), lista(zloz(dane, "H4")), minuty(dane)
     inne = [
         cel_wolno(

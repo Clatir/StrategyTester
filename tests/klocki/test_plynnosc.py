@@ -826,7 +826,7 @@ def test_krotkie_dane_nie_przewracaja_klockow(losowe, minut):
 def test_pomijanie_blokow_minut_nie_zmienia_znalezionej_minuty():
     """Levels at the very highs and lows, searched from and to any minute, against a plain loop."""
     m1 = bladzenie(OD, 12, 3, krok=0.0002)
-    spokojna, g = plynnosc._spokojne(m1), np.random.default_rng(4)
+    spokojna, g = plynnosc.spokojne(m1), np.random.default_rng(4)
     bloki, n = plynnosc._bloki(m1, spokojna), 400
     od = m1.t[g.integers(0, len(m1), n)] + g.integers(0, 60, n)
     do, dlugo = od + g.integers(60, 6 * 86400, n), 2 * 86400
