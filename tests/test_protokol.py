@@ -217,6 +217,16 @@ def test_straznik_osobno_przed_badaniem(plan, tmp_path, monkeypatch, capsys):
         assert uzyty.pop() == ma_sprawdzac
 
 
+def test_wersja_z_samych_sprawdzonych_klockow_ma_krotsza_kontrole():
+    p = protokol.wczytaj(STRATEGIE)
+    pelne, krotkie = cli._do_sprawdzenia(p)
+    assert len(pelne) >= sum(len(b.warianty) for b in p.badane) and not set(pelne) & set(krotkie)
+    znane = {json.dumps(x, sort_keys=True) for d in pelne.values() for x in cli._warunki(d)}
+    assert len(krotkie) > 50 and all(
+        json.dumps(x, sort_keys=True) in znane for d in krotkie.values() for x in cli._warunki(d)
+    )
+
+
 def test_straznik_osobno_lapie_oszusta(plan, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "pula", lambda _: nullcontext())
     k = REJESTR["donchian"]
