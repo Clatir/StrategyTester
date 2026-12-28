@@ -134,16 +134,16 @@
       "faza": 5,
       "opis": "Protokół zamrożony i wypchnięty przed pierwszym wynikiem na prawdziwych cenach",
       "polecenie": "git log --follow docs/protokol.md",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "Commit 32c4a0e wypchnięty 28.12.2026 o 03:37:14 UTC, zanim ruszyło pierwsze badanie. Licznik prób pokazywał wtedy 0. Skrót zasad 6354a15a58b7711a, metoda 97232de52d66; program odmawia badania przy innym skrócie albo innej metodzie."
     },
     {
       "id": "5.2",
       "faza": 5,
       "opis": "Każda liczba w raporcie daje się odtworzyć jednym poleceniem",
       "polecenie": "tester badanie --odtworz",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "28.12.2026: tester badanie --odtworz policzył całe badanie drugi raz od zera i zgłosił „Wynik odtworzony co do bitu”. Raport powstaje wyłącznie z tego wyniku. Oba są w folderze prywatnym."
     },
     {
       "id": "6.1",

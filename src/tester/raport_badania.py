@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable
 from html import escape
@@ -13,6 +14,14 @@ from . import statystyka as st
 from .czas import tekst_ny
 from .klocki import REJESTR
 
+OCENY_KLOCKOW = (
+    "poprawia wynik",
+    "pogarsza wynik",
+    "poprawia tylko przez mniejszy koszt w R",
+    "pogarsza tylko przez większy koszt w R",
+    "bez wyraźnego wpływu",
+    "tylko zmniejsza liczbę transakcji",
+)
 SERIE_WIDOCZNE = 2.0  # weeks; in noise without memory the estimate is almost always shorter
 
 STYL = """
@@ -28,8 +37,8 @@ h3 { font-size: 1rem; margin: 1.25rem 0 .35rem; } p { margin: .35rem 0; max-widt
 .odpowiedz { font-size: 1.15rem; } .cichy { color: var(--cichy); } .uwaga { border-left: 3px solid var(--seria); padding-left: .75rem; }
 .przewin { overflow-x: auto; } table { border-collapse: collapse; width: 100%; background: var(--panel); font-size: .92rem; }
 th, td { padding: .4rem .6rem; text-align: right; border-bottom: 1px solid var(--linia); white-space: nowrap; }
-th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 11rem; } th { font-weight: 600; vertical-align: bottom; }
-td.tekst, th.tekst { text-align: left; }
+th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 11rem; } th { font-weight: 600; vertical-align: bottom; white-space: normal; }
+td.tekst, th.tekst { text-align: left; white-space: normal; }
 .las { background: var(--panel); padding: .75rem 1rem; }
 .wiersz { display: grid; grid-template-columns: 15rem 1fr 6rem; gap: .75rem; align-items: center; padding: .2rem 0; }
 .wiersz .liczba { text-align: right; } .pas { position: relative; height: 1.1rem; }
@@ -141,16 +150,35 @@ def odpowiedz(w: dict) -> str:
 def _klocki(strategie: list[dict]) -> str:
     """What each block adds, over all strategies that use it."""
     oceny: dict[str, Counter] = {}
+    gdzie: dict[str, dict[str, list[str]]] = {}
     for s in strategie:
         for k in s["wklad"]:
             oceny.setdefault(k["klocek"], Counter())[k["ocena"]] += 1
+            if k["ocena"] in OCENY_KLOCKOW[:2]:
+                numer = re.match(r"\d+\.\d+(?= )", s["nazwa"])
+                wpis = gdzie.setdefault(k["klocek"], {}).setdefault(k["ocena"].split()[0], [])
+                wpis.append(numer[0] if numer else s["nazwa"])
     if not oceny:
         return ""
-    kolumny = sorted({o for c in oceny.values() for o in c})
+    byly = {o for c in oceny.values() for o in c}
+    kolumny = [o for o in OCENY_KLOCKOW if o in byly] + sorted(byly - set(OCENY_KLOCKOW))
     nazwa = {k: REJESTR[k].nazwa if k in REJESTR else k for k in oceny}
-    return "<h2>Co wnosi każdy klocek</h2><p>W ilu miejscach badania dany klocek tak wypadł. Szczegóły są przy strategiach.</p>" + _tabela(
-        ["Klocek", *kolumny], [[nazwa[k], *(c[o] or "" for o in kolumny)] for k, c in sorted(oceny.items(), key=lambda x: nazwa[x[0]])]
-    )  # fmt: skip
+    ile = sum(c.total() for c in oceny.values())
+    # Each side of a 95% interval is wrong in 2.5% of cases.
+    wstep = (
+        "<p>W ilu miejscach badania dany klocek tak wypadł, gdy porównać strategię z nim i bez niego. "
+        f"Ocen jest {ile}, więc na samym przypadku wyjdzie ok. {_u(ile * 0.025)} „poprawia wynik” i tyle samo „pogarsza wynik”. "
+        "Klocek, który poprawia wynik, może być w strategii, która nadal traci. Szczegóły są przy strategiach.</p>"
+    )
+    wiersze = [
+        [nazwa[k], *(c[o] or "" for o in kolumny), "; ".join(f"{o}: {', '.join(x)}" for o, x in gdzie.get(k, {}).items())]
+        for k, c in sorted(oceny.items(), key=lambda x: nazwa[x[0]])
+    ]  # fmt: skip
+    return (
+        "<h2>Co wnosi każdy klocek</h2>"
+        + wstep
+        + _tabela(["Klocek", *kolumny, "Gdzie"], wiersze, (len(kolumny) + 1,))
+    )
 
 
 def _strategia(s: dict) -> str:
