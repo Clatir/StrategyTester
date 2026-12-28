@@ -174,8 +174,8 @@
       "faza": 6,
       "opis": "Instrukcja na jedną stronę",
       "polecenie": "docs/instrukcja.md",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "docs/instrukcja.md: osiem kroków od instalacji do sejfu. Wydruk na A4 pismem 10,5 pkt zajmuje jedną stronę. Nazwy przycisków i ekranów porównane z kodem programu, a drogę od ceny do wyniku przechodzi tests/e2e/przebieg.cjs."
     },
     {
       "id": "7.1",
