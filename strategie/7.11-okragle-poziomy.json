@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "7.11 Okrągłe poziomy",
+  "uzasadnienie": "Tuż za okrągłymi cenami zbierają się zlecenia SL. Gdy cena przez nie przejdzie, ich realizacja popycha ją dalej w tę samą stronę.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "H4", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "okragle", "interwal": "M15", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 2, "interwal": "M15"},
+  "godziny": [["02:00", "12:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.tryb": "odbicie", "sygnal.ustawienia.sl_pipsy": 15},
+    {"sygnal.ustawienia.siatka": 50},
+    {"sygnal.ustawienia.wyjscie": "brak"},
+    {"sygnal.ustawienia.swiezosc": 48},
+    {"sygnal.ustawienia.siatka": 50, "sygnal.ustawienia.cel": "poziom"}
+  ]
+}

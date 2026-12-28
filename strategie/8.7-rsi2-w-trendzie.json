@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "8.7 RSI(2) w trendzie",
+  "uzasadnienie": "Krótkie, gwałtowne cofnięcie w trendzie często wraca w ciągu kilku świec, więc kupuję słabość i szybko wychodzę.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "rsi2", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.prog": 5},
+    {"sygnal.ustawienia.prog": 20},
+    {"sygnal.ustawienia.srednia": 10},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100}
+  ]
+}

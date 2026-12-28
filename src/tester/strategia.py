@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from numba import njit
 
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
-from .klocki.narzedzia import atr
+from .klocki.narzedzia import ZA_BLISKO, atr, odmien
 from .silnik import Wyjscia, Zlecenia
 from .silnik.stale import DYSTANS, R
 from .swiece import INTERWALY, DaneM1, Swiece, zloz
@@ -114,7 +115,7 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     """Checks a definition. `ablacja`: a version without one block may use a single interval."""
     if not isinstance(d, dict) or d.get("format", FORMAT) != FORMAT:
         raise ZlaStrategia("To nie jest plik strategii z tego programu.")
-    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp"}  # fmt: skip
+    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "warianty"}  # fmt: skip
     if obce := set(d) - znane:
         raise ZlaStrategia(f"Nieznane pola w pliku strategii: {', '.join(sorted(map(str, obce)))}.")
 
@@ -170,6 +171,53 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     )  # fmt: skip
 
 
+def klocki(d: dict) -> list[tuple[str, int]]:
+    """(role, index) of every block of a definition, in the order of the description."""
+    return [
+        *(("kontekst", i) for i in range(len(d["kontekst"]))), ("sygnal", 0),
+        *(("potwierdzenie", i) for i in range(len(d["potwierdzenie"]))),
+    ]  # fmt: skip
+
+
+def tylko_godzina(d: dict) -> bool:
+    """Whether the signal of a definition is nothing but an hour."""
+    k = REJESTR[d["sygnal"]["klocek"]]
+    return bool(k.zegar and k.zegar(k.ustawienia(d["sygnal"].get("ustawienia"))))
+
+
+def bez_klocka(d: dict, rola: str, nr: int) -> dict | None:
+    """The definition without one block, to see what the block adds.
+
+    Without its signal a strategy starts from the confirmation with the highest interval. With no
+    confirmation there is nothing left to start from: None, and random entries in the same context take
+    its place.
+    """
+    w = {**d, "kontekst": list(d["kontekst"]), "potwierdzenie": list(d["potwierdzenie"])}
+    if rola != "sygnal":
+        del w[rola][nr]
+        return w
+    if not w["potwierdzenie"]:
+        return None
+    zostaly = [_bez_sygnalu(x) for x in w["potwierdzenie"]]
+    # Confirmations have no order, so a tie is settled by what they are and not by where they stand.
+    pierwszy = max(
+        range(len(zostaly)),
+        key=lambda i: (INTERWALY[zostaly[i]["interwal"]], json.dumps(zostaly[i], sort_keys=True)),
+    )
+    w["sygnal"], w["potwierdzenie"] = zostaly.pop(pierwszy), zostaly
+    return w
+
+
+def _bez_sygnalu(x: dict) -> dict:
+    k = REJESTR[x["klocek"]]
+    p = k.ustawienia(x.get("ustawienia"))
+    return (
+        {**x, "ustawienia": k.bez_sygnalu(p)}
+        if k.bez_sygnalu and k.wymaga_sygnalu and k.wymaga_sygnalu(p)
+        else x
+    )
+
+
 def opisz(s: Strategia) -> str:
     """The whole strategy in plain language, shown under the editor and in reports."""
     zdania = []
@@ -178,23 +226,32 @@ def opisz(s: Strategia) -> str:
             "Szukam transakcji tylko wtedy, gdy " + " oraz ".join(w.opis() for w in s.kontekst) + "."
         )
     zdania.append(f"Sygnał daje {s.sygnal.opis()}.")
-    waz = f"{s.waznosc[0]} świec {s.waznosc[1]}"
+    n, interwal = s.waznosc
     if s.potwierdzenie:
         zdania.append(
-            f"Potem w ciągu {waz} musi przyjść " + " oraz ".join(w.opis() for w in s.potwierdzenie) + "."
+            f"Potem w ciągu {n} {'świecy' if n == 1 else 'świec'} {interwal} musi przyjść "
+            + " oraz ".join(w.opis() for w in s.potwierdzenie)
+            + "."
         )
     else:
-        zdania.append(f"Sygnał jest ważny przez {waz}.")
+        zdania.append(f"Sygnał jest ważny przez {n} {odmien(n, 'świecę', 'świece', 'świec')} {interwal}.")
     okna = " i ".join(f"{a}–{b}" for a, b in s.godziny)
     zdania.append(f"Wchodzę w godzinach {okna} czasu nowojorskiego." if okna else "Wchodzę przez całą dobę.")
     k, p = s.sygnal.klocek, s.sygnal.ustawienia
-    sl = k.opis_sl.format(**p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
-    tp = k.opis_tp.format(**p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
+    sl = k.opis_poziomu("sl", p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
+    tp = k.opis_poziomu("tp", p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
     zdania.append(f"SL: {sl}. TP: {tp}.")
-    zdania.append(
-        "W piątek o 16:00 czasu nowojorskiego zamykam pozycję. Dla short wszystko działa odwrotnie."
-    )
-    return " ".join(zdania)
+    if p.get("min_sl"):
+        zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")
+    zdania.append("W piątek o 16:00 czasu nowojorskiego zamykam pozycję.")
+    if not (k.zegar and k.zegar(p)):  # a strategy that is only an hour has one direction, chosen in advance
+        zdania.append("Dla short wszystko działa odwrotnie.")
+    return po_polsku(" ".join(zdania))
+
+
+def po_polsku(tekst: str) -> str:
+    """Decimal commas instead of points."""
+    return re.sub(r"(\d)\.(\d)", r"\1,\2", tekst)
 
 
 @dataclass(frozen=True)
@@ -281,16 +338,53 @@ def _pierwsze_po(znane, wazne_do, kier, dotyk, limit, e_znane, e_kier, e_start_t
     return w
 
 
+@njit(cache=True)
+def _w_kontekscie(t, cena, e_znane, e_niewazne, e_kier, e_od, e_do, kier):
+    w = np.zeros(len(t), np.bool_)
+    for e in range(len(e_znane)):
+        if e_kier[e] != kier:
+            continue
+        for i in range(np.searchsorted(t, e_znane[e]), len(t)):
+            if t[i] >= e_niewazne[e]:
+                break
+            w[i] = w[i] or e_od[e] <= cena[i] <= e_do[e]
+    return w
+
+
+def maski_kontekstu(plan: Plan, m1: DaneM1) -> dict[int, np.ndarray]:
+    """Per direction: minutes at whose open every context is active and price is in its zone."""
+    w = {}
+    for kier in (1, -1):
+        w[kier] = np.ones(len(m1), bool)
+        for k in plan.konteksty:
+            w[kier] &= _w_kontekscie(
+                m1.t, m1.o, k.znane, k.niewazne, k.kier, k.strefa_od, k.strefa_do, kier
+            )  # fmt: skip
+    return w
+
+
+def _moneta(t: np.ndarray) -> np.ndarray:
+    """1 or -1 for every moment: looks random, but is the same in every run and on every pair."""
+    x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+    for przesun, razy in ((30, 0xBF58476D1CE4E5B9), (27, 0x94D049BB133111EB)):
+        x = (x ^ (x >> np.uint64(przesun))) * np.uint64(razy)
+    return np.where((x >> np.uint64(33)) & np.uint64(1), 1, -1)
+
+
 def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
     """Joins the blocks: context at the signal, then confirmations, then one order per signal."""
     syg = rynek.zdarzenia(s.sygnal)
-    lejek = {"sygnały": len(syg)}
+    za_blisko = syg.pominiete.get(ZA_BLISKO, 0)
+    lejek = {**({ZA_BLISKO: za_blisko} if za_blisko else {}), "sygnały": len(syg)}
     dotyk = syg.znane - 60  # start of the minute in which a level was touched
     z_poziomu = ~np.isnan(syg.limit) & (not s.potwierdzenie)
     # A waiting order must rest on what was known before the touch.
     kiedy = np.where(z_poziomu, dotyk, syg.znane)
     ok = np.ones(len(syg), bool)
-    konteksty = tuple(rynek.zdarzenia(w) for w in s.kontekst)
+    konteksty = tuple(
+        rynek.zdarzenia(w).bez_strefy() if w.klocek.kontekst_bez_strefy else rynek.zdarzenia(w)
+        for w in s.kontekst
+    )
     nr_k = np.full((len(syg), len(konteksty)), -1)
     for i, k in enumerate(konteksty):
         nr_k[:, i] = _aktywny(
@@ -306,6 +400,19 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
         )
         ok &= nr_k[:, i] >= 0
     lejek["bez kontekstu"] = int((~ok).sum())
+    sl_typ, sl = syg.sl_typ, syg.sl
+    if s.sl["typ"] == "atr":
+        sw = rynek.swiece(s.sygnal.interwal)
+        a = np.r_[np.nan, atr(sw.h, sw.l, sw.c, 14)]
+        sl_typ = np.full(len(syg), DYSTANS)
+        sl = s.sl["razy"] * a[np.searchsorted(sw.znane, kiedy, side="right")]
+    ok &= ~np.isnan(sl)
+    if s.sygnal.klocek.obie_strony:
+        # Before the confirmations: which of them will come is not known yet when the coin is tossed.
+        moneta = _moneta(syg.znane)
+        zbedne = ok & np.isin(syg.znane, np.intersect1d(syg.znane[ok & (syg.kier > 0)], syg.znane[ok & (syg.kier < 0)])) & (syg.kier != moneta)  # fmt: skip
+        lejek["druga strona tej samej chwili"] = int(zbedne.sum())
+        ok &= ~zbedne
     ile, interwal = s.waznosc
     wazne_do = czas.dodaj_minuty_rynku(syg.znane, ile * INTERWALY[interwal] // 60)
     gotowe, niewazne = kiedy.copy(), syg.niewazne.copy()
@@ -327,13 +434,6 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
                 niewazne = np.where(jest, np.minimum(niewazne, p.niewazne[nr_p[:, i]]), niewazne)
         lejek["bez potwierdzenia"] = lejek.get("bez potwierdzenia", 0) + int((ok & ~jest).sum())
         ok &= jest
-    sl_typ, sl = syg.sl_typ, syg.sl
-    if s.sl["typ"] == "atr":
-        sw = rynek.swiece(s.sygnal.interwal)
-        a = np.r_[np.nan, atr(sw.h, sw.l, sw.c, 14)]
-        sl_typ = np.full(len(syg), DYSTANS)
-        sl = s.sl["razy"] * a[np.searchsorted(sw.znane, kiedy, side="right")]
-    ok &= ~np.isnan(sl)
     tp_typ, tp1, tp2, udzial1 = syg.tp_typ, syg.tp1, syg.tp2, syg.udzial1
     wyjscia = Wyjscia.brak()
     if s.tp["typ"] == "r":
@@ -361,5 +461,6 @@ def budowniczy(s: Strategia) -> Budowniczy:
 
 
 __all__ = [
-    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "budowniczy", "opisz", "wczytaj", "zbuduj",
+    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "budowniczy", "klocki",
+    "maski_kontekstu", "opisz", "tylko_godzina", "wczytaj", "zbuduj",
 ]  # fmt: skip

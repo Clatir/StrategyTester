@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "nazwa": "8.4 Kanał Keltnera",
+  "uzasadnienie": "Zamknięcie poza kanałem oznacza ruch większy niż zwykły. W stronę trendu dziennego ma szansę trwać dalej.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "keltner", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.tryb": "powrot"},
+    {"sygnal.ustawienia.razy": 3},
+    {"sygnal.ustawienia.srednia": 50},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

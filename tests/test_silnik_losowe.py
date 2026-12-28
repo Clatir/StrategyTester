@@ -1,11 +1,13 @@
 """Control test of the engine: without an edge the result must equal the costs, nothing more."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from pomoc import bladzenie
 
 from tester.czas import z_ny
-from tester.silnik import Koszty, Tasma, Zlecenia, symuluj
+from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
 
 OD = z_ny("2023-01-02 17:00")
 DYST = 0.0010
@@ -77,3 +79,31 @@ def test_kierunki_i_godziny_nie_maja_przewagi(tasmy):
             assert abs(r.mean()) < 3.5 * r.std() / np.sqrt(len(r))
         m = t.minuta[np.searchsorted(t.dane.t, w.wejscie_t)]
         assert (((m >= 120) & (m < 280)) | ((m >= 420) & (m < 600))).all()
+
+
+@pytest.mark.parametrize("konflikt", ["strata", "losowo"])
+def test_przeskok_spokojnych_minut_niczego_nie_zmienia(tasmy, konflikt):
+    """The engine may skip a block of minutes only when going through them one by one gives the same."""
+    t = tasmy[0]
+    gora, dol, spokojny = t.bloki
+    assert spokojny.mean() > 0.8
+    n = len(t.dane)
+    co = np.arange(0, n - 1, 517)
+    wy = Wyjscia(
+        t.dane.t[co], np.arange(len(co)) % 7 == 0, np.arange(len(co)) % 5 == 0,
+        t.dane.l[co] - 0.004, t.dane.h[co] + 0.004,
+    )  # fmt: skip
+    z = losowe(t.dane, 4000, 1, 0.003, tp=3.0)
+    z = replace(z, tp2=np.where(np.arange(len(z)) % 2, z.tp1 + 2, np.nan), udzial1=np.full(len(z), 0.5))
+    a, b = (
+        symuluj(x, z, Koszty(), wy, konflikt=konflikt, ziarno=1)
+        for x in (t, replace(t, bloki=(gora, dol, np.zeros_like(spokojny))))
+    )
+    assert len(a) > 500 and set(a.powod_tekst(i) for i in range(len(a))) >= {
+        "SL",
+        "SL kroczący",
+        "TP",
+        "weekend",
+    }
+    for nazwa, x in a.kolumny().items():
+        assert np.array_equal(x, b.kolumny()[nazwa], equal_nan=x.dtype.kind == "f"), nazwa

@@ -1,0 +1,123 @@
+"""Everything a study computes for one pair, done in one process so that candles are loaded once."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field, fields, replace
+
+import numpy as np
+
+from .licznik import Proba
+from .przebieg import policz_pare, skrot_danych
+from .sejf import Przepustka, skrot_definicji
+from .silnik import Koszty, Tasma, Transakcje, symuluj
+from .silnik.losowe import losowe
+from .strategia import Plan, Rynek, Strategia, maski_kontekstu, wczytaj, zbuduj
+from .swiece import DaneM1
+
+Zrodlo = Callable[[str], DaneM1]
+
+
+@dataclass(frozen=True)
+class Praca:
+    """One computation on every pair.
+
+    `rodzaj`: "przebieg" gives trades; "losowe" gives random entries in place of the trades listed in
+    `wejscia`; "kontekst" does the same, but only where the contexts of the strategy hold.
+    """
+
+    rodzaj: str
+    definicja: dict
+    koszty: Koszty
+    straznik: bool = True
+    wejscia: dict[str, np.ndarray] = field(default_factory=dict)  # pair -> entry times
+    ziarno: int = 0
+    opoznienie: int = 0  # minutes added before the entry
+    proba: Proba | None = None
+
+
+@dataclass(frozen=True)
+class Zadanie:
+    para: str
+    prace: tuple[Praca, ...]
+    od: int  # signals count from here
+    do: int
+    test_od: int  # random entries are drawn from here
+    ile: int
+    przepustka: Przepustka | None = None
+
+
+def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
+    """Results of all computations of the task, in the same order."""
+    m1 = zrodlo(z.para)
+    if m1.wiedza_do < z.do:
+        raise ValueError(f"Dane {z.para} kończą się przed końcem zakresu testu.")
+    m1 = m1.do(z.do)
+    rynek, tasma, dane = Rynek(m1), Tasma.z(m1), skrot_danych(m1)
+    wyniki = []
+    for p in z.prace:
+        s = wczytaj(p.definicja, ablacja=True)
+        if p.rodzaj != "przebieg":
+            wyniki.append(_nasladuj(s, p, z, rynek, tasma))
+            continue
+        w = policz_pare(
+            s, m1, p.koszty, proba=p.proba, przepustka=z.przepustka, rynek=rynek, tasma=tasma, od=z.od,
+            straznik=p.straznik, ziarno=p.ziarno, dane=dane, opoznienie=p.opoznienie,
+        )  # fmt: skip
+        x = w.transakcje
+        wyniki.append(
+            {"kolumny": x.kolumny(), "odrzucone": x.odrzucone, "lejek": w.plan.lejek, "otwarta": x.otwarta_od}
+        )
+    return {"para": z.para, "dane": dane, "wyniki": wyniki}
+
+
+def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
+    plan = zbuduj(s, rynek).od(z.od)
+    wspolne: dict = dict(przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba)
+    x = symuluj(tasma, plan.zlecenia, p.koszty, plan.wyjscia, s.okna, **wspolne)
+    x = _wybierz(x, np.isin(x.wejscie_t, p.wejscia[z.para]))
+    zlec = plan.zlecenia.wybierz(x.zlecenie)
+    r = losowe(
+        tasma, x, zlec.udzial1, ~np.isnan(zlec.limit), p.koszty, plan.wyjscia, s.okna, od=z.test_od, do=z.do,
+        ile=z.ile, ziarno=p.ziarno, zegar=bool(s.sygnal.klocek.zegar and s.sygnal.klocek.zegar(s.sygnal.ustawienia)),
+        maski=maski_kontekstu(plan, rynek.m1) if p.rodzaj == "kontekst" else None,
+        **wspolne,
+    )  # fmt: skip
+    jest = ~np.isnan(r)
+    ile = jest.sum(axis=1)
+    suma = np.where(jest, r, 0.0)
+    return {
+        "suma": suma.sum(axis=0), "kwadraty": (suma**2).sum(axis=0), "n": jest.sum(axis=0), "wejscie_t": x.wejscie_t,
+        # What a trade like this one gives on average when only its moment is random.
+        "srednie": np.divide(suma.sum(axis=1), ile, out=np.full(len(x), np.nan), where=ile > 0),
+        "warunki": _warunki(s, plan, x.zlecenie) if p.rodzaj == "losowe" else None,
+    }  # fmt: skip
+
+
+def _wybierz(x: Transakcje, m: np.ndarray) -> Transakcje:
+    return replace(
+        x, **{f.name: getattr(x, f.name)[m] for f in fields(x) if f.name not in ("odrzucone", "otwarta_od")}
+    )
+
+
+def _warunki(s: Strategia, plan: Plan, zlecenia: np.ndarray) -> list[list[dict]]:
+    """Per trade: the events it came from, with their chart points."""
+    zrodla = [
+        *(("kontekst", w, z, plan.nr_kontekstu[:, i]) for i, (w, z) in enumerate(zip(s.kontekst, plan.konteksty, strict=True))),
+        ("sygnal", s.sygnal, plan.sygnaly, plan.nr_sygnalu),
+        *(("potwierdzenie", w, z, plan.nr_potwierdzenia[:, i]) for i, (w, z) in enumerate(zip(s.potwierdzenie, plan.potwierdzenia, strict=True))),
+    ]  # fmt: skip
+
+    def jeden(rola: str, w, z, e: int) -> dict:
+        strefa = [float(z.strefa_od[e]), float(z.strefa_do[e])]
+        return {
+            "rola": rola, "klocek": w.klocek.id, "nazwa": w.klocek.nazwa, "interwal": w.interwal,
+            "rodzaj": z.rodzaje[int(z.rodzaj[e])], "znane": int(z.znane[e]),
+            "strefa": strefa if np.isfinite(strefa).all() else None,
+            "punkty": [
+                [n, int(t), float(c)] for n, t, c in zip(z.punkty, z.pkt_t[e], z.pkt_c[e], strict=True) if np.isfinite(c)
+            ],
+        }  # fmt: skip
+
+    # A confirmation given by the signal itself has no event of its own.
+    return [[jeden(r, w, z, int(nr[a])) for r, w, z, nr in zrodla if nr[a] >= 0] for a in zlecenia]

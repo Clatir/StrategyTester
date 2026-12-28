@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "nazwa": "7.13 Euro przed fixingiem EBC",
+  "uzasadnienie": "Klienci banków w Europie zamawiają dolara po kursie fixingu EBC, a banki kupują go wcześniej, więc euro ma słabnąć od rana do około 14:10 we Frankfurcie.",
+  "kontekst": [
+    {"klocek": "dzien", "interwal": "D", "ustawienia": {"kalendarz": "roboczy"}}
+  ],
+  "sygnal": {
+    "klocek": "pora", "interwal": "H1",
+    "ustawienia": {
+      "kierunek": "euro_dol", "strefa": "Europe/Berlin", "wejscie_g": 8, "wejscie_m": 0,
+      "koniec": "godzina", "strefa_wyjscia": "Europe/Berlin", "wyjscie_g": 14, "wyjscie_m": 10, "sl_atr": 3
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M15"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wejscie_g": 12, "sygnal.ustawienia.wyjscie_g": 14, "sygnal.ustawienia.wyjscie_m": 0},
+    {"sygnal.ustawienia.strefa": "UTC", "sygnal.ustawienia.wejscie_g": 7, "sygnal.ustawienia.strefa_wyjscia": "UTC", "sygnal.ustawienia.wyjscie_g": 13, "sygnal.ustawienia.wyjscie_m": 0},
+    {"sygnal.ustawienia.strefa": "America/New_York", "sygnal.ustawienia.wejscie_g": 3, "sygnal.ustawienia.strefa_wyjscia": "America/New_York", "sygnal.ustawienia.wyjscie_g": 11, "sygnal.ustawienia.wyjscie_m": 0},
+    {"sygnal.ustawienia.sl_atr": 6},
+    {"sygnal.ustawienia.kierunek": "dolar_gora"},
+    {"sygnal.ustawienia.kierunek": "euro_gora", "sygnal.ustawienia.strefa": "Europe/London", "sygnal.ustawienia.wejscie_g": 16, "sygnal.ustawienia.wejscie_m": 5, "sygnal.ustawienia.strefa_wyjscia": "America/New_York", "sygnal.ustawienia.wyjscie_g": 16, "sygnal.ustawienia.wyjscie_m": 0}
+  ]
+}

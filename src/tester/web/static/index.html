@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Tester strategii</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styl.css">
+  <script src="/js/motyw.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <a class="pomin" href="#tresc" id="pomin">Przejdź do treści</a>
+  <header id="pasek">
+    <div class="pasek-gora">
+      <div class="marka">Tester strategii</div>
+      <nav aria-label="Ekrany">
+        <a href="#/strategie" data-ekran="strategie">Strategie</a>
+        <a href="#/test" data-ekran="test">Test</a>
+        <a href="#/wynik" data-ekran="wynik">Wynik</a>
+        <a href="#/porownanie" data-ekran="porownanie">Porównanie</a>
+        <a href="#/dane" data-ekran="dane">Dane</a>
+      </nav>
+      <div id="praca" class="praca" hidden></div>
+      <div class="licznik">
+        <button type="button" id="licznik" class="cichy-przycisk" aria-expanded="false" aria-controls="licznik-opis">Licznik prób: –</button>
+        <div id="licznik-opis" class="dymek" hidden></div>
+      </div>
+    </div>
+    <div id="probny" class="probny" hidden>Tryb próbny: sztuczne ceny, to nie są wyniki z rynku</div>
+    <div id="brak-serwera" class="brak-serwera" role="alert" hidden></div>
+  </header>
+  <div id="blad-strony" class="nad-trescia" hidden></div>
+  <div id="nowosci" class="nad-trescia" hidden></div>
+  <main id="tresc" tabindex="-1"><p class="laduje">Łączę z programem…</p></main>
+  <footer id="stopka">
+    <button type="button" id="wersja" class="jak-link">Wersja</button>
+    <span id="wersja-zasad" class="maly"></span>
+    <button type="button" id="skroty" class="jak-link">Skróty klawiszowe</button>
+    <label class="motyw">Wygląd
+      <select id="motyw">
+        <option value="">jak w systemie</option>
+        <option value="jasny">jasny</option>
+        <option value="ciemny">ciemny</option>
+      </select>
+    </label>
+    <button type="button" id="zamknij">Zamknij program</button>
+  </footer>
+  <div id="ogloszenia" class="sr" aria-live="polite"></div>
+</body>
+</html>

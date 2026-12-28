@@ -1,8 +1,11 @@
 import logging
+import os
 
 import httpx
 import pytest
 
+from tester import zegar
+from tester.czas import z_utc
 from tester.dane.eodhd import BladEODHD, KlientEODHD, LicznikWywolan, LimitWywolan
 from tester.dane.maskowanie import FiltrKlucza, zamaskuj
 
@@ -42,6 +45,44 @@ def test_bez_klucza_nie_ma_naglowka_a_z_kluczem_jest(monkeypatch):
     k, z = klient([httpx.Response(200, json=[])])
     k.pobierz("EURGBP", "M1", 0, 60)
     assert z[0].headers["authorization"] == f"Bearer {KLUCZ}"
+
+
+@pytest.mark.parametrize(
+    ("blad", "tekst"),
+    [
+        (httpx.ConnectError("[Errno 11001] getaddrinfo failed"), "Sprawdź internet"),
+        (httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] self-signed certificate"), "antywirus"),
+        (httpx.ReadTimeout("timed out"), "nie odpowiedziało na czas"),
+        (httpx.RemoteProtocolError("peer closed connection"), "zerwało się"),
+    ],
+)
+def test_brak_polaczenia_jest_opisany_po_ludzku(blad, tekst):
+    def rzuc(_):
+        raise blad
+
+    k = KlientEODHD(transport=httpx.MockTransport(rzuc), czekaj=lambda s: None)
+    with pytest.raises(BladEODHD, match=tekst) as e:
+        k.pobierz("EURGBP", "M1", 0, 60)
+    assert str(blad) not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "dane", [[{"inne": 1}], ["x"], [SWIECA | {"open": "tekst"}], [SWIECA | {"timestamp": "x"}]]
+)
+def test_nieznana_odpowiedz_nie_jest_bledem_programu(dane):
+    k, _ = klient([httpx.Response(200, json=dane)])
+    with pytest.raises(BladEODHD, match="Nieoczekiwana odpowiedź"):
+        k.pobierz("EURGBP", "M1", 0, 2000)
+
+
+def test_sprawdzenie_klucza_nie_czeka_na_swoja_kolej():
+    czekania = []
+    k, zapisane = klient(
+        [httpx.Response(429, headers={"Retry-After": "40"})], czekaj=czekania.append, proby=1
+    )
+    with pytest.raises(LimitWywolan, match="za minutę"):
+        k.pobierz("EURGBP", "M1", 0, 60)
+    assert len(zapisane) == 1 and not czekania
 
 
 @pytest.mark.parametrize("kod", [401, 403, 404])
@@ -121,20 +162,58 @@ def test_po_ostatniej_probie_nie_czeka_a_dlugie_czekanie_przerywa():
     assert len(zapisane) == 1
 
 
-def test_uszkodzony_licznik_nie_daje_nowego_limitu(tmp_path):
+@pytest.mark.parametrize(
+    "tresc", ["{", "[]", "", '{"dzien": 5}', '{"dzien": "2026-12-23", "wywolania": "x"}']
+)
+def test_uszkodzony_licznik_nie_daje_nowego_limitu_i_naprawia_sie_nastepnego_dnia(
+    tmp_path, monkeypatch, tresc
+):
+    dzis = z_utc("2026-12-23") + 3600
     plik = tmp_path / "limit.json"
-    plik.write_text("{")
-    with pytest.raises(LimitWywolan):
+    plik.write_text(tresc)
+    os.utime(plik, (dzis, dzis))
+    monkeypatch.setattr(zegar, "teraz", lambda: dzis + 3600)
+    with pytest.raises(LimitWywolan, match=r"limit\.json"):
         LicznikWywolan(plik).dolicz(5)
+    monkeypatch.setattr(zegar, "teraz", lambda: dzis + 86400)
+    LicznikWywolan(plik).dolicz(5)
+    assert LicznikWywolan(plik).zuzyte() == 5
+
+
+def test_limit_liczy_sie_od_nowa_o_polnocy_utc(tmp_path, monkeypatch):
+    polnoc, l = z_utc("2026-12-24"), LicznikWywolan(tmp_path / "limit.json", limit=10)
+    monkeypatch.setattr(zegar, "teraz", lambda: polnoc - 1)
+    l.dolicz(10)
+    with pytest.raises(LimitWywolan):
+        l.dolicz(5)
+    monkeypatch.setattr(zegar, "teraz", lambda: polnoc)
+    l.dolicz(5)
+    assert l.zuzyte() == 5
+
+
+def test_czekanie_na_limit_da_sie_przerwac():
+    """The pause asked for by the provider goes through `czekaj`, which the program can break."""
+
+    class Koniec(Exception):
+        pass
+
+    def przerwij(sekundy):
+        assert sekundy == 300
+        raise Koniec
+
+    k, zapisane = klient([httpx.Response(429, headers={"Retry-After": "300"})], czekaj=przerwij)
+    with pytest.raises(Koniec):
+        k.pobierz("EURGBP", "M1", 0, 60)
+    assert len(zapisane) == 1
 
 
 def test_folder_danych_nie_moze_lezec_w_repozytorium(monkeypatch, tmp_path):
     from tester import sciezki
 
     monkeypatch.setenv("TESTER_DANE", "raporty")
-    with pytest.raises(ValueError):
+    with pytest.raises(sciezki.ZlaSciezka):
         sciezki.dane()
     (tmp_path / ".git").mkdir()
     monkeypatch.setenv("TESTER_DANE", str(tmp_path / "x"))
-    with pytest.raises(ValueError):
+    with pytest.raises(sciezki.ZlaSciezka):
         sciezki.dane()

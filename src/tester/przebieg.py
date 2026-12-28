@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 
 from . import sejf, statystyka
-from .licznik import Licznik, Proba
-from .przyszlosc import KONTROLE, sprawdz
+from .licznik import Licznik, Proba, pilnuj
+from .przyszlosc import sprawdz
 from .silnik import Koszty, Tasma, Transakcje, symuluj
 from .strategia import Budowniczy, Plan, Rynek, Strategia, budowniczy, zbuduj
 from .swiece import DaneM1
@@ -87,12 +87,18 @@ def policz_pare(
     ziarno: int = 0,
     rynek: Rynek | None = None,
     buduj: Budowniczy | None = None,
-    kontrole: int = KONTROLE,
+    straznik: bool = True,
     od: int | None = None,
+    tasma: Tasma | None = None,
+    dane: str | None = None,
+    opoznienie: int = 0,
 ) -> WynikPary:
     """`od`: signals count from here, earlier candles only warm up the indicators.
 
     `buduj` replaces the blocks with own code; the guard and the engine stay the same.
+    `tasma`, `rynek`, `dane`: already computed for the same candles.
+    `opoznienie`: minutes between the last condition and the entry.
+    `straznik=False` only when the same plan was already checked, for example with other costs.
     """
     if buduj and m1.prawdziwe:
         raise ValueError("Własny kod zamiast klocków działa tylko na danych syntetycznych.")
@@ -100,12 +106,23 @@ def policz_pare(
     sejf.pilnuj(m1.wiedza_do, m1.prawdziwe, przepustka, skrot)
     rynek = rynek or Rynek(m1)
     plan = buduj(m1) if buduj else zbuduj(s, rynek)
-    szybko = None if buduj else lambda chwila: zbuduj(s, rynek.do(chwila))
-    sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, ile=kontrole, kroki=s.kroki, ziarno=ziarno)
+    if straznik:
+        szybko = None if buduj else lambda chwila: zbuduj(s, rynek.do(chwila))
+        sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, kroki=s.kroki, ziarno=ziarno)
     if od is not None:
         plan = plan.od(od)
+    if opoznienie:
+        z = plan.zlecenia
+        # Validity moves too, otherwise the answer would be about expired signals and not about being late.
+        plan = replace(
+            plan,
+            zlecenia=replace(z, gotowe=z.gotowe + 60 * opoznienie, wazne_do=z.wazne_do + 60 * opoznienie),
+        )
+    if m1.prawdziwe:  # the engine asks too, but it does not know about the delay
+        pierwszy = int(plan.zlecenia.sygnal.min(initial=m1.wiedza_do))
+        pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=m1.para, od=pierwszy, do=m1.wiedza_do, opoznienie=opoznienie)  # fmt: skip
     t = symuluj(
-        Tasma.z(m1),
+        tasma or Tasma.z(m1),
         plan.zlecenia,
         koszty,
         plan.wyjscia,
@@ -115,7 +132,7 @@ def policz_pare(
         proba=proba,
         ziarno=ziarno,
     )
-    return WynikPary(m1.para, t, plan, skrot_danych(m1))
+    return WynikPary(m1.para, t, plan, dane or skrot_danych(m1))
 
 
 def uruchom(

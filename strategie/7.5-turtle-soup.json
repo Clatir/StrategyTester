@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "7.5 Turtle Soup",
+  "uzasadnienie": "Wybicie z 20 dni przyciąga graczy podążających za trendem. Gdy trend dzienny jest słaby, wiele takich wybić zawodzi, a zamykanie ich pozycji pcha cenę z powrotem.",
+  "kontekst": [
+    {"klocek": "sila_trendu", "interwal": "D", "ustawienia": {"tryb": "slaby", "prog": 30}}
+  ],
+  "sygnal": {"klocek": "wymiatanie", "interwal": "H1", "ustawienia": {"zrodlo": "n_dni", "dni": 20, "powrot": "cena", "maks_gl": 5}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H1"},
+  "godziny": [["02:00", "16:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.powrot": "nastepny_dzien"},
+    {"sygnal.ustawienia.powrot": "zamkniecie"},
+    {"sygnal.ustawienia.dni": 10},
+    {"sygnal.ustawienia.dni": 55},
+    {"kontekst.0.ustawienia.prog": 20}
+  ]
+}

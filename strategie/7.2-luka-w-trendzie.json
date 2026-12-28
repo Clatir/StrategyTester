@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "7.2 Powrót do luki w trendzie",
+  "uzasadnienie": "Silna świeca, po której zostaje luka między knotami, pokazuje pośpiech dużych zleceń. Powrót do tej luki daje wejście w stronę trendu po lepszej cenie.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "H4", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "luka", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 2, "interwal": "H1"},
+  "godziny": [["02:00", "16:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wejscie": "srodek"},
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
+    {"sygnal.ustawienia.sl": "strefa"},
+    {"sygnal.ustawienia.rodzaj": "odwrocona"}
+  ]
+}

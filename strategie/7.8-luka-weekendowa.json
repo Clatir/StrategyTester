@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "7.8 Luka weekendowa",
+  "uzasadnienie": "Wyjątkowo duża luka po weekendzie bywa przesadą i cofa się w ciągu tygodnia. W najbardziej burzliwych dniach luka częściej jest nową informacją niż przesadą, więc wtedy nie gram.",
+  "kontekst": [
+    {"klocek": "zmiennosc", "interwal": "D", "ustawienia": {"stan": "nie_wysoka", "prog": 90}}
+  ],
+  "sygnal": {"klocek": "luka_weekendowa", "interwal": "M15", "ustawienia": {"kwantyl": 10}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 2, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.kwantyl": 5},
+    {"sygnal.ustawienia.kwantyl": 15},
+    {"sygnal.ustawienia.wyjscie": "sroda"},
+    {"sygnal.ustawienia.wyjscie": "poniedzialek"},
+    {"sygnal.ustawienia.prog": "atr", "sygnal.ustawienia.cel": "piatek"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "nazwa": "8.3 Ichimoku",
+  "uzasadnienie": "Tenkan nad Kijun i cena nad chmurą mówią to samo na H4, a chmura dzienna sprawdza, czy zgadza się z tym większy ruch.",
+  "kontekst": [
+    {"klocek": "chmura", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "ichimoku", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 2, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.chikou": "tak"},
+    {"sygnal.ustawienia.tenkan": 7, "sygnal.ustawienia.kijun": 22, "sygnal.ustawienia.senkou": 44, "sygnal.ustawienia.przesuniecie": 22},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

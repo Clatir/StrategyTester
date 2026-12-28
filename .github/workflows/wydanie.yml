@@ -1,0 +1,115 @@
+name: wydanie
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "wydanie/**"
+      - ".github/workflows/wydanie.yml"
+      - "src/tester/web/start.py"
+      - "src/tester/web/system.py"
+      - "src/tester/zamek.py"
+      - "src/tester/klucz.py"
+      - "src/tester/__init__.py"
+      - "uv.lock"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wydanie-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  kontrola:
+    # A pull request has the same checks in kontrola.yml. Here they stand in the way of a release.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Klucz i dane rynkowe
+        run: python3 scripts/kontrola_publikacji.py --wszystko --historia
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: scripts/sprawdz.sh
+
+  program:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Program w folderze i w jednym pliku
+        run: |
+          uv run --frozen python wydanie/zbuduj.py --folder
+          uv run --frozen python wydanie/zbuduj.py
+      - name: Instalator
+        run: |
+          choco install nsis --no-progress -y
+          uv run --frozen python wydanie/instalator.py
+      - name: Instalacja, samosprawdzenie, aktualizacja w trakcie pracy i odinstalowanie
+        run: uv run --frozen python wydanie/sprawdz_instalacje.py "$RUNNER_TEMP/próba instalacji" --plik dist/TesterStrategii.exe
+      # Before npm: a package from outside must not be able to change what will be released.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: program
+          path: |
+            dist/TesterStrategii-Instalator.exe
+            dist/TesterStrategii.exe
+            dist/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Ekrany zbudowanego programu
+        env:
+          TESTER_PROGRAM: ${{ github.workspace }}\dist\TesterStrategii\TesterStrategii.exe
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.63.0
+          node "$RUNNER_TEMP/pw/node_modules/playwright/cli.js" install chromium
+          NODE_PATH="$(cygpath -w "$RUNNER_TEMP/pw/node_modules")" node tests/e2e/przebieg.cjs --zrzuty "$RUNNER_TEMP/zrzuty"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: zrzuty
+          path: ${{ runner.temp }}/zrzuty
+          if-no-files-found: ignore
+          retention-days: 7
+
+  wydanie:
+    needs: [kontrola, program]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: program
+          path: dist
+      - name: Wydanie nowej wersji
+        run: |
+          (cd dist && sha256sum -c SHA256.txt)
+          WERSJA="v$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/tester/__init__.py)"
+          [ "$WERSJA" != v ] || { echo "Nie ma wersji w src/tester/__init__.py."; exit 1; }
+          if gh release view "$WERSJA" >/dev/null 2>&1; then echo "Wydanie $WERSJA już jest."; exit 0; fi
+          case "$WERSJA" in v0.*) echo "Wersja robocza $WERSJA: bez wydania."; exit 0;; esac
+          gh release create "$WERSJA" dist/TesterStrategii-Instalator.exe dist/TesterStrategii.exe dist/SHA256.txt \
+            --target "$GITHUB_SHA" --title "Tester strategii $WERSJA" --notes-file wydanie/opis.md
+          mkdir pobrane && gh release download "$WERSJA" --dir pobrane && (cd pobrane && sha256sum -c SHA256.txt)

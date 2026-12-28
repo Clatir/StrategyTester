@@ -10,6 +10,7 @@ from ..silnik.stale import NIGDY
 EPS = 1e-9
 MIEJSCA = 9  # averages are rounded here, so that equal values stay equal in comparisons
 BUFOR = 0.1  # "behind" a level means this part of ATR(14) further
+ZA_BLISKO = "za bliski SL"  # events a block has dropped because of `min_sl`
 
 
 def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:

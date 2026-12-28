@@ -18,6 +18,18 @@ WSPOLNE = (
     "dane/magazyn.py", "dane/dostep.py", "silnik/*.py",
     "klocki/baza.py", "klocki/narzedzia.py",
 )  # fmt: skip
+# Screens, commands, made-up prices and the release number: changing them cannot change a result on real prices.
+POZA_METODA = (
+    "__init__.py",
+    "web",
+    "cli.py",
+    "klucz.py",
+    "przyklady.py",
+    "raport.py",
+    "raport_badania.py",
+    "kalibracja.py",
+    "syntetyczne.py",
+)
 
 
 def _tresc(p: Path) -> bytes:
@@ -71,6 +83,15 @@ def _ze_zrodel() -> dict:
     zasady = {p.stem: _same_zasady(p) for p in FOLDER.glob("klocki/*.py")}
     return {
         "wersja": _skrot(FOLDER.rglob("*.py")),
+        "metoda": _skrot(
+            p for p in FOLDER.rglob("*.py") if p.relative_to(FOLDER).parts[0] not in POZA_METODA
+        ),
+        "rdzen": _skrot(
+            p
+            for p in FOLDER.rglob("*.py")
+            if (c := p.relative_to(FOLDER).parts)[0] not in POZA_METODA
+            and (c[0] != "klocki" or c[1] in ("baza.py", "narzedzia.py"))
+        ),
         "wspolne": hashlib.sha256("".join(map(_same_zasady, wspolne)).encode()).hexdigest(),
         "klocki": {
             k: hashlib.sha256("".join(zasady[z] for z in sorted(_z_zaleznymi(m))).encode()).hexdigest()
@@ -85,6 +106,16 @@ def zapisz_do_wydania() -> None:
 
 def wersja_kodu() -> str:
     return _opis()["wersja"]
+
+
+def wersja_metody() -> str:
+    """Everything that can change a result, so a new screen does not make old results invalid."""
+    return _opis()["metoda"]
+
+
+def wersja_metody_dla(klocki: Collection[str]) -> str:
+    """As above, but only for strategies made of these blocks: a new block elsewhere does not count."""
+    return hashlib.sha256((_opis()["rdzen"] + skrot_zasad(klocki)).encode()).hexdigest()[:12]
 
 
 def skrot_zasad(klocki: Collection[str] = ()) -> str:

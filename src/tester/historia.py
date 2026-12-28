@@ -10,12 +10,14 @@ import datetime as dt
 import hashlib
 import json
 import os
-import time
-from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 
+from .pliki import ponawiaj, zapisz_json
 from .zamek import zamek
+
+# Checked histories by file. The screen asks for the counter every second, and checking ten thousand
+# hashes each time would keep one core busy.
+_SPRAWDZONE: dict[tuple[Path, ...], tuple[tuple, list[dict], int]] = {}
 
 
 class HistoriaNaruszona(Exception):
@@ -24,18 +26,6 @@ class HistoriaNaruszona(Exception):
 
 def skrot(x: object) -> str:
     return hashlib.sha256(json.dumps(x, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
-
-
-def _ponawiaj[T](f: Callable[[], T], ile_s: float = 5.0) -> T:
-    """Windows refuses to replace or open a file for the moment another process has it open."""
-    koniec = time.monotonic() + ile_s
-    while True:
-        try:
-            return f()
-        except PermissionError:
-            if time.monotonic() > koniec:
-                raise
-            time.sleep(0.02)
 
 
 class Historia:
@@ -59,20 +49,44 @@ class Historia:
         for p in self.swiadkowie:
             if p.exists():
                 try:
-                    x = json.loads(_ponawiaj(p.read_bytes))
+                    x = json.loads(ponawiaj(p.read_bytes))
                     w.append({"wpisy": int(x["wpisy"]), "ostatni": str(x["ostatni"])})
                 except (ValueError, KeyError, TypeError) as e:
                     raise self._blad(f"ma uszkodzony plik kontrolny {p}", p) from e
         return w
 
+    def slad(self) -> tuple:
+        """Changes with every change of the history or of its witnesses."""
+        w: list[tuple[int, ...]] = []
+        for p in (self.plik, *self.swiadkowie):
+            try:
+                s = p.stat()
+                w.append((s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_ino))
+            except FileNotFoundError:
+                w.append(())
+        return tuple(w)
+
+    def _zapamietaj(self, slad: tuple, wpisy: list[dict], dlugosc: int) -> None:
+        _SPRAWDZONE[self.plik, *self.swiadkowie] = slad, wpisy, dlugosc
+
     def _czytaj(self) -> tuple[list[dict], int]:
         """Checked entries and the length in bytes of the part that is complete."""
+        slad = self.slad()
+        znane = _SPRAWDZONE.get((self.plik, *self.swiadkowie))
+        if znane and znane[0] == slad:
+            return znane[1], znane[2]
+        wpisy, dlugosc = self._sprawdz()
+        if self.slad() == slad:
+            self._zapamietaj(slad, wpisy, dlugosc)
+        return wpisy, dlugosc
+
+    def _sprawdz(self) -> tuple[list[dict], int]:
         # The witnesses first: another window may add an entry between the two reads.
         swiadectwa = self._swiadectwa()
-        dane = _ponawiaj(self.plik.read_bytes) if self.plik.exists() else b""
+        dane = ponawiaj(self.plik.read_bytes) if self.plik.exists() else b""
         if not swiadectwa and dane:
             if self._swiadectwa():  # the very first entry came in between: read both again
-                return self._czytaj()
+                return self._sprawdz()
             braki = " ani ".join(map(str, self.swiadkowie))
             raise self._blad(f"nie ma pliku kontrolnego {braki}", self.swiadkowie[0])
         if not swiadectwa:
@@ -99,17 +113,11 @@ class Historia:
 
     def wpisy(self) -> list[dict]:
         """All entries after checking that nothing was removed or changed."""
-        return self._czytaj()[0]
+        return list(self._czytaj()[0])
 
     def _zapisz_swiadka(self, wpisy: int, ostatni: str) -> None:
         for p in self.swiadkowie:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            nowy = p.with_suffix(".nowy")
-            with nowy.open("w", encoding="utf-8") as f:
-                json.dump({"wpisy": wpisy, "ostatni": ostatni}, f)
-                f.flush()
-                os.fsync(f.fileno())
-            _ponawiaj(partial(nowy.replace, p))
+            zapisz_json(p, {"wpisy": wpisy, "ostatni": ostatni})
 
     def zamek(self):
         """Hold it from the check to the write."""
@@ -126,10 +134,12 @@ class Historia:
             "poprzedni": wpisy[-1]["skrot"] if wpisy else "",
         }
         wpis["skrot"] = skrot(wpis)
-        with self.plik.open("ab") as f:
+        wiersz = json.dumps(wpis, ensure_ascii=False).encode() + b"\n"
+        with ponawiaj(lambda: self.plik.open("ab")) as f:
             f.truncate(dlugosc)  # drops only the rest of an interrupted write
-            f.write(json.dumps(wpis, ensure_ascii=False).encode() + b"\n")
+            f.write(wiersz)
             f.flush()
             os.fsync(f.fileno())
         self._zapisz_swiadka(len(wpisy) + 1, wpis["skrot"])
+        self._zapamietaj(self.slad(), [*wpisy, wpis], dlugosc + len(wiersz))
         return wpis

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "7.4 Blok zleceń po przełamaniu struktury",
+  "uzasadnienie": "Ostatnia przeciwna świeca przed ruchem, który przełamał strukturę, ma pokazywać, gdzie duzi gracze zbierali pozycje. Przy powrocie do niej mogą bronić tej ceny w stronę trendu dziennego.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "blok", "interwal": "H1", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 2, "interwal": "H1"},
+  "godziny": [["02:00", "16:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wybor": "skrajna"},
+    {"sygnal.ustawienia.luka": "tak"},
+    {"sygnal.ustawienia.wejscie": "srodek"},
+    {"sygnal.ustawienia.rodzaj": "przelamany"}
+  ]
+}

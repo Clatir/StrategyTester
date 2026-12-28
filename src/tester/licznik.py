@@ -15,7 +15,7 @@ from .wersja import skrot_zasad, wersja_kodu
 
 # What counts as a separate idea tried on the data. The rest only checks an existing one.
 PROBY = ("wariant", "ablacja")
-RODZAJE = (*PROBY, "koszty", "losowe", "sejf")
+RODZAJE = (*PROBY, "koszty", "losowe", "opoznienie", "sejf")
 
 
 class BezLicznika(Exception):
@@ -31,10 +31,19 @@ class Proba:
     swiadek: str
 
 
-def pilnuj(proba: Proba | None, *, zasady: str | None, koszty: dict, para: str, od: int, do: int) -> None:
+def pilnuj(
+    proba: Proba | None,
+    *,
+    zasady: str | None,
+    koszty: dict,
+    para: str,
+    od: int,
+    do: int,
+    opoznienie: int | None = None,
+) -> None:
     """Called for real prices: this very computation has to be written down and still running.
 
-    `od`: the earliest signal, `do`: end of the data used.
+    `od`: the earliest signal, `do`: end of the data used. `opoznienie`: None where it is not known.
     """
     if proba:
         wpisy = Licznik(Path(proba.plik).parent, Path(proba.swiadek)).wpisy()
@@ -42,13 +51,19 @@ def pilnuj(proba: Proba | None, *, zasady: str | None, koszty: dict, para: str, 
         s = moje.get("start")
         if s and "koniec" not in moje and (s["zasady"], s["koszty"]) == (zasady, koszty):
             z = s["zakres"]
-            ten_kod = s["kod_zasad"] == skrot_zasad(_klocki(s["definicja"]))
-            if para in z["pary"] and z["od"] <= od and do <= z["do"] and ten_kod:
+            ten_kod = s["kod_zasad"] == kod_zasad(s["definicja"])
+            ten_moment = opoznienie in (None, s.get("opoznienie", 0))
+            if para in z["pary"] and z["od"] <= od and do <= z["do"] and ten_kod and ten_moment:
                 return
     raise BezLicznika(
         "Wynik na prawdziwych cenach można policzyć tylko przez licznik prób, "
         "z tymi samymi zasadami, kosztami i zakresem, które są w nim zapisane."
     )
+
+
+def kod_zasad(definicja: dict) -> str:
+    """Fingerprint of the code that gives these rules their meaning."""
+    return skrot_zasad(_klocki(definicja))
 
 
 def _klocki(x: object) -> set[str]:
@@ -76,22 +91,18 @@ class Licznik:
         koszty: dict,
         dane: str,
         ziarno: int = 0,
+        opoznienie: int = 0,
     ) -> Proba:
         """Called before anything is computed."""
         if rodzaj not in RODZAJE:
             raise ValueError(f"Nieznany rodzaj próby: {rodzaj}")
         with self.historia.zamek():
             starty = [w for w in self.wpisy() if w["typ"] == "start"]
-            zasady, kod_zasad = skrot_definicji(definicja), skrot_zasad(_klocki(definicja))
+            zasady, kod = skrot_definicji(definicja), kod_zasad(definicja)
             if rodzaj == "sejf" and zakres["od"] < SEJF_OD:
                 raise BezLicznika("Przebieg „sejf” może obejmować tylko okres zamknięty w sejfie.")
             # The vault has its own range by nature; the other checks repeat a counted run exactly.
-            dawne = {
-                (w["zasady"], w["kod_zasad"])
-                for w in starty
-                if w["rodzaj"] in PROBY and (rodzaj == "sejf" or w["zakres"] == zakres)
-            }
-            if rodzaj not in PROBY and (zasady, kod_zasad) not in dawne:
+            if rodzaj not in PROBY and not self.policzona(definicja, None if rodzaj == "sejf" else zakres):
                 raise BezLicznika(
                     f"Przebieg „{rodzaj}” dotyczy zasad, zakresu albo wersji kodu, "
                     "które nie były jeszcze policzone jako próba."
@@ -101,10 +112,19 @@ class Licznik:
                 {
                     "typ": "start", "nr": nr, "rodzaj": rodzaj, "strategia": strategia, "zasady": zasady,
                     "definicja": definicja, "zakres": zakres, "koszty": koszty, "dane": dane, "ziarno": ziarno,
-                    "kod": wersja_kodu(), "kod_zasad": kod_zasad,
+                    "kod": wersja_kodu(), "kod_zasad": kod, **({"opoznienie": opoznienie} if opoznienie else {}),
                 }
             )  # fmt: skip
             return Proba(nr, str(self.historia.plik), str(self.historia.swiadkowie[-1]))
+
+    def policzona(self, definicja: dict, zakres: dict | None = None) -> bool:
+        """Whether these rules were counted as a trial by the present code (in this range, if given)."""
+        szukane = skrot_definicji(definicja), kod_zasad(definicja)
+        return any(
+            w["typ"] == "start" and w["rodzaj"] in PROBY and (w["zasady"], w["kod_zasad"]) == szukane
+            and zakres in (None, w["zakres"])
+            for w in self.wpisy()
+        )  # fmt: skip
 
     def zakoncz(self, proba: Proba, wynik: dict) -> None:
         with self.historia.zamek():

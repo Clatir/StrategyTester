@@ -212,6 +212,9 @@ def test_prawdziwe_ceny_tylko_dla_policzonego_przebiegu(licznik, monkeypatch):
         with pytest.raises(BezLicznika):
             pilnuj(p, **dobre)
     pilnuj(p, **dobre)
+    pilnuj(p, **dobre, opoznienie=0)
+    with pytest.raises(BezLicznika):  # entering later is another computation
+        pilnuj(p, **dobre, opoznienie=15)
     licznik.zakoncz(p, {})
     with pytest.raises(BezLicznika):
         pilnuj(p, **dobre)

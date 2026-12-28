@@ -1,0 +1,36 @@
+# Moduł: program (web)
+
+Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
+
+## Reguły
+- Zapytanie z innym nagłówkiem `Host` albo zmieniające stan bez `X-Tester: 1` jest odrzucane. Bez tego dowolna strona w przeglądarce mogłaby sterować programem.
+- Klucz EODHD jest zapisywany dopiero po udanej próbie i nigdy nie wraca w odpowiedzi. Na Windows szyfruje go system dla zalogowanego użytkownika.
+- Test uruchamia tę samą drogę co badanie (`badanie.zbadaj`). Bez wariantów cały zakres jest testem. Z wariantami pierwsze trzy lata służą tylko do nauki.
+- Poprawka Holma obejmuje każdą strategię, którą program kiedykolwiek policzył na tych danych (`wyniki.rodzina`).
+- Zły wybór na ekranie albo brak świec jest zgłaszany przed dopisaniem próby do licznika.
+- Naraz trwa jedna praca. Przerwanie kończy procesy od razu.
+- Tryb próbny (`--probny`) używa sztucznych cen i osobnego licznika. Jego wyniki nigdy nie trafiają na listę prawdziwych.
+- Program bez okna zamyka się po 120 minutach bez zapytań, nie licząc uśpienia komputera. Otwarta strona pyta cały czas, a trwające liczenie go podtrzymuje.
+- Działa jeden program na folder danych: decyduje blokada `program.zamek`, a `program.json` mówi, gdzie go szukać. Drugie uruchomienie otwiera okno pierwszego. `tester zamknij` zwraca 0, gdy program jest zamknięty, i 1, gdy liczy.
+- Błąd ma postać `{blad, pole}`, zajęty program odpowiada kodem 409.
+- Każdy plik zapisuje `pliki.py`: cały albo wcale, z ponowieniem, gdy Windows trzyma go otwartego. Wynik ma `format: 1`, a o zgodności decyduje `metoda`, nie wersja programu.
+- `wyniki/wartosci_p.jsonl` jest tylko do dopisywania. Do poprawki Holma wchodzi największe p każdej strategii.
+
+- Strony nie da się osadzić w ramce (`frame-ancestors 'none'`). Kliknięcie w niewidocznej ramce miałoby nagłówki samego programu.
+- Po „Zamknij” proces kończy się od razu, także gdy EODHD milczy, i dopiero wtedy oddaje blokadę. Inaczej stary program pisałby obok nowego.
+- Pusta odpowiedź EODHD jest zapisywana tylko przed pierwszą świecą pary. W innym miejscu to błąd, bo zostałaby dziurą na zawsze.
+- Wynik wczytany z pliku ma `z_pliku` i nie otwiera sejfu.
+
+## Testy ekranów
+`node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.
+
+## Pułapki
+- Podczas ładowania ekranu stara treść ma `inert`, żeby kliknięcie nie trafiło w znikający przycisk.
+- Teksty z plików (nazwy strategii) strona wstawia tylko przez `textContent`.
+- Nowy moduł czytający surowe świece zatrzyma test sejfu; dopisz go tam świadomie.
+- `sprawdz-program` to samosprawdzenie zbudowanego .exe. Uruchamia je workflow wydania.
+
+## Wydanie
+`wydanie/zbuduj.py` buduje folder programu (`--folder`) albo jeden plik .exe, a `wydanie/instalator.py` składa z folderu instalator NSIS. `wydanie/sprawdz_instalacje.py` instaluje, uruchamia, aktualizuje i odinstalowuje program i sprawdza, że dane zostały. Aktualizacja w trakcie testu odmawia i niczego nie rusza.
+Workflow `wydanie.yml` robi to wszystko na Windows i po scaleniu do `main` publikuje instalator, .exe i `SHA256.txt`, gdy wersja w `tester/__init__.py` i `pyproject.toml` jest nowa i co najmniej 1.0.0. Treść wydania jest w `wydanie/opis.md`, a ekran nowości czyta `CHANGELOG.md`.
+Instalator jest 32-bitowy, więc Wine bez 32 bitów uruchamia tylko jego odmianę 64-bitową.

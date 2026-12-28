@@ -31,6 +31,15 @@ PRZYKLADY: tuple[tuple[str, str, dict], ...] = (
     ("harmoniczne", "H4", {}), ("harmoniczne", "H1", {}), ("fibo", "H4", {}), ("fibo", "H1", {}),
     ("poziom", "H4", {}), ("pin_bar", "H1", {}), ("objecie", "H1", {}), ("trend", "D", {}),
     ("przeciecie", "H1", {}), ("rsi", "H1", {}), ("dywergencja", "H1", {}), ("donchian", "H1", {}), ("zakres", "H1", {}),
+    ("macd", "H1", {}), ("supertrend", "H1", {}), ("supertrend_kierunek", "D", {}), ("keltner", "H1", {}), ("ichimoku", "H4", {}), ("chmura", "D", {}),
+    ("stochastic", "H1", {}), ("cci", "H1", {}), ("sar", "H1", {}), ("heikin", "H4", {}), ("kama", "D", {}), ("rsi2", "H4", {}), ("ibs", "D", {}), ("serie", "H4", {}),
+    ("zmiennosc", "D", {}), ("sciesnienie", "D", {}), ("od_otwarcia", "H1", {}), ("dzien_nietypowy", "H1", {}), ("luka_weekendowa", "M15", {}),
+    ("dzien", "D", {"kalendarz": "ebc"}), ("pora", "H1", {}), ("po_ruchu", "M15", {"pary": "eurusd", "strefa": "Europe/Berlin", "wejscie_g": 14, "wejscie_m": 45, "ruch_od": 60, "zmiany": "ebc", "jak": "za"}),
+    ("momentum", "D", {}), ("tydzien", "H4", {}),
+    ("bollinger", "H4", {}), ("konsolidacja", "D", {}), ("przesada", "H4", {}), ("trend_phi", "D", {}), ("okragle", "M15", {}),
+    ("cofniecie", "H1", {}), ("sila_trendu", "D", {}),
+    ("wymiatanie", "M15", {}), ("wymiatanie", "H1", {"zrodlo": "n_dni", "powrot": "cena", "maks_gl": 5}), ("luka", "H1", {}),
+    ("struktura", "M5", {}), ("struktura", "H1", {"wejscie": "luka"}), ("blok", "H1", {}),
 )  # fmt: skip
 
 

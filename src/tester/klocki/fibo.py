@@ -125,5 +125,6 @@ zarejestruj(Klocek(
     ),
     zniesienie, _opis, wzgledem_sygnalu=wzgledem_harmonicznej, sprawdz=_strefa,
     wymaga_sygnalu=lambda p: None if p["pomiar"] == "odbicie" else "harmoniczne",
+    bez_sygnalu=lambda p: {**p, "pomiar": "odbicie"},
     opis_sl="za początkiem ruchu (100%)", opis_tp="połowa na końcu ruchu (0%), reszta na 127,2%",
 ))  # fmt: skip

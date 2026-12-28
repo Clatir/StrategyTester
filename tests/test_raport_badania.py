@@ -1,0 +1,92 @@
+import pytest
+from program import maly_wynik
+
+from tester import ocena, raport_badania
+
+
+def test_raport_mowi_o_kazdej_strategii_i_o_danych_syntetycznych():
+    w = maly_wynik((20, 0.4), (40, 0.9))
+    w["strategie"][1] |= {"werdykt": ocena.ZA_MALO, "nazwa": "Słaba <b>"}
+    h = raport_badania.html(w)
+    assert "Dane syntetyczne" in h and "Dane syntetyczne" not in raport_badania.html(w | {"dane": "EODHD M1"})
+    assert h.count("<details>") == 2 and "Słaba &lt;b&gt;" in h and "Słaba <b>" not in h
+    assert "Żadna z 2 strategii nie pokazała przewagi po kosztach. Dla 1 z nich danych jest za mało" in h
+
+
+def test_odpowiedz_po_otwarciu_sejfu():
+    w = maly_wynik((20, 0.01), (40, 0.9))
+    w["strategie"][0]["werdykt"] = ocena.OBIECUJACA
+    assert "spełniło w teście 1 z 2" in raport_badania.odpowiedz(w)
+    assert "Sejf nie był jeszcze otwarty" in raport_badania.odpowiedz(w)
+    assert "nie potwierdziła się żadna" in raport_badania.odpowiedz(w | {"sejf": {"od": 0}})
+    w["strategie"][0]["werdykt"] = ocena.POTWIERDZONA
+    assert "potwierdziły się: Strategia 20" in raport_badania.odpowiedz(w | {"sejf": {"od": 0}})
+
+
+def test_brak_transakcji_nie_psuje_raportu():
+    w = maly_wynik((20, 1.0))
+    w["strategie"][0] |= {
+        "n": 0, "srednia": None, "suma": 0.0, "trafne": None, "obsuniecie": 0.0, "transakcje": [],
+        "przedzial": {"srednia": None, "od": None, "do": None, "p": 1.0}, "losowe": {"lepsza_od": None, "srednia": None},
+        "werdykt": ocena.ZA_MALO,
+    }  # fmt: skip
+    assert "–" in raport_badania.html(w)
+
+
+@pytest.mark.parametrize(
+    ("holm", "holm_seriami", "dlugosc", "mowi", "serie"),
+    [
+        (0.02, 0.27, 6.0, True, True),
+        (0.02, 0.27, 1.0, True, False),  # nothing shows that weeks remember each other
+        (0.02, 0.03, 6.0, False, False),
+        (0.30, 0.60, 6.0, False, False),  # there was nothing to weaken
+    ],
+)
+def test_ostrzezenie_gdy_losowanie_seriami_zmienia_wniosek(holm, holm_seriami, dlugosc, mowi, serie):
+    """The interval alone hid it: it stayed above zero while p no longer passed the correction."""
+    w = maly_wynik((20, 0.001))
+    w["strategie"][0] |= {
+        "p_holm": holm, "przedzial": {"srednia": 0.1, "od": 0.04, "do": 0.16, "p": 0.001},
+        "seriami": {"srednia": 0.1, "od": 0.01, "do": 0.19, "p": 0.01, "p_holm": holm_seriami, "dlugosc": dlugosc},
+    }  # fmt: skip
+    h = raport_badania.html(w)
+    assert ("Traktuj go ostrożniej" in h, "chodzą tu seriami" in h) == (mowi, serie)
+
+
+@pytest.mark.parametrize(
+    ("zmiana", "zdanie"),
+    [
+        ({"prog_spreadu": {"razy": 1.37, "wiecej": False}}, "przestaje zarabiać przy spreadzie 1,37 raza większym od założonego"),
+        ({"prog_spreadu": {"razy": 0.4, "wiecej": False}}, "przestaje zarabiać już przy 0,40 założonego spreadu"),
+        ({"prog_spreadu": {"razy": 0.0, "wiecej": False}}, "traci nawet bez spreadu"),
+        ({"prog_spreadu": {"razy": 3.0, "wiecej": True}}, "zarabia jeszcze przy spreadzie 3,0 razy większym"),
+    ],
+)  # fmt: skip
+def test_raport_podaje_spread_przy_ktorym_strategia_przestaje_zarabiac(zmiana, zdanie):
+    w = maly_wynik((20, 0.4))
+    w["strategie"][0]["koszty"] |= zmiana
+    assert zdanie in raport_badania.html(w)
+
+
+def test_raport_podaje_dsr_i_mowi_z_czym_porownano_sygnal():
+    w = maly_wynik((20, 0.4))
+    w["strategie"][0]["dsr"] = 0.37
+    wklad = {
+        "rola": "sygnal", "klocek": "przeciecie", "interwal": "H1", "bez_srednia": 0.0, "bez_n": 90, "ocena": "za mało danych",
+        "roznica": {"srednia": 0.1, "od": -0.1, "do": 0.3, "p": 0.2},
+    }  # fmt: skip
+    w["strategie"][0]["wklad"] = [wklad | {"losowo": True}]
+    assert "Deflated Sharpe Ratio" in raport_badania.html(w) and "0,37" in raport_badania.html(w)
+    assert "porównanie z losowymi chwilami wejścia" in raport_badania.html(w)
+    w["strategie"][0]["wklad"] = [wklad | {"losowo": False}]
+    assert "porównanie z losowymi chwilami wejścia" not in raport_badania.html(w)
+
+
+def test_zero_nie_ma_znaku():
+    assert [raport_badania.r(x) for x in (-0.004, 0.0, 0.006, -0.2, None)] == [
+        "0,00R",
+        "0,00R",
+        "+0,01R",
+        "−0,20R",
+        "–",
+    ]

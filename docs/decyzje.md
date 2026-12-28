@@ -21,6 +21,9 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D13 | Robimy od razu wersję finalną, nie MVP: pełny zakres faz 0–7 | wiadomość z 27.12.2026 |
 | D15 | Gdy program jest gotowy, najpierw instalator zbudowany lokalnie i wysłany w rozmowie, bez czekania na CI; wydanie z GitHub Actions dopiero potem | wiadomość z 27.12.2026 |
 | D16 | Tester ma być wolny od problemów, które wracały w trzech wcześniejszych programach właściciela, i mieć usprawnienia w ich duchu | wiadomość z 27.12.2026 |
+| D17 | Dokładny przegląd strategii ilościowych z internetu i prac naukowych; wnioski wdrożyć, a strategie, których nie ma w pierwotnym wyborze, dodać do programu i badania | wiadomość z 28.12.2026 |
+| D18 | Artykuły naukowe tylko z arXiv albo z otwartego dostępu | wiadomość z 28.12.2026 |
+| D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -82,3 +85,55 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T28** (27.12.2026) Poprawka Holma obejmuje wszystkie strategie badania. Strategia z mniej niż 100 transakcjami liczy się w niej jako p = 1. Wartość p jest dwustronna. | Holm tylko dla strategii z werdyktem; p jednostronne | Ostrzejsze z możliwych i zgodne z przedziałem 95%. | `badanie.zbadaj`, `statystyka._przedzial`.
 
 **T29** (27.12.2026) Deflated Sharpe Ratio liczony jest z tygodniowych sum R i stoi obok werdyktu, ale o nim nie decyduje. | próg DSR w werdykcie | Specyfikacja wymienia warunki werdyktu i DSR wśród nich nie ma. | `statystyka.dsr`.
+
+**T30** (28.12.2026) Losowa strategia przesuwa wszystkie transakcje jednego tygodnia o tę samą liczbę tygodni, wspólną dla wszystkich par, i zamyka się na prawdziwy warunek wyjścia. Przy wkładzie sygnału, i tylko tam, minuta jest losowana z minut tej samej godziny, w których kontekst był spełniony. Uzupełnia T26. | losowanie każdej transakcji osobno; czas trwania skopiowany z prawdziwej | Ten sam pomysł otwarty na dwóch parach to jeden zakład, a osobne losowanie robiło z niego dwa i zwężało porównanie. | `silnik/losowe.py`.
+
+**T31** (28.12.2026) Wkład klocka wymaga co najmniej 30 transakcji po obu stronach i jest sprawdzany także bez kosztów. Bez sygnału zaczyna potwierdzenie z najwyższego interwału, a przy remisie rozstrzyga treść warunku, nie kolejność. Uzupełnia T27. | sama różnica po kosztach | Klocek, który tylko odsuwa SL, płaci mniej w R za ten sam spread i wyglądałby na pomocny. | `ocena.wklad`, `strategia.bez_klocka`.
+
+**T32** (28.12.2026) Wynik z sejfu z mniej niż 30 transakcjami nie potwierdza ani nie obala strategii. | brak progu | Kilka transakcji daje przedział, który niczego nie mówi. | `ocena.PROG_SEJFU`.
+
+**T33** (28.12.2026) Na polecenie właściciela (D17) lista badanych strategii przekracza 14. Jest zamknięta przed pierwszym wynikiem na prawdziwych cenach. | zostać przy 14 | Każda strategia zaostrza poprawkę Holma, więc dokładanie po wynikach byłoby szukaniem szczęścia. | `strategie/badanie.json`, `docs/protokol.md`.
+
+**T34** (28.12.2026) Wynik jest ważny, dopóki nie zmieni się metoda: silnik, klocki, statystyka i zasady. Zmiana ekranów, poleceń i raportu go nie unieważnia. | skrót całego kodu | Poprawka tekstu na ekranie zmuszała do liczenia badania od nowa. | `wersja.POZA_METODA`.
+
+**T35** (28.12.2026) Gdy pozycja zamyka się na otwarciu minuty, następna może wejść w tej samej minucie. | czekać do następnej minuty | Sygnał wyjścia i sygnał odwrotny pochodzą z tej samej świecy, więc strategie odwracające pozycję traciły do 20% zleceń. | `silnik/realizacja._pozycje`, `docs/moduly/silnik.md`.
+
+**T36** (28.12.2026) Obok werdyktu raport podaje: obsunięcie możliwe przy innej kolejności tygodni, wynik przy wejściu 5, 15 i 60 minut później, wynik przy SL po najgorszej cenie minuty, medianę wariantów i to, skąd pochodzi wynik. Żadna z tych liczb nie zmienia werdyktu. | dołożyć progi | Progi dla nich byłyby dowolne, a każdy dodatkowy warunek to kolejne miejsce na przypadek. | `ocena.py`, `statystyka.mozliwe_obsuniecie`.
+
+**T37** (28.12.2026) Strategia, która jest samą godziną, jest porównywana z tą samą regułą o innych godzinach i takim samym czasie trzymania. | te same godziny, inne dni | Przy tych samych godzinach losowa strategia byłaby kopią badanej. Średnie są dzielone przez swój błąd, bo o ruchliwej godzinie sam przypadek daje większe liczby niż o spokojnej. | `silnik/losowe.py`, `badanie._losowe`, `Klocek.zegar`.
+
+**T38** (28.12.2026) Próba z celowo zepsutą metodą ma tyle samo zestawów co próba na szumie (200). | 50 zestawów | Na 24 zestawach podglądanie przyszłości pozostało niezauważone, bo zawyża wynik tylko o ok. 0,01R. | `kalibracja.py`, `docs/moduly/badanie.md`.
+
+**T39** (28.12.2026) Dodana przewaga w kalibracji to trend o sile 0,5 dziennej zmienności. | 0,35 | Przy 0,35 strategia trendowa zarabia ok. 0,12R i metoda znajduje ją w ok. 60% zestawów. To granica czułości testu tej długości, a zlecenie mówi o przewadze wyraźnej. Raport podaje przy każdej strategii najmniejszą przewagę, którą test mógł wykryć, z poprawką na liczbę strategii. | `syntetyczne.TREND`, `ocena.wykrywalna`.
+
+**T40** (28.12.2026) Strategia 7.16 gra domyślnie EURUSD, EURGBP i EURAUD, a sam EURUSD jest wariantem. | tylko EURUSD | Decyzji EBC jest ok. 8 w roku, więc jedna para dałaby mniej niż 100 transakcji i werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.16-po-decyzji-ebc.json`.
+
+**T41** (28.12.2026) Daty decyzji Fed i EBC są wpisane na stałe do końca 2026 roku. Do 2023 potwierdza je skok ceny w chwili ogłoszenia, późniejszych nie sprawdzono na cenach, bo leżą w sejfie. Stron banków środowisko nie przepuszcza. | pobierać kalendarz z sieci | Źródło w sieci może zmienić daty po badaniu, a wtedy wynik przestałby być powtarzalny. | `klocki/kalendarz_dane.py`.
+
+**T42** (28.12.2026) Gdy sygnał pasuje w obie strony, a kontekst nie wskazuje kierunku, rozstrzyga rzut monetą zależny tylko od chwili sygnału. | zawsze long | Strategia 7.17 bez momentum kupowałaby w każdym tygodniu, więc wkład momentum byłby różnicą wobec „zawsze long”. | `Klocek.obie_strony`, `strategia._moneta`.
+
+**T43** (28.12.2026) Strategia 7.8 gra domyślnie 10% najmniejszych i 10% największych luk, a 5% i 15% są wariantami. | 5% | Przy 5% zleceń jest tak mało, że w latach testu mogłoby zabraknąć 100 transakcji. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.8-luka-weekendowa.json`.
+
+**T44** (28.12.2026) Strategie 8.1–8.8 (MACD, Supertrend, Keltner, Ichimoku, Stochastic, SAR, RSI(2), seria świec) są w programie, ale nie w badaniu. | badać wszystkie | Każda strategia na liście podnosi próg dla pozostałych. Zasady tych ośmiu są bliskie strategiom, które już są na liście: trend, wybicie i powrót do średniej. | `strategie/badanie.json`, `docs/przeglad.md`.
+
+**T45** (28.12.2026) Przedział i wartość p liczy 100 000 losowań tygodni, a nie 10 000. | 10 000 | Przy 27 strategiach o najlepszej decyduje ok. 0,1% losowań. Z 10 000 ten sam wynik dawał po poprawce p od 0,005 do 0,054, zależnie od ziarna. Raport oznacza wynik leżący na granicy 5%. | `statystyka.PROBKI`, `statystyka.blad_p`.
+
+**T46** (28.12.2026) Obok werdyktu są jeszcze: próg „kiedy przestać” (spadek, który zdrowej strategii zdarza się w jednym roku na 20), wynik na tle pozostałych strategii, przedział liczony seriami tygodni i, przed otwarciem sejfu, szansa, że sejf potwierdzi przewagę. | zmienić warunki werdyktu | Warunki werdyktu podaje zlecenie. Te liczby mówią, ile werdykt jest wart. | `statystyka.py`, `ocena.py`, `docs/przeglad.md`.
+
+**T47** (28.12.2026) Reguła sejfu zostaje dosłownie ze zlecenia: wynik ma się zmieścić w przedziale z testu. | usunąć górną granicę | Według naszych symulacji ta reguła odrzuca 5–18% prawdziwych przewag tylko dlatego, że w sejfie zarobiły za dużo. To jednak zmiana zdania właściciela, więc raport podaje szansę potwierdzenia, a sama reguła czeka na jego decyzję. | `ocena.werdykt_z_sejfu`, `ocena.szansa_w_sejfie`.
+
+**T48** (28.12.2026) Strategia 7.3 gra domyślnie od 02:00 do 16:00 czasu nowojorskiego, a trzy okna „Silver Bullet” są wariantem. | same okna Silver Bullet | W tych trzech godzinach układ zdarza się tak rzadko, że groził werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.3-wymiatanie-struktura-luka.json`.
+
+**T49** (28.12.2026) Filtr KAMA (ruch średniej większy niż 10% jej zwykłej zmiany z 20 świec) i start SAR są nasze. | wierna kopia | Reguły filtra Kaufmana nie znaleźliśmy w otwartym źródle. Start SAR różni się od biblioteki TA-Lib, ale po ok. 30 świecach wartości są te same. Oba klocki są poza badaniem (T44). | `klocki/wskazniki.py`.
+
+**T50** (28.12.2026) Gdy losowanie tygodni całymi seriami podnosi p po poprawce ponad 5%, raport ostrzega, ale werdykt zostaje. „Chodzą seriami” pisze tylko wtedy, gdy długość serii z danych wynosi co najmniej 2 tygodnie. | nic nie pisać | Sam przedział tego nie pokazywał: bywał nad zerem, choć p nie przechodziło już poprawki. | `badanie._seriami`, `raport_badania._strategia`.
+
+**T51** (28.12.2026) Szansa, że sejf potwierdzi wynik, liczona jest z 29 miesięcy i z szansą na 30 transakcji. | z całych trzech lat | Do lipca 2024 ceny są skażone i strategie w nie nie wchodzą, więc sejf jest krótszy, niż wygląda. | `protokol.wykonaj`, `ocena.szansa_w_sejfie`.
+
+**T52** (28.12.2026) Spread w programie wynosi co najmniej 0,1 pipsa, a sejf z ekranu otwiera się tylko dla testu policzonego w tym programie, tą samą metodą i na tych samych cenach. | zaufać użytkownikowi | Bez spreadu warunek „zarabia przy droższych kosztach” był pusty, a wynik z pliku mógł zużyć jedyny sejf. | `web/testy.py`, `web/api._powod_bez_sejfu`.
+
+**T53** (28.12.2026) Tydzień losowych strategii zaczyna się w niedzielę o 17:00 NY, a kalibracja sprawdza też strategię na zleceniach z limitem. | tydzień od pierwszego dnia badania | Badanie zaczyna się we wtorek, więc poniedziałek i wtorek tego samego tygodnia trafiały do różnych tygodni. Losowe strategie różniły się przez to między sobą o najwyżej 3% za mało i próg 95% był odrobinę za łatwy. Znalazło to świeże oko, zanim policzono jakikolwiek wynik na prawdziwych cenach. | `silnik/losowe._inne_tygodnie`, `kalibracja.badane`.
+
+**T54** (28.12.2026) Protokół podaje też odcisk metody, a badanie nie rusza, gdy kod liczący wynik jest inny. Wynik wcześniejszej metody zostaje obok nowego. | pilnować tylko zasad strategii | Bez tego po zobaczeniu wyników dałoby się poprawić klocek albo silnik, a dokument nadal by się zgadzał. | `cli.badanie`.
+
+**T55** (28.12.2026) Strażnik przyszłości dla całego badania chodzi osobnym poleceniem `tester badanie --straznik`, przed badaniem. Badanie pomija go tylko wtedy, gdy ta sama metoda i te same ceny przeszły go dla każdego wariantu i każdej wersji bez klocka. | strażnik w środku każdego liczenia | Zajmował ok. 95% czasu badania i odtworzenia, a wyniku nie pokazuje, więc może pójść przed zamrożeniem protokołu. Warianty mają pełną kontrolę. Wersje bez klocka mają krótszą, bo wszystkie ich klocki przeszły już pełną, a łączy je ten sam kod. Sejf nadal sprawdza wszystko od nowa. | `cli._straznik`, `cli._sprawdzone`.

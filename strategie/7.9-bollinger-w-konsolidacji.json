@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "7.9 Bollinger w konsolidacji",
+  "uzasadnienie": "Gdy cena od dwóch tygodni krąży w miejscu, wyjście za wstęgę to częściej chwilowe wychylenie niż początek trendu, więc cena wraca do średniej.",
+  "kontekst": [
+    {"klocek": "konsolidacja", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "bollinger", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.okres": 5, "sygnal.ustawienia.odchylenia": 1},
+    {"sygnal.ustawienia.okres": 25, "sygnal.ustawienia.odchylenia": 2.5},
+    {"sygnal.ustawienia.okres": 50, "sygnal.ustawienia.odchylenia": 2.5},
+    {"sygnal.ustawienia.wejscie": "od_razu"}
+  ]
+}

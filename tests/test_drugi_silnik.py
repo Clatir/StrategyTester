@@ -112,13 +112,14 @@ def test_oba_silniki_daja_te_sama_liste_transakcji(ziarno):
 
 def test_probka_obejmuje_wszystkie_przypadki():
     """Agreement means nothing if the sample never reached a rule."""
-    powody, odrzucone, luki, czesciowe, ile = set(), {}, 0, 0, 0
+    powody, odrzucone, luki, czesciowe, ile, odwrocenia = set(), {}, 0, 0, 0, 0
     for ziarno in range(24):
         d, z, wyj, godziny, k = swiat(ziarno)
         w = symuluj(Tasma.z(d), z, k, wyj, godziny)
         powody |= {w.powod_tekst(i) for i in range(len(w))}
         odrzucone = {p: odrzucone.get(p, 0) + n for p, n in w.odrzucone.items()}
         luki, czesciowe, ile = luki + w.przez_luke.sum(), czesciowe + (w.wyjscie1_t > 0).sum(), ile + len(w)
+        odwrocenia += np.isin(w.wejscie_t[1:], w.wyjscie_t[:-1]).sum()
     # "czas" cannot come first while positions are closed for the weekend.
     assert powody == {"SL", "SL kroczący", "TP", "weekend", "sygnał wyjścia"}
-    assert min(odrzucone.values()) > 5 and luki > 5 and czesciowe > 20 and ile > 500
+    assert min(odrzucone.values()) > 5 and luki > 5 and czesciowe > 20 and ile > 500 and odwrocenia > 2

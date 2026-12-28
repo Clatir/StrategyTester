@@ -1,8 +1,8 @@
 # Moduł: klocki
 
-Jeden plik na nurt w `src/tester/klocki/`. Definicje daje specyfikacja (sekcja 6), a miejsca, o których milczy, rozstrzygają T18–T24.
+Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiuje specyfikacja (sekcja 6), a miejsca, o których milczy, rozstrzygają T18–T24. Pozostałe pochodzą z przeglądu literatury (`docs/przeglad.md`). Warunek, SL, TP i ustawienia każdego klocka są w `spis-klockow.md`.
 
-## Reguły zapisane w kodzie
+## Klocki ze zlecenia: co unieważnia zdarzenie
 | Klocek | Zdarzenie jest znane | Unieważnia je | SL | TP |
 |---|---|---|---|---|
 | Harmoniczna | minutę po dotknięciu bliższej krawędzi strefy D | zamknięcie za dalszą krawędzią | za X (Gartley, Bat) albo za strefą D | 38,2% i 61,8% ruchu A–D, po połowie |
@@ -16,11 +16,25 @@ Jeden plik na nurt w `src/tester/klocki/`. Definicje daje specyfikacja (sekcja 6
 
 „Za” oznacza zapas 0,1 × ATR(14).
 
+## Klocki z przeglądu: ważne reguły
+- **Kalendarz** (`kalendarz.py`, daty w `kalendarz_dane.py`): godzina jest na zegarze wybranego miasta. Dni Fed i EBC są wpisane do grudnia 2026, potem nie ma tych sygnałów (T41). Klocek `pora` jest samą godziną, więc jego losowe porównanie używa innych godzin (T37).
+- **Zmienność** (`zmiennosc.py`): miary dobowe pomijają 16:45–18:00 NY, bo rozszerzony spread wygląda w cenach bid jak spadek. Doba z mniej niż 20/24 minut nie wchodzi do żadnej miary.
+- **Powrót i okrągłe poziomy** (`odwrocenie.py`): poziomy liczone są w całych punktach, bo we float 1,1000 bywa raz nad, raz pod 1,1000. φ potrzebuje na D 634 świec, więc strategia 7.10 zaczyna w 2012 roku.
+- **Popularne wskaźniki** (`wskazniki.py`): Supertrend, SAR, Heikin-Ashi i KAMA liczone są tylko do przodu. Chmura Ichimoku pochodzi z danych sprzed 26 świec. Heikin-Ashi daje tylko kierunek, a ceny wejścia są prawdziwe.
+- **Płynność** (`plynnosc.py`): poziom, luka i blok są znane dopiero po zamknięciu świecy, która je tworzy, a zlecenie oczekujące czeka na dotknięcie.
+
 ## Pułapki
+- Wyjście o godzinie nie zależy od cen, więc siatka wyjść sięga 31 dni za ostatnią świecę. Inaczej strażnik przyszłości zgłasza różnicę.
+- Klocek nie może niczego pamiętać między wywołaniami (`lru_cache`, zmienne modułu). Taka pamięć mogłaby trzymać późniejsze świece, a strażnik by tego nie zobaczył.
 - Równe wartości muszą zostać równe: średnie i RSI są zaokrąglane do 9 miejsc (`narzedzia.MIEJSCA`).
 - Z równych szczytów liczy się ostatni. Świeca, która jest szczytem i dołkiem naraz, jest czytana w kolejności minut (`Swiece.h_t`, `l_t`).
 - Przed dotknięciem strefy D cena musi znać potwierdzone C. Dotknięcie wcześniejsze, nawet w świecy C, trafia do statystyki pominiętych.
 - Klocek nie może czytać świecy, która się nie zamknęła. Sprawdza to `tests/klocki/test_wiedza.py` na każdym zamknięciu.
+
+## Ograniczenia
+- Między 16:45 a 18:00 NY ceny bid odsuwają się od środka. Zwykłe świece H1 i H4 z tej pory (także te w badaniu) mogą mieć sztuczny knot, więc sygnał z nich bywa fałszywy. Miary zmienności pomijają tę porę, klocki świecowe nie.
+- `sciesnienie` ma sens tylko na D, a `dzien_nietypowy` tylko poniżej D: na D nie daje żadnego zdarzenia.
+- Długi rozruch: pierwsze możliwe sygnały ma 7.10 w 2012 roku, 7.8 pod koniec 2011, 7.7 pod koniec 2010, a 7.17 we wrześniu 2010. Okna testu zaczynają się w 2013, więc brakuje im tylko części nauki.
 
 ## Ocena na prawdziwych cenach
 `tester przyklady` rysuje po 20 losowych przykładów każdego klocka i po dwa całe okna do szukania pominiętych. Obrazy, oceny i liczby są w folderze prywatnym (`przyklady/`). Żaden wynik transakcji nie jest tam liczony.

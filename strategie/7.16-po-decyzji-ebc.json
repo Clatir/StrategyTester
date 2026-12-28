@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "nazwa": "7.16 Po decyzji EBC",
+  "uzasadnienie": "Decyzja EBC i konferencja niosą więcej treści, niż rynek wycenia od razu, więc ruch z pierwszej godziny ma trwać do końca dnia w Nowym Jorku.",
+  "kontekst": [
+    {"klocek": "dzien", "interwal": "D", "ustawienia": {"kalendarz": "ebc"}}
+  ],
+  "sygnal": {
+    "klocek": "po_ruchu", "interwal": "H1",
+    "ustawienia": {
+      "jak": "za", "strefa": "Europe/Berlin", "wejscie_g": 14, "wejscie_m": 45, "ruch_od": 60, "ruch_do": 0,
+      "prog": 0, "zmiany": "ebc", "pary": "euro",
+      "koniec": "godzina", "strefa_wyjscia": "America/New_York", "wyjscie_g": 16, "wyjscie_m": 0, "sl_atr": 1
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M5"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.sl_atr": 2},
+    {"sygnal.ustawienia.koniec": "tydzien"},
+    {"sygnal.ustawienia.pary": "eurusd"}
+  ]
+}

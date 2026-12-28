@@ -47,6 +47,8 @@ ZLE = [
     ("eurusd.tgz", "x"),
     ("wykres.svg", "<svg/>"),
     ("raport.html", "x"),
+    ("wydanie/wykres.ico", "x"),
+    ("ikona.ico", "x"),
     ("dane/plik.txt", "x"),
     (".env", "A=1"),
     ("zrzut.png", "x"),
@@ -69,6 +71,15 @@ def test_commit_jest_blokowany(repo, nazwa, tresc):
     r = git("commit", "-m", "proba", ok=False)
     assert r.returncode != 0 and "ZABLOKOWANE" in r.stderr
     assert KLUCZ not in r.stderr
+
+
+def test_pliki_instalatora_przechodza(repo):
+    katalog, git = repo
+    (katalog / "wydanie").mkdir()
+    for n in ("ikona.ico", "instalator.nsi"):
+        (katalog / "wydanie" / n).write_text("x")
+    git("add", ".")
+    git("commit", "-qm", "instalator")
 
 
 def test_klucz_w_utf16_i_po_zamianie_dowiazania_na_plik(repo):

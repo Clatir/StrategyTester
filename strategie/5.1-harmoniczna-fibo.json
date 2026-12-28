@@ -4,9 +4,20 @@
   "uzasadnienie": "Formacja harmoniczna wskazuje miejsce zwrotu, a Fibo na niższym interwale ma pokazać, że zwrot już się zaczął.",
   "kontekst": [],
   "sygnal": {"klocek": "harmoniczne", "interwal": "H4", "ustawienia": {}},
-  "potwierdzenie": [{"klocek": "fibo", "interwal": "H1", "ustawienia": {"pomiar": "odbicie"}}],
+  "potwierdzenie": [
+    {"klocek": "fibo", "interwal": "H1", "ustawienia": {"pomiar": "odbicie"}}
+  ],
   "waznosc": {"swiece": 12, "interwal": "H1"},
   "godziny": [["02:00", "04:40"], ["07:00", "10:00"]],
   "sl": {"typ": "sygnal"},
-  "tp": {"typ": "sygnal"}
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.tolerancja": 5},
+    {"waznosc.swiece": 24},
+    {"potwierdzenie.0.ustawienia.min_atr": 1},
+    {"potwierdzenie.0.ustawienia.strefa_od": 50},
+    {"potwierdzenie.0.ustawienia.pomiar": "rozszerzenie"},
+    {"godziny": []},
+    {"waznosc.swiece": 48, "godziny": []}
+  ]
 }

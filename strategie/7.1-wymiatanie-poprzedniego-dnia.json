@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "7.1 Wymiatanie poprzedniego dnia",
+  "uzasadnienie": "Za szczytem i dołkiem poprzedniego dnia leży dużo cudzych SL. Gdy cena je zbierze i szybko wróci, przebicie było fałszywe, a rynek wraca do kierunku trendu dziennego.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "wymiatanie", "interwal": "M15", "ustawienia": {"zrodlo": "dzien"}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 2, "interwal": "M15"},
+  "godziny": [["02:00", "11:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.zrodlo": "asia", "godziny": [["02:00", "05:00"]]},
+    {"sygnal.ustawienia.zrodlo": "swieca"},
+    {"sygnal.ustawienia.zrodlo": "swing"},
+    {"kontekst.0.ustawienia.szybka": 8, "kontekst.0.ustawienia.wolna": 33}
+  ]
+}

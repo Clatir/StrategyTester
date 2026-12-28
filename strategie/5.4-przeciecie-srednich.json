@@ -2,11 +2,21 @@
   "format": 1,
   "nazwa": "5.4 Przecięcie średnich",
   "uzasadnienie": "Po przecięciu średnich w stronę trendu dziennego ruch ma trwać dalej.",
-  "kontekst": [{"klocek": "trend", "interwal": "D", "ustawienia": {"szybka": 50, "wolna": 200}}],
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {"szybka": 50, "wolna": 200}}
+  ],
   "sygnal": {"klocek": "przeciecie", "interwal": "H1", "ustawienia": {"szybka": 50, "wolna": 200, "sl_atr": 2}},
   "potwierdzenie": [],
   "waznosc": {"swiece": 4, "interwal": "H1"},
   "godziny": [],
   "sl": {"typ": "sygnal"},
-  "tp": {"typ": "sygnal"}
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"sygnal.ustawienia.szybka": 20, "sygnal.ustawienia.wolna": 100},
+    {"sygnal.ustawienia.sl_atr": 4},
+    {"godziny": [["02:00", "04:40"], ["07:00", "10:00"]]},
+    {"tp": {"typ": "r", "razy": 2}},
+    {"tp": {"typ": "r", "razy": 4}}
+  ]
 }

@@ -14,15 +14,16 @@ MINUTA, GODZINA, DOBA, TYDZIEN = 60, 3600, 86400, 604800
 PRZESUNIECIE_DOBY = 7 * GODZINA
 
 
-@lru_cache(1)
-def _przejscia() -> tuple[np.ndarray, np.ndarray]:
-    """UTC moments when the New York offset changes, found by checking every hour of a change day."""
+@lru_cache(8)
+def _przejscia(strefa: str = NY.key) -> tuple[np.ndarray, np.ndarray]:
+    """UTC moments when the offset of a zone changes, found by checking every hour of a change day."""
+    tz = ZoneInfo(strefa)
     czasy, offsety = [-(2**62)], []
     t = int(dt.datetime(1999, 1, 1, tzinfo=dt.UTC).timestamp())
     koniec = int(dt.datetime(2060, 1, 1, tzinfo=dt.UTC).timestamp())
 
     def off(x: int) -> int:
-        delta = dt.datetime.fromtimestamp(x, NY).utcoffset()
+        delta = dt.datetime.fromtimestamp(x, tz).utcoffset()
         assert delta is not None
         return int(delta.total_seconds())
 
@@ -38,17 +39,17 @@ def _przejscia() -> tuple[np.ndarray, np.ndarray]:
     return np.array(czasy, np.int64), np.array(offsety, np.int64)
 
 
-def lokalny(t: np.ndarray) -> np.ndarray:
-    """UTC epoch seconds -> New York wall clock expressed as seconds."""
+def lokalny(t: np.ndarray, strefa: str = NY.key) -> np.ndarray:
+    """UTC epoch seconds -> wall clock of a zone (New York by default) expressed as seconds."""
     t = np.asarray(t, np.int64)
-    czasy, offsety = _przejscia()
+    czasy, offsety = _przejscia(strefa)
     return t + offsety[np.searchsorted(czasy, t, side="right") - 1]
 
 
-def z_lokalnego(l: np.ndarray) -> np.ndarray:
-    """New York wall clock expressed as seconds -> UTC epoch seconds."""
+def z_lokalnego(l: np.ndarray, strefa: str = NY.key) -> np.ndarray:
+    """Wall clock of a zone (New York by default) expressed as seconds -> UTC epoch seconds."""
     l = np.asarray(l, np.int64)
-    czasy, offsety = _przejscia()
+    czasy, offsety = _przejscia(strefa)
     # Change moments on the local clock, read with the offset valid before the change.
     lokalne = np.r_[czasy[:1], czasy[1:] + offsety[:-1]]
     return l - offsety[np.searchsorted(lokalne, l, side="right") - 1]

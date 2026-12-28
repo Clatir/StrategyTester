@@ -353,6 +353,7 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap):
                 powod, cena = "czas", otwarcie
             elif warunek_wyjscia:
                 powod, cena = "sygnał wyjścia", otwarcie
+        na_otwarciu = powod is not None
         if powod is None and _dotyka_straty(kier, najgorsza, sl):
             powod, cena = powod_sl, sl
 
@@ -390,7 +391,7 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap):
                 "koszt_swap": koszt_swap / ryzyko,
                 "przez_luke": przez_luke,
             }
-            return transakcja, i
+            return transakcja, i - 1 if na_otwarciu else i
     return None, len(minuty)
 
 

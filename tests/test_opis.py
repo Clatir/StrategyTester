@@ -1,0 +1,56 @@
+"""The description under the editor must say what the engine will really do."""
+
+import json
+
+import pytest
+from pomoc import bladzenie
+
+from tester import sciezki
+from tester.czas import z_ny
+from tester.klocki import REJESTR
+from tester.klocki.narzedzia import ZA_BLISKO
+from tester.strategia import Rynek, opisz, wczytaj, zbuduj
+
+SYGNALY = [k for k in REJESTR.values() if "sygnal" in k.role]
+
+
+@pytest.fixture(scope="module")
+def rynek():
+    return Rynek(bladzenie(z_ny("2020-01-05 17:00"), 60, 4))
+
+
+def definicja(klocek, tp, **ustawienia):
+    inny = "H4" if klocek.id != "trend" else "D"
+    return {
+        "format": 1, "nazwa": "x", "uzasadnienie": "x",
+        "kontekst": [{"klocek": "trend", "interwal": inny, "ustawienia": {"szybka": 2, "wolna": 3}}],
+        "sygnal": {"klocek": klocek.id, "interwal": "H1", "ustawienia": ustawienia},
+        "potwierdzenie": [], "waznosc": {"swiece": 1, "interwal": "H1"}, "godziny": [], "sl": {"typ": "sygnal"}, "tp": tp,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("klocek", SYGNALY, ids=lambda k: k.id)
+def test_wlasny_tp_wylacza_wyjscia_klocka_takze_w_opisie(klocek, rynek):
+    s = wczytaj(definicja(klocek, {"typ": "r", "razy": 2}))
+    assert not len(zbuduj(s, rynek).wyjscia.znane)
+    assert not any(x in opisz(s) for x in ("idzie za", "przesuwam", "wychodzę,", "wychodzę o"))
+
+
+@pytest.mark.parametrize("klocek", [k for k in SYGNALY if any(p.klucz == "min_sl" for p in k.parametry)], ids=lambda k: k.id)  # fmt: skip
+def test_sygnaly_z_za_bliskim_sl_sa_policzone_i_opisane(klocek, rynek):
+    najwiekszy = next(p.maks for p in klocek.parametry if p.klucz == "min_sl")
+    bez, z = (wczytaj(definicja(klocek, {"typ": "r", "razy": 2}, min_sl=x)) for x in (0, najwiekszy))
+    assert f"bliżej niż {najwiekszy:g} pipsów, nie ma transakcji" in opisz(
+        z
+    ) and "nie ma transakcji" not in opisz(bez)
+    a, b = (zbuduj(s, rynek).lejek for s in (bez, z))
+    assert ZA_BLISKO not in a or klocek.id == "pora"
+    assert b.get(ZA_BLISKO, 0) >= a["sygnały"] - b["sygnały"] >= 0
+    if a["sygnały"]:
+        assert b[ZA_BLISKO] > 0
+
+
+def test_kazda_gotowa_strategia_ma_opis_bez_nawiasow_z_kodu():
+    for p in sciezki.wbudowane().glob("*.json"):
+        if p.name != "badanie.json":
+            assert "{" not in opisz(wczytaj(json.loads(p.read_text(encoding="utf-8"))))

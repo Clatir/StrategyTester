@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "6.4 Pin bar na poziomie dziennym",
+  "uzasadnienie": "Długi knot H4 na poziomie, który widzą wszyscy uczestnicy rynku, pokazuje odrzucenie ceny przez większych graczy.",
+  "kontekst": [
+    {"klocek": "poziom", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "pin_bar", "interwal": "H4", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 4, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"kontekst.0.ustawienia.strefa": 0.5},
+    {"kontekst.0.ustawienia.odbicia": 3},
+    {"sygnal.ustawienia.knot": 60},
+    {"tp": {"typ": "r", "razy": 1}},
+    {"tp": {"typ": "r", "razy": 2}}
+  ]
+}

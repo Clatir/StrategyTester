@@ -42,6 +42,16 @@ def test_skrot_zasad_zmienia_sie_tylko_z_zasadami(kopia):
         a = b
 
 
+def test_nowy_numer_wersji_nie_uniewaznia_starych_wynikow(kopia):
+    def metoda(*zmiana):
+        kopia(*zmiana)
+        return wersja.wersja_metody(), wersja.wersja_metody_dla(["trend"])
+
+    a = metoda()
+    assert metoda("__init__.py", '__version__ = "', '__version__ = "9.') == a
+    assert metoda("klocki/__init__.py", "from ", "NOWA = 1\nfrom ") != a
+
+
 def test_wydanie_bez_zrodel_ma_ten_sam_skrot(kopia):
     a, w = kopia(), wersja.wersja_kodu()
     wersja.zapisz_do_wydania()
@@ -68,3 +78,19 @@ def test_pamiec_kompilacji_zalezy_od_wersji_takze_we_wskazanym_folderze(monkeypa
         wersja.ustaw_pamiec_kompilacji()
         foldery.append(wersja.os.environ["NUMBA_CACHE_DIR"])
     assert foldery == [str(tmp_path / "stary"), str(tmp_path / "nowy")]
+
+
+def test_kalibracja_starzeje_sie_z_metoda_i_swoimi_klockami(kopia):
+    """A block that calibration does not use must not force hours of computing again."""
+
+    def skrot():
+        return wersja.wersja_metody_dla(["trend", "rsi"])
+
+    kopia()
+    a = skrot()
+    kopia("klocki/zmiennosc.py", "\nimport numpy", "\nNOWA = 1\nimport numpy")
+    assert skrot() == a and wersja.wersja_metody_dla(["zmiennosc"]) != a
+    for plik, x in (("ocena.py", "PROG_SEJFU"), ("badanie.py", "STRES"), ("klocki/trend.py", "NURT = ")):
+        kopia(plik, f"\n{x}", f"\nNOWA = 1\n{x}")
+        assert skrot() != a
+        a = skrot()
