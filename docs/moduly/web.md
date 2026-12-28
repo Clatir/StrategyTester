@@ -1,6 +1,6 @@
 # Moduł: program (web)
 
-Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
+Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `konto.py` to symulator konta, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
 
 ## Reguły
 - Zapytanie z innym nagłówkiem `Host` albo zmieniające stan bez `X-Tester: 1` jest odrzucane. Bez tego dowolna strona w przeglądarce mogłaby sterować programem.
@@ -24,6 +24,29 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
 - `wydanie/instalator.nsi` rozpakowuje nową wersję do `_nowa`, a stara działa do końca. Zanim odda miejsce, instalator liczy pliki nowej i sprawdza, czy się uruchamia (`--version`). Potem cztery zmiany nazwy, każda z drogą powrotu. Drugi instalator naraz odmawia. Flagi od programu: `/AKTUALIZACJA` (wróć, jeśli użytkownik otworzył program w trakcie) i `/URUCHOM` (wróć zawsze). `/D=` musi być ostatnie i bez cudzysłowów.
 - `TESTER_AKTUALIZACJE` podstawia serwer wydań do testów. Działa tylko z adresem `http://127.0.0.1:port`.
+
+## Symulator konta (`konto.py`)
+Podejście to jeden start od kapitału początkowego do celu albo do złamania limitu. Program układa zamknięte transakcje wyniku w 4000 podejść i liczy, jak często się kończą celem, limitem albo niczym.
+- To nie jest próba: nie czyta cen, niczego nie zapisuje i nie zmienia werdyktu. Nie wolno dodać rankingu strategii według tej szansy, bo to byłby już wybór.
+- Losujemy serie kolejnych tygodni, średnio co najmniej 4, wszystkie pary razem. Pojedyncze tygodnie rozbijają złe okresy i zaniżają ryzyko.
+- Ryzyko to stały procent kapitału początkowego. Dlatego te same podejścia służą każdemu ryzyku, a zmieniają się tylko progi w R.
+- Transakcja liczy się w dniu zamknięcia. Z zamkniętych w tej samej minucie strata idzie pierwsza. Najgorszego punktu otwartej pozycji nie ma w wyniku, więc wiersz z dużym ryzykiem ma `mniej_dokladne`.
+- Dotknięcie limitu to złamanie. Cel i limit tego samego dnia to limit, oba limity to dzienny. Limit podążający liczy się od najwyższego salda z końca doby.
+- Inną średnią (granice przedziału, zero) robią same zyski, straty zostają. Przesunięcie wszystkich wyników robi ze straty -1R większą i zawyża limit dzienny.
+- Tryb zależy od liczby transakcji i werdyktu (`_tryb`). Poniżej 30 transakcji nie ma liczb, poniżej 100 jest tylko gra bez przewagi.
+- Liczby są w `float64`, porcjami po 250 podejść. W `float32` suma po kilkudziesięciu dniach myli się o więcej niż tolerancja i dotknięcie progu przepada.
+- `/api/stan` podaje `metoda` obok `kod`: nowy ekran zmienia `kod`, a nie zmienia żadnego wyniku.
+
+Zestawy zasad na ekranie nie mają nazw firm. Ich źródła, odczytane 28.12.2026:
+
+| Zestaw | Cel | Dzienny | Całkowity | Dni | Doba | Źródło |
+|---|---|---|---|---|---|---|
+| Dwa etapy: etap 1 | 10 | 5 | 10, stały | 4 | polska | FTMO 2-Step, `ftmo.com/en/trading-objectives/` |
+| Dwa etapy: etap 2 | 5 | 5 | 10, stały | 4 | polska | jak wyżej |
+| Jeden etap, limit podąża za saldem | 10 | 3 | 10, podążający | 0 | polska | FTMO 1-Step, jak wyżej |
+| Jeden etap, ciasny limit | 10 | 3 | 6, stały | 2 | nowy_jork | FundedNext Stellar 1-Step, `help.fundednext.com`, artykuły 17252927 i 9941519 |
+
+FundedNext liczy dobę od 00:00 serwera (GMT+2 zimą, GMT+3 latem), czyli od 17:00 w Nowym Jorku. Strona nie mówi, według których dat zmienia czas, więc przez kilka tygodni w roku może to być godzina różnicy.
 
 ## Testy ekranów
 `node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.
