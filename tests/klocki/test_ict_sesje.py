@@ -504,7 +504,7 @@ def test_cisd_opis_i_ustawienia():
     assert "3 × ryzyko" in k.opis_poziomu("tp", k.ustawienia({"cel": "plynnosc", "min_rr": 3}))
     # Alone the signal comes all the time, and the editor has to say so.
     assert any("kontek" in p.podpowiedz and "bardzo częsty" in p.podpowiedz for p in k.parametry)
-    assert k.role == ("sygnal", "potwierdzenie", "kontekst")
+    assert k.role == ("sygnal", "potwierdzenie", "kontekst") and k.kontekst_bez_strefy
 
 
 # --- both, on random walks ---

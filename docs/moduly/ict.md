@@ -32,7 +32,8 @@ Role: kontekst, sygnał, potwierdzenie. TP 2R (bez `cel`: w plikach służy jako
 | `sesja` | `nie` | `nie`, `tak` |
 | `min_sl` | 10 | wspólny |
 
-**Algorytm.** O = `open` pierwszej M1 od wybranej godziny, spóźnionej najwyżej o 5 minut; inaczej w tym dniu nie ma zdarzenia. Od tej minuty (włącznie) szukaj pierwszej spokojnej minuty, która odeszła od O o co najmniej `min_odejscie`. Jej strona wyznacza jedyny kierunek dnia (pod O → long). Gdy jedna minuta spełnia obie strony, dnia nie ma. Potem: pierwsza świeca interwału, która zamyka się po właściwej stronie O (ściśle, `EPS`), najpóźniej `godzin` po otwarciu. Gdy wcześniej ruch przekroczył `maks_odejscie`, dnia nie ma. `sesja: tak`: skrajny punkt do chwili zamknięcia leży za skrajem zakresu Asia (przy `0830`: Londynu).
+**Algorytm.** O = `open` pierwszej M1 od wybranej godziny, spóźnionej najwyżej o 5 minut; inaczej w tym dniu nie ma zdarzenia. Od tej minuty (włącznie) szukaj pierwszej spokojnej minuty, która odeszła od O o co najmniej `min_odejscie`. Jej strona wyznacza jedyny kierunek dnia (pod O → long). Gdy jedna minuta spełnia obie strony, dnia nie ma. Potem: pierwsza świeca interwału, która zamyka się po właściwej stronie O (ściśle, `EPS`), najpóźniej `godzin` po otwarciu. Gdy wcześniej ruch przekroczył `maks_odejscie`, dnia nie ma. `sesja: tak`: skrajny punkt do chwili zamknięcia leży ściśle za skrajem zakresu Asia (przy `0830`: Londynu).
+**Doprecyzowanie.** Minuta otwarcia najpóźniej 00:05 (08:35), a `godzin` biegnie od pełnej godziny. Powrót liczy się najpóźniej o 16:45, bo potem są minuty szerokiego spreadu, a o 17:00 zdarzenie i tak wygasa; na D klocek nic nie daje. `maks_odejscie` obejmuje też świecę powrotu, a świeca z fałszywym ruchem może być świecą powrotu. Przy `sesja: tak` decyduje pierwszy powrót; sesja krótsza niż 120 minut nie daje zdarzenia.
 **Zdarzenie.** `znane` = zamknięcie świecy powrotu; strefa [skraj, O]; SL za skrajem; `niewazne` = pierwsze zamknięcie za skrajem, najpóźniej 17:00 NY. Punkty: otwarcie, skraj, powrót.
 **Pułapki.** (1) „Pierwsza strona” ocenia się na bieżąco, nie po dniu. (2) Skraj to najniższa cena do zamknięcia powrotu, nie do końca sesji. (3) O jest znane po zamknięciu swojej minuty. (4) ATR z doby zamkniętej przed otwarciem. (5) Zmiana czasu: godzina liczona zegarem NY.
 
@@ -56,7 +57,8 @@ Role: sygnał, potwierdzenie, kontekst.
 4. Długość ≥ `min_serii`. Poziom P = `open` świecy r0 (albo r1).
 5. Zdarzenie, gdy i > r1, i jest wzrostowa, `c[i]` > P, korpus ≥ `korpus` × ATR(14) z i − 1 i żadna świeca z (r1, i) nie zamknęła się nad P.
 
-**Zdarzenie.** `zamkniecie`: `znane` = zamknięcie i, strefa [dołek, P], ważne 120 świec. `poziom`: limit P, `znane` = koniec minuty dotknięcia (`powroty`). SL za dołkiem. `niewazne` = zamknięcie za dołkiem.
+**Zdarzenie.** `zamkniecie`: `znane` = zamknięcie i, strefa [dołek, P], ważne 120 świec. `poziom`: limit P, `znane` = koniec minuty dotknięcia (`powroty`). SL za dołkiem. `niewazne` = zamknięcie za dołkiem. Jako kontekst liczy się sam kierunek, bez strefy, tak jak w `struktura`: luka powstała po sygnale leży zwykle nad P.
+**Doprecyzowanie.** e − 1 musi być bezpośrednio przed e. Świeca z samych minut 16:45–18:00 nie daje sygnału, ale jej zamknięcie nad P liczy się jako pierwsze. Bez ATR(14) z i − 1 nie ma zdarzenia, także przy `korpus: 0`. Gdy dołek wypadnie z `okno`, kolejny dołek po tej samej serii daje nowy sygnał z bliższym SL.
 **Pułapki.** (1) Dołek z danych do i, nigdy z potwierdzonego później swingu. (2) Nowy, niższy dołek po sygnale tworzy nowy układ i nie może zmienić starego. (3) Bez wymiecenia w kontekście sygnał jest bardzo częsty; tak trzeba napisać w podpowiedzi.
 
 ## `breaker`: „Breaker po wymieceniu, z luką (Unicorn)”

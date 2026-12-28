@@ -269,6 +269,6 @@ zarejestruj(Klocek(
         Parametr("waznosc", "Zlecenie na poziomie czeka", 24, 1, 500, jednostka="świec", podpowiedz="Bez znaczenia przy wejściu na zamknięciu."),
         MIN_SL, CEL, MIN_RR,
     ),
-    cisd, _opis_cisd, opis_sl="za dołkiem, od którego odbiła się cena",
+    cisd, _opis_cisd, kontekst_bez_strefy=True, opis_sl="za dołkiem, od którego odbiła się cena",
     opis_tp=lambda p: TP["opis_tp"] if p["cel"] == "ryzyko" else f"najbliższy nietknięty szczyt dnia albo swingu H4 z ostatnich {CEL_DNI} dni, co najmniej {p['min_rr']:g} × ryzyko od wejścia",
 ))  # fmt: skip
