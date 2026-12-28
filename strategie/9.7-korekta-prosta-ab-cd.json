@@ -5,14 +5,14 @@
   "kontekst": [
     {"klocek": "sekwencja", "interwal": "H1", "ustawienia": {"swing": 5}}
   ],
-  "sygnal": {"klocek": "korekta", "interwal": "M15", "ustawienia": {"uklad": "prosta", "wejscie": "zamkniecie", "impuls": 288, "czekaj": 96, "sl": 8, "min_rr": 2, "klaster": 8}},
+  "sygnal": {"klocek": "korekta", "interwal": "M15", "ustawienia": {"uklad": "prosta", "wejscie": "dotyk", "impuls": 288, "czekaj": 96, "sl": 8, "min_rr": 2, "klaster": 8}},
   "potwierdzenie": [],
   "waznosc": {"swiece": 1, "interwal": "M15"},
   "godziny": [["02:00", "05:00"], ["08:30", "11:30"]],
   "sl": {"typ": "sygnal"},
   "tp": {"typ": "sygnal"},
   "warianty": [
-    {"sygnal.ustawienia.wejscie": "dotyk"},
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
     {"sygnal.ustawienia.poziomy": "nie"},
     {"sygnal.ustawienia.polowa": 33.3},
     {"sygnal.ustawienia.sl": 12},

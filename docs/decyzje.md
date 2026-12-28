@@ -149,3 +149,5 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T59** (28.12.2026) Dla takich strategii przedział i p liczone są z serii tygodni dwa razy dłuższych niż najdłuższa transakcja, a losowe strategie przesuwają całe takie bloki. | losować pojedyncze tygodnie | Transakcje z sąsiednich tygodni dzielą ten sam ruch ceny. Osobno udawałyby niezależne dowody. | `pracownik.tygodni_razem`.
 
 **T60** (28.12.2026) W korektach zysk do ryzyka i połowa drogi liczą się od wejścia, a nie od punktu D. | liczyć od D, jak na rysunku układu | Po zamknięciu świecy cena bywa daleko od D. Pierwsza część zysku wypadała wtedy za wejściem i silnik odrzucał zlecenie. Zmiana sprzed pierwszego wyniku. | `klocki/korekty.py`.
+
+**T61** (28.12.2026) Strategie 9.6–9.8 wchodzą domyślnie zleceniem na D, a 9.5 czeka na wymiatanie ostatniego swingu H4. Wejście po zamknięciu świecy i skrajny punkt z 10 albo 20 dni są wariantami. | odwrotnie, jak w pierwszym zapisie | Pierwszy zapis dawał za mało zleceń na 100 transakcji. Zdecydowała ich liczba, zysku nikt nie liczył. Notatki dopuszczają oba wejścia, a na M15 wprost opisują pierwsze dotknięcie. | `strategie/9.5-…` do `9.8-…`.

@@ -13,6 +13,17 @@ def test_raport_mowi_o_kazdej_strategii_i_o_danych_syntetycznych():
     assert "Żadna z 2 strategii nie pokazała przewagi po kosztach. Dla 1 z nich danych jest za mało" in h
 
 
+def test_runda_mowi_ze_wynik_to_dopiero_kandydat():
+    w = maly_wynik((20, 0.4))
+    x = {
+        **w,
+        "strategie": [{**w["strategie"][0], "szansa_w_sejfie": {"przewaga": 0.5, "bez_przewagi": 0.02}}],
+    }
+    zwykly, runda = raport_badania.html(x), raport_badania.html(x, 2)
+    assert "docs/protokol.md" in zwykly and "kandydata" not in zwykly and "Sejf: jeśli przewaga" in zwykly
+    assert "docs/runda-2.md" in runda and "kandydata" in runda and "Sejf: jeśli przewaga" not in runda
+
+
 def test_odpowiedz_po_otwarciu_sejfu():
     w = maly_wynik((20, 0.01), (40, 0.9))
     w["strategie"][0]["werdykt"] = ocena.OBIECUJACA

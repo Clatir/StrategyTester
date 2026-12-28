@@ -293,8 +293,11 @@ def _strategia(s: dict) -> str:
     return "".join(cz) + "</details>"
 
 
-def html(w: dict) -> str:
+def html(w: dict, runda: int = 0) -> str:
+    """`runda`: a later study on years already seen, so a good verdict makes only a candidate."""
     s = w["strategie"]
+    if runda:
+        s = [{k: v for k, v in x.items() if k != "szansa_w_sejfie"} for x in s]
     k, z = w["koszty"], w["zakres"]
     tabela = _tabela(
         ["Strategia", "Werdykt", "Średni wynik", "Przedział 95%", "Transakcje", "Obsunięcie", "Lepsza od losowych", "p po poprawce", "Bez kosztów"],
@@ -311,13 +314,14 @@ def html(w: dict) -> str:
         "<h1>Badanie strategii na parach walutowych</h1>", syntetyczne, f'<p class="odpowiedz">{escape(odpowiedz(w))}</p>',
         f"<p>Prób w liczniku: {w['proby']}. Sejf: {'otwarty raz' if w.get('sejf') else 'zamknięty'}. "
         "Wynik z przeszłości nie mówi, co będzie dalej.</p>",
+        f'<p class="uwaga">Runda {runda}. Te same lata były już użyte we wcześniejszym badaniu, więc „Obiecująca” znaczy tu tylko kandydata do sprawdzenia na parach, których jeszcze nie oglądano.</p>' if runda else "",
         "<h2>Wszystkie strategie</h2>", tabela, "<h2>Średni wynik z przedziałem 95%</h2>",
         "<p>Kropka to średni wynik transakcji po kosztach, kreska to przedział 95%. Pionowa linia to 0R.</p>", _las(s),
         _klocki(s), "<h2>Każda strategia osobno</h2>", *map(_strategia, s), "<h2>Jak to policzono</h2>",
         f"<p>Dane: {escape(w['dane'])}, {', '.join(z['pary'])}, od {tekst_ny(z['od'])[:10]} do {tekst_ny(z['do'])[:10]}. "
         f"Wynik pochodzi tylko z okien testu od {tekst_ny(w['okna'][0][0])[:10]}; wcześniejsze lata służą do wyboru wariantu.</p>",
         f"<p>Koszty: spread w pipsach {spready}; poślizg {_u(k['poslizg'])}, swap {_u(k['swap'])} za noc; między 16:45 a 18:00 czasu nowojorskiego spread × {_u(k['mnoznik_1700'], 0)}.</p>",
-        f"<p>Porównanie z {w['ile_losowych']} losowymi strategiami. Poprawka Holma na {w['rodzina']} strategii. Zasady: docs/protokol.md, skrót {escape(str(w.get('protokol', '–')))}. "
+        f"<p>Porównanie z {w['ile_losowych']} losowymi strategiami. Poprawka Holma na {w['rodzina']} strategii. Zasady: docs/{f'runda-{runda}' if runda else 'protokol'}.md, skrót {escape(str(w.get('protokol', '–')))}. "
         f"Wersja metody: {escape(w['metoda'])}, ziarno {w['ziarno']}.</p>",
     ]  # fmt: skip
     return (

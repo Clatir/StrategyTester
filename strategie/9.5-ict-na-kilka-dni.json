@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "nazwa": "9.5 Wymiatanie z kilku tygodni i zmiana struktury na H1",
-  "uzasadnienie": "Zebranie SL za skrajnym punktem z kilku tygodni i zmiana struktury na H1 mają zaczynać ruch na wiele dni. SL jest daleki, więc koszty ważą mało.",
+  "nazwa": "9.5 Wymiatanie swingu H4 i zmiana struktury na H1",
+  "uzasadnienie": "Zebranie SL za ostatnim swingiem z H4 i zmiana struktury na H1 mają zaczynać ruch na wiele dni. SL jest daleki, więc koszty ważą mało.",
   "kontekst": [
-    {"klocek": "wymiatanie", "interwal": "H4", "ustawienia": {"zrodlo": "n_dni", "dni": 20, "aktywne": 72, "maks_gl": 1, "min_sl": 0}}
+    {"klocek": "wymiatanie", "interwal": "H4", "ustawienia": {"zrodlo": "swing", "poziom_z": "H4", "aktywne": 72, "maks_gl": 1, "min_sl": 0}}
   ],
   "sygnal": {"klocek": "struktura", "interwal": "H1", "ustawienia": {"rodzaj": "mss", "wejscie": "luka", "cel": "plynnosc", "min_rr": 2, "min_sl": 20}},
   "potwierdzenie": [],
@@ -13,8 +13,8 @@
   "tp": {"typ": "sygnal"},
   "trzymanie": {"dni": 20, "weekend": true},
   "warianty": [
-    {"kontekst.0.ustawienia.dni": 10},
-    {"kontekst.0.ustawienia.zrodlo": "swing", "kontekst.0.ustawienia.poziom_z": "H4"},
+    {"kontekst.0.ustawienia.zrodlo": "n_dni", "kontekst.0.ustawienia.dni": 10},
+    {"kontekst.0.ustawienia.zrodlo": "n_dni", "kontekst.0.ustawienia.dni": 20},
     {"sygnal.ustawienia.wejscie": "srodek"},
     {"sygnal.ustawienia.wejscie": "zamkniecie"},
     {"sygnal.ustawienia.min_rr": 3}

@@ -162,7 +162,7 @@ def dlugie(dane):
 def test_losowe_z_tej_samej_minuty_daje_wynik_silnika(dane):
     """Over weekends, with the stop moved to the entry, both ways of computing have to agree."""
     s = replace(wczytaj(definicja("9.6")), kontekst=(), godziny=(), trzymanie=Trzymanie(10, True))
-    s.sygnal.ustawienia.update(poziomy="nie", polowa=33.3)
+    s.sygnal.ustawienia.update(poziomy="nie", polowa=33.3, wejscie="zamkniecie")
     w = policz_pare(s, dane, Koszty())
     x, z = w.transakcje, w.plan.zlecenia
     assert len(x) > 40 and (x.wyjscie1_t > 0).sum() > 10 and z.na_zero.all()

@@ -101,11 +101,13 @@ Pełne definicje są w plikach `strategie/9.*.json`, a zakres badania w `strateg
 | 9.2 | średnie 50/200 na D, kanał 120 świec H4 (20 dni), wyjście kanałem 60, SL 5 × ATR(20) z H4, najdłużej 60 dni | kanał 330 i wyjście 120; średnie 20/100; SL 10 × ATR; wyjście 120 |
 | 9.3 | kierunek jak w 9.1, RSI(14) na H4 wraca nad 35, SL 3 × ATR(14) z H4, TP 3R, najdłużej 20 dni | tylko 252 dni; próg 40; RSI(7); TP 2R; wyjście z końcem kontekstu |
 | 9.4 | kierunek dnia, wymiatanie zakresu Asia, zmiana struktury na M5 z powrotem do luki, cel na płynności od 2R | poziom z poprzedniego dnia; swing H1; połowa luki; cel od 3R |
-| 9.5 | wymiatanie skrajnego punktu z 20 dni na H4, zmiana struktury na H1 z powrotem do luki, cel od 2R, SL od 20 pipsów, najdłużej 20 dni | 10 dni; swing H4; połowa luki; wejście po zamknięciu przełamania; cel od 3R |
-| 9.6, 9.7 | sekwencja na H1, układ na M15, wejście po zamknięciu | dotyk; bez poziomów Fibo; połowa po 1/3 drogi i SL na zero; SL 12 za strefą; całość na H4 i H1 |
-| 9.8 | sekwencja na H4, układ na M15, wejście po zamknięciu | dotyk; poziomy do 15 pipsów od siebie; połowa po 1/3 drogi i SL na zero; SL 15 za strefą; układ na H1 |
+| 9.5 | wymiatanie ostatniego swingu H4, zmiana struktury na H1 z powrotem do luki, cel od 2R, SL od 20 pipsów, najdłużej 20 dni | skrajny punkt z 10 dni; z 20 dni; połowa luki; wejście po zamknięciu przełamania; cel od 3R |
+| 9.6, 9.7 | sekwencja na H1, układ na M15, zlecenie na D | wejście po zamknięciu świecy; bez poziomów Fibo; połowa po 1/3 drogi i SL na zero; SL 12 za strefą; całość na H4 i H1 |
+| 9.8 | sekwencja na H4, układ na M15, zlecenie na D | wejście po zamknięciu świecy; poziomy do 15 pipsów od siebie; połowa po 1/3 drogi i SL na zero; SL 15 za strefą; układ na H1 |
 
 Na H1 impuls ma najdalej 72 świece, a na D czekamy 24. Razem 45 wersji.
+
+W 9.5–9.8 o tym, która wersja jest podstawą, zdecydowała liczba zleceń na prawdziwych cenach (T61). Zysku nikt wtedy nie liczył. Pierwszy wybór zebrałby w latach testu mniej niż 100 transakcji i dałby tylko werdykt „Za mało danych”. Zamieniona wersja została jako wariant.
 
 ## Założenia, których w notatkach nie było
 Źródło nie podaje tych wartości. Przyjęliśmy je przed wynikiem i nie będziemy ich dobierać.

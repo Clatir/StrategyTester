@@ -39,6 +39,23 @@ def test_kalibracja_bez_transakcji_niczego_nie_dowodzi():
     assert uwagi(pusto) == ["za mało transakcji, żeby cokolwiek sprawdzić"]
 
 
+def test_przeciek_w_jednej_strategii_nie_ginie_w_sredniej():
+    # One of twenty strategies beats random entries in 20% of sets: the mean of all rises only by 1 point.
+    def z(i):
+        x = zestaw()[0]
+        return [{**x, "nazwa": str(n)} for n in range(19)] + [{**zestaw(bije=i % 5 == 0)[0], "nazwa": "zła"}]
+
+    u = uwagi([z(i) for i in range(100)])
+    assert len(u) == 1 and u[0].startswith("zła: bije_losowe w 20.0%")
+
+
+def test_kalibracja_rundy_bierze_jej_strategie_i_pary():
+    lista, u = kalibracja._zakres(1)
+    assert lista[0].nazwa.startswith("9.1") and len(u.zakres.pary) == 5 and u.wczesniej == 27
+    assert kalibracja.wersja(1) != kalibracja.wersja()
+    assert kalibracja._zakres(0)[0] == kalibracja.badane()
+
+
 def test_zbyt_czesta_ocena_wkladu_na_szumie():
     def z(ile):
         return [

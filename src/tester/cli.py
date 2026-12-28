@@ -102,13 +102,16 @@ def kalibracja(a: argparse.Namespace) -> int:
     tryb = "zepsuta" if a.zepsuta else "przewaga" if a.przewaga else "szum"
     z_kosztami = not (a.bez_kosztow or a.zepsuta)
     tryb += ("" if z_kosztami else "_bez_kosztow") + ("_wklad" if a.wklad else "")
+    tryb += f"_runda{a.runda}" if a.runda else ""
 
     def postep(i: int, n: int) -> None:
         if i % 10 == 0 or i == n:
             print(f"{i}/{n}", flush=True)
 
     plik = sciezki.wyniki() / "kalibracja" / f"{tryb}.jsonl"
-    w = policz(a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta, a.wklad)
+    w = policz(
+        a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta, a.wklad, a.runda
+    )
     _zapisz(f"kalibracja/{tryb}.json", json.dumps(w, ensure_ascii=False, indent=1))
     print(json.dumps(w, ensure_ascii=False, indent=1))
     print(f"Dane syntetyczne. Zestawy z werdyktem „Obiecująca”: {w['z_obiecujaca']:.1%} z {w['zestawy']}.")
@@ -258,7 +261,7 @@ def badanie(a: argparse.Namespace) -> int:
                     if x.exists():
                         protokol.zapisz(obok / x.name, x.read_text(encoding="utf-8"))
         protokol.zapisz(plik, json.dumps(w, ensure_ascii=False, allow_nan=False))
-        protokol.zapisz(folder / "raport.html", raport_badania.html(w))
+        protokol.zapisz(folder / "raport.html", raport_badania.html(w, a.runda))
         for x in w["strategie"]:
             protokol.zapisz(
                 folder / "transakcje" / f"{x['nazwa'].split()[0]}.csv", protokol.csv(x["transakcje"])
@@ -344,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
         "--zepsuta", action="store_true", help="wybór wariantu widzi okno testu; to musi zostać wykryte"
     )
     x.add_argument("--wklad", action="store_true", help="sprawdź też ocenę wkładu klocków, dużo wolniej")
+    x.add_argument("--runda", type=int, default=0, help="całe badanie tej rundy zamiast zwykłego zestawu")
     x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
     x.set_defaults(f=kalibracja)
     x = pod.add_parser("badanie", help="całe badanie według zamrożonego protokołu")

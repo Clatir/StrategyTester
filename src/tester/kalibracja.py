@@ -11,12 +11,13 @@ import hashlib
 import json
 from collections.abc import Callable
 from concurrent.futures import as_completed
+from dataclasses import replace
 from functools import lru_cache, partial
 from pathlib import Path
 
 import numpy as np
 
-from . import czas, ocena
+from . import czas, ocena, protokol, sciezki
 from .badanie import PRZERWA, Badana, Liczenie, Ustawienia, okna_lat, rozwin, zbadaj
 from .przebieg import Zakres
 from .rownolegle import pula
@@ -58,6 +59,14 @@ def badane() -> tuple[Badana, ...]:
     )  # fmt: skip
 
 
+def _zakres(runda: int) -> tuple[tuple[Badana, ...], Ustawienia]:
+    """The usual set, or the whole study of a round: its own strategies, pairs and years."""
+    if not runda:
+        return badane(), Ustawienia(Zakres(PARY, OD, DO), okna_lat(OD, DO, PIERWSZY_ROK))
+    p = protokol.wczytaj(sciezki.wbudowane(), f"runda-{runda}.json")
+    return p.badane, p.ustawienia
+
+
 def zestaw(
     ziarno: int,
     przewaga: bool,
@@ -65,15 +74,17 @@ def zestaw(
     zepsuta: bool = False,
     wklad: bool = False,
     ile_losowych: int = 300,
+    runda: int = 0,
 ) -> list[dict]:
     """One set of prices through the whole study. The future guard is tested elsewhere."""
-    koszty = Koszty() if z_kosztami else Koszty.zero()
-    u = Ustawienia(
-        Zakres(PARY, OD, DO), okna_lat(OD, DO, PIERWSZY_ROK), koszty, ile_losowych, ziarno, wklad=wklad, straznik=False,
-        przerwa=OD - DO if zepsuta else PRZERWA,
+    lista, u = _zakres(runda)
+    z = u.zakres
+    u = replace(
+        u, koszty=Koszty() if z_kosztami else Koszty.zero(), ile_losowych=ile_losowych, ziarno=ziarno,
+        wklad=wklad, straznik=False, przerwa=z.od - z.do if zepsuta else PRZERWA,
     )  # fmt: skip
     w = zbadaj(
-        badane(), u, Liczenie(u, Syntetyczne(ziarno, przewaga, OD, DO), licznik=None, dane="syntetyczne")
+        lista, u, Liczenie(u, Syntetyczne(ziarno, przewaga, z.od, z.do), licznik=None, dane="syntetyczne")
     )
     pola = ("nazwa", "n", "srednia", "przedzial", "p_holm", "losowe", "werdykt", "dsr")
     return [{**{k: x[k] for k in pola}, "wklad": [y["ocena"] for y in x["wklad"]]} for x in w["strategie"]]
@@ -105,18 +116,28 @@ def podsumuj(zestawy: list[list[dict]]) -> dict:
             else {"srednia": 0.0, "blad": 1.0}
         )
 
+    warunki: dict[str, Callable[[dict], float]] = {
+        "przedzial_nad_zerem": lambda x: (x["przedzial"]["od"] or -1) > 0,
+        "bije_losowe": lambda x: x["losowe"]["lepsza_od"] >= ocena.PROG_LOSOWYCH,
+    }
     return {
         "zestawy": len(zestawy), "strategie": len(s), "z_dosc_transakcji": len(dosc),
         "z_obiecujaca": sum(any(x["werdykt"] == ocena.OBIECUJACA for x in z) for z in zestawy) / len(zestawy),
         "obiecujace": {n: sum(x["werdykt"] == ocena.OBIECUJACA for x in s if x["nazwa"] == n) / len(zestawy) for n in dict.fromkeys(x["nazwa"] for x in s)},
-        "przedzial_nad_zerem": miara(lambda x: (x["przedzial"]["od"] or -1) > 0),
-        "bije_losowe": miara(lambda x: x["losowe"]["lepsza_od"] >= ocena.PROG_LOSOWYCH),
+        **{k: miara(f) for k, f in warunki.items()},
         **{k: miara(partial(_czestosc, k)) for k in WPLYW},
         "wiecej_niz_losowe": miara(lambda x: x["srednia"] - x["losowe"]["srednia"]),
         "przedzial_pod_zerem": float(np.mean([(x["przedzial"]["do"] or 1) < 0 for x in dosc])) if dosc else None,
         "losowe_sredni_r": float(np.mean([x["losowe"]["srednia"] for x in dosc])) if dosc else None,
         "sredni_r": float(np.mean([x["srednia"] for x in dosc])) if dosc else None,
         "transakcje": float(np.mean([x["n"] for x in s])),
+        # A comparison that is too easy for one kind of strategy could drown in the mean of all of them.
+        "osobno": {
+            n: {"zestawy": len(d), "transakcje": float(np.mean([x["n"] for x in d]))} | {
+                k: float(np.mean([f(x) for x in d])) for k, f in warunki.items()
+            }
+            for n in dict.fromkeys(x["nazwa"] for x in dosc) if (d := [x for x in dosc if x["nazwa"] == n])
+        },
     }  # fmt: skip
 
 
@@ -133,7 +154,13 @@ def uwagi(w: dict, *, przewaga: bool, z_kosztami: bool) -> list[str]:
     u = ["za często „Obiecująca” na szumie"] if w["z_obiecujaca"] > 0.05 else []
     granice = {"wiecej_niz_losowe": 0.0, **dict.fromkeys(WPLYW, 0.025)}
     if not z_kosztami:
-        granice |= {"bije_losowe": 0.05, "przedzial_nad_zerem": 0.025}
+        sama = {"bije_losowe": 0.05, "przedzial_nad_zerem": 0.025}
+        granice |= sama
+        u += [
+            f"{n}: {k} w {x[k]:.1%} zestawów, a powinno być najwyżej {g:.1%}"
+            for n, x in w["osobno"].items() for k, g in sama.items()
+            if x["zestawy"] >= 30 and x[k] > g + 3 * np.sqrt(g * (1 - g) / x["zestawy"])
+        ]  # fmt: skip
     return u + [
         f"{k}: {w[k]['srednia']:.4f} ± {w[k]['blad']:.4f}, a powinno być najwyżej {g}"
         for k, g in granice.items() if w[k]["srednia"] - 3 * w[k]["blad"] > g
@@ -144,10 +171,11 @@ def _uzyte(d: dict) -> list[dict]:
     return [*d["kontekst"], d["sygnal"], *d["potwierdzenie"]]
 
 
-def wersja() -> str:
-    h = hashlib.sha256(
-        wersja_metody_dla({k["klocek"] for b in badane() for k in _uzyte(b.warianty[0])}).encode()
-    )
+def wersja(runda: int = 0) -> str:
+    klocki = {k["klocek"] for b in _zakres(runda)[0] for v in b.warianty for k in _uzyte(v)}
+    h = hashlib.sha256(wersja_metody_dla(klocki).encode())
+    if runda:
+        h.update(protokol.wczytaj(sciezki.wbudowane(), f"runda-{runda}.json").skrot.encode())
     for n in ("kalibracja.py", "syntetyczne.py"):
         h.update((FOLDER / n).read_bytes())
     return h.hexdigest()[:12]
@@ -162,26 +190,27 @@ def policz(
     postep: Callable[[int, int], None],
     zepsuta: bool = False,
     wklad: bool = False,
+    runda: int = 0,
 ) -> dict:
     """Runs `ile` sets, keeps each finished one in `plik` and picks up where it stopped."""
-    gotowe = {}
+    gotowe, kod = {}, wersja(runda)
     if plik.exists():
         for wiersz in plik.read_text(encoding="utf-8").splitlines():
             try:
                 x = json.loads(wiersz)
             except json.JSONDecodeError:
                 continue  # the last line of an interrupted run
-            if x["kod"] == wersja():
+            if x["kod"] == kod:
                 gotowe[x["ziarno"]] = x["wynik"]
     brak = [z for z in range(ile) if z not in gotowe]
     plik.parent.mkdir(parents=True, exist_ok=True)
     with pula(procesy) as p, plik.open("a", encoding="utf-8") as f:
         if plik.stat().st_size and not plik.read_bytes().endswith(b"\n"):
             f.write("\n")  # an interrupted run left half a line
-        w_toku = {p.submit(zestaw, z, przewaga, z_kosztami, zepsuta, wklad): z for z in brak}
+        w_toku = {p.submit(zestaw, z, przewaga, z_kosztami, zepsuta, wklad, runda=runda): z for z in brak}
         for x in as_completed(w_toku):
             gotowe[w_toku[x]] = x.result()
-            f.write(json.dumps({"kod": wersja(), "ziarno": w_toku[x], "wynik": x.result()}) + "\n")
+            f.write(json.dumps({"kod": kod, "ziarno": w_toku[x], "wynik": x.result()}) + "\n")
             f.flush()
             postep(sum(z < ile for z in gotowe), ile)
     return podsumuj([gotowe[z] for z in range(ile)])
