@@ -186,6 +186,71 @@ def test_dni_wejscia_ograniczaja_transakcje():
     assert set(dzien_tygodnia(wszystkie.wejscie_t)) > {1, 3} == set(dzien_tygodnia(czesc.wejscie_t))
 
 
+def test_granice_sl_i_tp_w_definicji():
+    d = strategia("5.3-rsi-na-wsparciu").slownik()
+
+    def z(**x):
+        return wczytaj({**d, **x})
+
+    # Without bounds nothing is added, so older strategies keep their fingerprints.
+    assert z(sl={"typ": "sygnal", "min": None, "max": None, "poza": "pomin"}).slownik() == d
+    sl, tp = {"typ": "sygnal", "min": 10, "max": 30}, {"typ": "r", "razy": 2, "max": 62.5, "poza": "pomin"}
+    s = z(sl={**sl, "poza": "przesun"}, tp=tp)
+    assert (s.slownik()["sl"], s.slownik()["tp"]) == (sl, tp) and wczytaj(s.slownik()) == s
+    assert skrot_definicji(s.slownik()) != skrot_definicji(d)
+    opis = opisz(s)
+    assert ", nie bliżej niż 10 i nie dalej niż 30 pipsów. TP: 2 × ryzyko. " in opis
+    assert "Gdy TP wypada dalej niż 62,5 pipsów od wejścia, nie ma transakcji." in opis
+    assert "Gdy SL wypada bliżej niż 5 albo dalej niż 9 pipsów od wejścia, nie ma transakcji." in opisz(
+        z(sl={"typ": "atr", "razy": 1, "min": 5, "max": 9, "poza": "pomin"})
+    )
+    for zle in (
+        {"min": 0.5},
+        {"max": 5001},
+        {"min": 20, "max": 10},
+        {"min": True},
+        {"min": "5"},
+        {"min": 5, "poza": "x"},
+    ):
+        for nazwa in ("sl", "tp"):
+            with pytest.raises(ZlaStrategia, match=f"^{nazwa.upper()}: "):
+                z(
+                    **{
+                        nazwa: {"typ": "sygnal", **zle},
+                        **({"tp": {"typ": "r", "razy": 2, **zle}} if nazwa == "tp" else {}),
+                    }
+                )
+
+
+def test_granic_tp_nie_mozna_podac_bez_tp():
+    d = strategia("5.3-rsi-na-wsparciu").slownik()  # leaves when RSI is back at 50
+    for typ in ("sygnal", "kontekst"):
+        with pytest.raises(ZlaStrategia, match="nie ma czego ograniczać"):
+            wczytaj({**d, "tp": {"typ": typ, "min": 10}})
+    # The version without its signal is made by the program, so it has to be accepted.
+    assert wczytaj({**d, "tp": {"typ": "sygnal", "min": 10}}, ablacja=True).tp["min"] == 10
+
+
+def test_granice_dzialaja_w_calej_drodze():
+    s, d = strategia("5.3-rsi-na-wsparciu"), bladzenie(OD, 400, 3, krok=0.0002)
+
+    def odleglosci(**x):
+        w = policz_pare(wczytaj({**s.slownik(), **x}), d, Koszty()).transakcje
+        return w, w.kier * (w.wejscie - w.sl) / d.pip, w.kier * (w.tp1 - w.wejscie) / d.pip
+
+    bez, sl, _ = odleglosci()
+    dol, gora = np.percentile(sl, [30, 70]).round(1).tolist()
+    granice = {"min": dol, "max": gora}
+    r2 = {"typ": "r", "razy": 2}
+    w, sl, tp = odleglosci(sl={"typ": "sygnal", **granice}, tp={**r2, "max": 2 * gora - 5})
+    assert len(w) > 0.7 * len(bez) and sl.min() == pytest.approx(dol) and sl.max() == pytest.approx(gora)
+    assert tp.max() == pytest.approx(2 * gora - 5) and tp.min() == pytest.approx(2 * dol)
+    w, sl, _ = odleglosci(sl={"typ": "sygnal", **granice, "poza": "pomin"})
+    assert 0 < len(w) < len(bez) and dol - 1e-6 <= sl.min() and sl.max() <= gora + 1e-6
+    assert w.odrzucone["SL lub TP poza granicami"] > 0
+    assert not np.isin(sl.round(6), [dol, gora]).any()
+
+
 def test_klocki_nie_maja_pamieci_miedzy_wywolaniami():
     """A cache inside a block could hold later candles, and the future guard would never see it."""
     import ast

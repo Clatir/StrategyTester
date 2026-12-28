@@ -635,6 +635,20 @@ def test_wariant_moze_zmienic_czas_trzymania():
     )
 
 
+def test_wariant_moze_zmienic_granice_sl_i_tp():
+    d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    d |= {"sl": {"typ": "sygnal", "min": 10}, "tp": {"typ": "r", "razy": 2}}
+    b = rozwin(d, [
+        {"sl": {"typ": "sygnal", "min": 10, "max": 30}}, {"sl": {"typ": "atr", "razy": 1.5, "max": 20.5, "poza": "pomin"}},
+        {"sl": {"typ": "sygnal"}}, {"tp": {"typ": "r", "razy": 2, "min": 15}},
+    ])  # fmt: skip
+    assert b.opisy[1:] == (
+        "SL według sygnału, nie bliżej niż 10 i nie dalej niż 30 pipsów",
+        "SL 1,5 × ATR(14), bez transakcji, gdy dalej niż 20,5 pipsów",
+        "SL według sygnału, bez granic", "TP 2 R, nie bliżej niż 15 pipsów",
+    )  # fmt: skip
+
+
 def test_wariant_opisany_slowami_edytora():
     d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
     b = rozwin(d, [

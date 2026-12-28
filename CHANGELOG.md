@@ -1,9 +1,12 @@
 # Zmiany
 
 ## 1.2.1 (2026-12-28)
+- SL i TP mogą mieć najmniejszą i największą wartość w pipsach, w strategii i w wariancie. Gdy poziom wypada poza nią, program przesuwa go do granicy albo nie wchodzi w transakcję, zależnie od Twojego wyboru.
 - Test strategii trwa dużo krócej, najbardziej przy strategiach ICT i SMT. Najdłużej trwała kontrola, czy strategia nie zna przyszłości. Teraz sprawdza wszystkie wersje strategii naraz i używa całego procesora, także przy jednej parze.
 - W trakcie testu widać, ile kontroli już przeszło.
 - Wersje bez jednego klocka przechodzą kontrolę przed pierwszym wynikiem, a nie po nim.
+- Założenia przy wyniku podają prawdziwy koniec pozycji. Dotąd zawsze pisały o piątku, także przy trzymaniu przez weekend.
+- Wariant z innym czasem trzymania zachowuje go po otwarciu wyniku w edytorze.
 - Wyniki są takie same jak w 1.2.0. Test powtórzony w nowej wersji liczy się w liczniku jako nowa próba, tak jak po każdej zmianie w obliczeniach.
 
 ## 1.2.0 (2026-12-28)

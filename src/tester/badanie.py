@@ -34,7 +34,17 @@ from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty
 from .silnik.realizacja import POWODY
 from .silnik.zlecenia import DO_PIATKU
-from .strategia import bez_klocka, klocki, nazwy_dni, opisz, tylko_godzina, uloz_dni, wczytaj
+from .strategia import (  # fmt: skip
+    GRANICE,
+    bez_klocka,
+    klocki,
+    nazwy_dni,
+    opis_granic,
+    opisz,
+    tylko_godzina,
+    uloz_dni,
+    wczytaj,
+)
 from .wersja import wersja_kodu, wersja_metody
 
 MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is better
@@ -76,8 +86,8 @@ def przerwa(b: Badana, u: Ustawienia) -> int:
     return u.przerwa + max(wczytaj(w).trzymanie.sekundy for w in b.warianty) - DO_PIATKU.sekundy
 
 
-def opis_zmian(d: dict, zmiany: dict) -> str:
-    """What a variant changes, in the words of the editor."""
+def opis_zmian(d: dict, zmiany: dict, podstawa: dict) -> str:
+    """What a variant changes, in the words of the editor. `d`: the variant, `podstawa`: what it changes."""
     czesci: dict[str, list[str]] = {}
     for sciezka, v in zmiany.items():
         if ".ustawienia." in sciezka:
@@ -102,10 +112,17 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
             jak = "× ATR(14)" if sciezka == "sl" else "R"
+            granice = opis_granic(v)
+            if granice:
+                granice = f", bez transakcji, gdy {granice}" if v.get("poza") == "pomin" else f", {granice}"
+            elif set(podstawa.get(sciezka, {})) & set(GRANICE):
+                granice = ", bez granic"
             czesci[
-                f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal"
-                else "wyjście z końcem kontekstu zamiast TP" if v["typ"] == "kontekst"
-                else f"{sciezka.upper()} {v['razy']:g} {jak}".replace(".", ",")
+                (
+                    f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal"
+                    else "wyjście z końcem kontekstu zamiast TP" if v["typ"] == "kontekst"
+                    else f"{sciezka.upper()} {v['razy']:g} {jak}"
+                ).replace(".", ",") + granice.replace(".", ",")
             ] = []  # fmt: skip
         elif sciezka.endswith(".interwal") and (rola := sciezka.split("."))[0] in (
             "kontekst",
@@ -144,7 +161,7 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
                 raise ValueError(f"Nie ma ustawienia „{sciezka}” w strategii „{podstawa['nazwa']}”.")
             x[ostatni] = v
         warianty.append(wczytaj(d).slownik())
-        opisy.append(opis_zmian(d, z))
+        opisy.append(opis_zmian(d, z, warianty[0]))
     if len({skrot_definicji(w) for w in warianty}) != len(warianty):
         raise ValueError(f"Warianty strategii „{podstawa['nazwa']}” się powtarzają.")
     if len(warianty) > MAKS_WARIANTOW:

@@ -123,6 +123,48 @@ async function dniWejscia(strona, { adres, api }) {
   await strona.keyboard.press('Escape');
 }
 
+/** Bounds of SL and TP: typed, undone, kept in the file and in a variant, and named by the result. */
+async function graniceSlTp(strona, { adres, api }) {
+  await strona.goto(`${adres}/#/strategie/5.3-rsi-na-wsparciu`);
+  await strona.locator('#sl-min').waitFor();
+  const opis = (tekst) => strona.locator('.opis-calosci', { hasText: tekst }).waitFor();
+  warunek(!await strona.locator('#sl-poza').isVisible(), 'bez granic nie ma pytania, co robić poza nimi');
+  await strona.fill('#sl-min', '10');
+  await strona.fill('#sl-max', '25');
+  await opis('nie bliżej niż 10 i nie dalej niż 25 pipsów');
+  await strona.selectOption('#sl-poza', 'pomin');
+  await strona.fill('#sl-max', '');
+  await opis('Gdy SL wypada bliżej niż 10 pipsów od wejścia');
+  await strona.click('#cofnij');
+  warunek(await strona.inputValue('#sl-max') === '25' && await strona.inputValue('#sl-poza') === 'pomin', '„Cofnij” oddaje usuniętą granicę');
+  await strona.fill('#sl-max', '5');
+  await strona.click('#zapisz');
+  await strona.locator('.blad-pola', { hasText: '„najmniej” nie może być większe' }).waitFor();
+  await strona.fill('#sl-max', '25');
+  await opis('Gdy SL wypada bliżej niż 10 albo dalej niż 25 pipsów od wejścia, nie ma transakcji.');
+  await strona.selectOption('#tp-typ', 'r');
+  await strona.fill('#tp-max', '40');
+  await opis('TP: 2 × ryzyko, nie dalej niż 40 pipsów.');
+  await strona.click('#dodaj-wariant');
+  const nr = await strona.locator('.wariant').count() - 1;
+  await strona.selectOption(`#war-${nr}-0-co`, 'sl');
+  await strona.fill(`#war-${nr}-0-min`, '');
+  await strona.locator(`[data-opis-wariantu="${nr}"]`, { hasText: 'bez transakcji, gdy dalej niż 25 pipsów' }).waitFor();
+  await zrzut(strona, 'granice-sl-tp', true);
+  await strona.fill('#nazwa', 'RSI z granicami');
+  await strona.click('#zapisz-nowa');
+  await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
+  const moja = (await api('strategie')).find((s) => s.definicja?.nazwa === 'RSI z granicami').definicja;
+  warunek(isDeepStrictEqual([moja.sl, moja.tp, moja.warianty.at(-1)], [{ typ: 'sygnal', min: 10, max: 25, poza: 'pomin' }, { typ: 'r', razy: 2, max: 40 }, { sl: { typ: 'sygnal', max: 25, poza: 'pomin' } }]), 'granice są w zapisanej strategii i w wariancie');
+  const id = (await api('strategie')).find((s) => s.definicja?.nazwa === 'RSI z granicami').id;
+  await strona.goto(`${adres}/#/test/${id}`);
+  await strona.locator('#start:enabled').waitFor();
+  await ustawKrotkiTest(strona, ['EURUSD', 'AUDUSD']);
+  await przetestuj(strona);
+  const zalozenia = await strona.textContent('.zalozenia');
+  warunek(/Granice SL\s*od 10 do 25 pipsów, poza nimi bez transakcji/.test(zalozenia) && /Granice TP\s*do 40 pipsów, poza nimi przesuwany do granicy/.test(zalozenia), 'założenia wyniku podają granice SL i TP');
+}
+
 /** One pair is traded and another one is read: the test, the versions that played and the chart. */
 async function porownaniePar(strona, { adres }) {
   await strona.goto(`${adres}/#/test/10.3-smt-i-zmiana-struktury`);
@@ -161,6 +203,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   await dlugieTrzymanie(strona, serwer);
   await porownaniePar(strona, serwer);
   await dniWejscia(strona, serwer);
+  await graniceSlTp(strona, serwer);
   const id = await zbudujStrategie(strona, serwer);
   await strona.click('#przetestuj');
   await gotowe(strona, `**/#/test/${id}`);

@@ -363,6 +363,16 @@ function okna(s) {
   ];
 }
 
+const granicePoziomu = ({ min, max, poza }) => (min || max
+  ? `${[min && `od ${liczba(min, 0, 2)}`, max && `do ${liczba(max, 0, 2)}`].filter(Boolean).join(' ')} pipsów, ${poza === 'pomin' ? 'poza nimi bez transakcji' : 'poza nimi przesuwany do granicy'}`
+  : 'brak');
+
+function koniecPozycji(t) {
+  if (!t) return 'najpóźniej piątek 16:00 NY';
+  const dni = `najdłużej ${liczba(t.dni)} ${odmien(t.dni, 'dzień', 'dni', 'dni')}`;
+  return t.weekend ? `${dni}, także przez weekend` : `${dni}, najpóźniej piątek 16:00 NY`;
+}
+
 function zalozenia(w, s) {
   const k = w.koszty;
   const g = s.definicja.godziny;
@@ -381,7 +391,9 @@ function zalozenia(w, s) {
       poz('SL i TP w jednej świecy M1', 'liczone jako strata'),
       poz('Godziny wejścia (NY)', g.length ? g.map((x) => x.join('–')).join(' i ') : 'cała doba'),
       poz('Dni wejścia (NY)', s.definicja.dni ? DNI_WEJSCIA.filter(([kod]) => s.definicja.dni.includes(kod)).map(([, n]) => n.toLowerCase()).join(', ') : 'wszystkie'),
-      poz('Koniec pozycji', 'najpóźniej piątek 16:00 NY'),
+      poz('Granice SL', granicePoziomu(s.definicja.sl)),
+      poz('Granice TP', granicePoziomu(s.definicja.tp)),
+      poz('Koniec pozycji', koniecPozycji(s.definicja.trzymanie)),
       poz('Policzono', `${chwila(w.kiedy)}, ziarno ${w.ziarno}, wersja zasad ${w.kod}`)),
     el('p', { class: 'maly cichy' }, 'Koszty to założenia, a nie dane brokera. Wynik z przeszłości niczego nie obiecuje.'));
 }
@@ -404,6 +416,7 @@ function zmianyWariantu(baza, w) {
   for (const k of ['swiece', 'interwal']) if (w.waznosc[k] !== baza.waznosc[k]) z[`waznosc.${k}`] = w.waznosc[k];
   for (const k of ['godziny', 'sl', 'tp']) if (slad(w[k]) !== slad(baza[k])) z[k] = w[k];
   if (slad(w.dni) !== slad(baza.dni)) z.dni = w.dni || [];
+  if (slad(w.trzymanie) !== slad(baza.trzymanie)) z.trzymanie = w.trzymanie || null;
   return z;
 }
 

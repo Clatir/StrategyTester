@@ -162,6 +162,8 @@ def test_nazwy_plikow_gotowych_strategii_sa_rozne():
         ({"warianty": [{"sygnal": {}}]}, "definicja.warianty"),
         ({"warianty": "x"}, "definicja.warianty"),
         ({"sl": {"typ": "nie-ma"}}, "definicja.sl"),
+        ({"sl": {"typ": "sygnal", "min": 30, "max": 10}}, "definicja.sl"),
+        ({"warianty": [{"sl": {"typ": "sygnal", "min": 0}}]}, "definicja.warianty"),
         ({"dni": ["so"]}, "definicja.dni"),
         ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty"),
     ],

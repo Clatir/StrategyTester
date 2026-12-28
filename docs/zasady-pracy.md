@@ -76,7 +76,7 @@ W czterech miejscach ten projekt ma własną, ważniejszą decyzję:
 - **Sesja główna** prowadzi: opis zadania z warunkiem „gotowe, gdy”, przegląd każdej zmiany, pełne testy, git, dokumenty, wydanie.
 - **Wykonawca** (subagent) pisze test i kod. Nie robi commitów, nie zmienia decyzji, wersji ani listy zmian. Poprawki po przeglądzie wracają do tego samego wykonawcy.
 - Model dobieraj do ryzyka: najmocniejszy do silnika, danych i aktualizacji, średni do ekranów na gotowej logice, najtańszy do tekstów i wyszukiwania. Najtańszy nie pisze logiki.
-- Zadania bez wspólnych plików idą równolegle, każde we własnym drzewie roboczym. Zależne dopiero po scaleniu poprzednich.
+- Wszystko, co może iść równolegle, idzie równolegle (D26). Zadania bez wspólnych plików: każde we własnym drzewie roboczym, z umową między nimi zapisaną przed startem. Projekt następnego wydania powstaje w czasie testów i CI poprzedniego. Zależne dopiero po scaleniu poprzednich. Równoległość nie skraca testów ani przeglądu, a ciężkie przebiegi nie mogą przeciążyć maszyny.
 - Dobry opis zadania podaje pliki, istniejące funkcje i pułapki. Wynik agenta zawsze sprawdź w kodzie.
 - Model zmieniaj tylko między zadaniami.
 

@@ -97,11 +97,14 @@ def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dziurawe, klocek, p, inte
     k, gotowe, g = REJESTR[klocek], Gotowe(dane), np.random.default_rng(2)
     p = k.ustawienia(p)
     zamkniecia = zloz(dane, interwal).znane
+    # The made-up minute closes its candle, which must not be taken from the ready ones.
+    koncowe = np.intersect1d(zamkniecia - 60, dane.t)
     for t in (
         *g.choice(dane.t[2000:], 5),
         *g.choice(zamkniecia[40:], 4),
         int(zamkniecia[0]),
         int(dane.t[0]) + 60,
+        *koncowe[g.integers(20, len(koncowe), 3)],
     ):
         surowe, szybkie = dane.do(int(t)), gotowe.do(int(t))
         pary = [(surowe, szybkie)]

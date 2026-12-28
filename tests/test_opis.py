@@ -2,6 +2,7 @@
 
 import json
 
+import numpy as np
 import pytest
 from pomoc import bladzenie, z_sasiadami
 
@@ -9,7 +10,7 @@ from tester import sciezki
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.klocki.narzedzia import ZA_BLISKO
-from tester.strategia import Rynek, opisz, wczytaj, zbuduj
+from tester.strategia import Rynek, ZlaStrategia, opisz, wczytaj, zbuduj
 
 SYGNALY = [k for k in REJESTR.values() if "sygnal" in k.role]
 
@@ -35,6 +36,23 @@ def test_wlasny_tp_wylacza_wyjscia_klocka_takze_w_opisie(klocek, rynek):
     s = wczytaj(definicja(klocek, {"typ": "r", "razy": 2}))
     assert not len(zbuduj(s, rynek).wyjscia.znane)
     assert not any(x in opisz(s) for x in ("idzie za", "przesuwam", "wychodzę,", "wychodzę o"))
+
+
+@pytest.mark.parametrize("klocek", SYGNALY, ids=lambda k: k.id)
+def test_opis_mowi_brak_wtedy_gdy_sygnal_nie_ma_tp(klocek, rynek):
+    """Bounds of TP are refused by this word."""
+    for p in (
+        {},
+        *({q.klucz: o} for q in klocek.parametry if isinstance(q.domyslna, str) for o, _ in q.opcje),
+    ):
+        try:
+            s = wczytaj(definicja(klocek, {"typ": "sygnal"}, **p))
+        except ZlaStrategia:  # settings that contradict each other
+            continue
+        z = zbuduj(s, rynek).zlecenia
+        if len(z):
+            brak = klocek.opis_poziomu("tp", s.sygnal.ustawienia).startswith("brak")
+            assert brak == np.isnan(z.tp1).all(), p
 
 
 @pytest.mark.parametrize("klocek", [k for k in SYGNALY if any(p.klucz == "min_sl" for p in k.parametry)], ids=lambda k: k.id)  # fmt: skip

@@ -2,8 +2,9 @@
 
 ## Teraz
 - **Wszystkie trzy rundy zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
-- **Program: wersja 1.2.1**, ze stopami, COT, automatyczną aktualizacją (D22, T78) i szybszą kontrolą przyszłości (T80–T82). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- **Program: wersja 1.2.1**, ze stopami, COT, automatyczną aktualizacją (D22, T78), szybszą kontrolą przyszłości (T80–T82) oraz granicami SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
+- **Następne wydanie (1.3.0):** modele ICT (D24) i automatyczne testowanie konfiguracji (D25).
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
 - Każde badanie odtwarza się na swoim kodzie: pierwsze na wydaniu 1.0.0, runda 1 na commicie `09742a9`, runda 2 na `2876785`, runda 3 na `b958ade`.
 - Zmiana silnika, klocków, statystyki albo `dane/magazyn.py` zmienia metodę. Wymaga nowej kalibracji, aneksu w protokole i nowych prób.
@@ -39,4 +40,4 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 
 ## Uwagi na później
 - Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).
-- Najmniejszy SL (`min_sl`) liczy się od poziomu zlecenia. Gdy zlecenie czeka na godziny wejścia, prawdziwy SL bywa bliższy i jedna transakcja waży wtedy wiele R (kontrola rundy 2). Do poprawy przy następnej zmianie silnika.
+- Najmniejszy SL (`min_sl`) liczy się od poziomu zlecenia. Gdy zlecenie czeka na godziny wejścia, prawdziwy SL bywa bliższy i jedna transakcja waży wtedy wiele R (kontrola rundy 2). Od 1.2.1 własna strategia może użyć granicy SL, która liczy się od ceny wejścia (T83). Strategie z badania zostają, jak były.

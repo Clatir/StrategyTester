@@ -26,6 +26,10 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
 | D21 | Obok godzin wejścia ma być wybór dni tygodnia | wiadomość z 28.12.2026 |
 | D22 | Zasady wspólne trzech wcześniejszych programów właściciela (praca z modelem, kontekst i pamięć, rozwój, wydania, aktualizacje) obowiązują też tutaj | wiadomość z 28.12.2026 |
+| D23 | SL i TP mogą mieć najmniejszą i największą wartość liczbową, w najbliższym wydaniu (1.2.1) | wiadomość z 28.12.2026 |
+| D24 | Kilka najpopularniejszych modeli ICT do testowania, w wydaniu po 1.2.1, żeby go nie opóźniać | wiadomość z 28.12.2026 |
+| D25 | Automatyczne testowanie wielu konfiguracji przy jak najmniejszej liczbie kliknięć | wiadomość z 28.12.2026 |
+| D26 | W tworzeniu programu wszystko, co może iść równolegle, idzie równolegle, bez żadnej utraty jakości | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -195,3 +199,5 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T81** (28.12.2026) Wszystkie wersje strategii przechodzą kontrolę razem, także wersje bez klocka. Każda ma dokładnie te chwile, które miałaby sama: chwile mają stałą kolejność losową, a wersja bierze ze swoich pierwsze 24. Zastępuje krótszą kontrolę wersji bez klocka z T55. | osobna kontrola każdej wersji; najpierw chwile wylosowane już przez inne wersje | Wersje składają się z tych samych klocków, więc klocek liczy się w danej chwili raz. Wersje bez klocka są sprawdzane przed pierwszym wynikiem, a nie po nim, więc strategia z wiedzą z przyszłości nie pokaże żadnej liczby. Branie najpierw cudzych chwil odrzucił niezależny przegląd: zlecenia, które dokłada tylko jeden wariant, mogły nie być sprawdzone ani razu. | `przyszlosc.sprawdz`
 
 **T82** (28.12.2026) Kontrola dzieli się na części dla wszystkich rdzeni, a para jest liczona dopiero wtedy, gdy przeszły wszystkie jej części. Liczba procesów zależy też od pamięci komputera. | podział tylko na pary, jak do 1.2.0 | Przy jednej parze pracował jeden rdzeń. Zestaw sprawdzanych chwil nie zależy od liczby części, więc wynik jest ten sam na każdym komputerze. | `badanie.Liczenie`, `rownolegle.na_ile_czesci`
+
+**T83** (28.12.2026) Granice SL i TP są w pipsach i liczą się w chwili wejścia od prawdziwej ceny wejścia. Poziom spoza granic domyślnie przesuwa się na granicę, a na życzenie transakcji nie ma. Ryzyko 1R liczy się od przesuniętego SL. | granice liczone od poziomu z sygnału; samo pomijanie transakcji, jak w ustawieniu „Najbliższy dozwolony SL” klocków | Tylko od ceny wejścia granica jest prawdziwa: zlecenie, które czeka, ma inny SL niż w chwili sygnału. Sygnał, którego SL cena już przebiła, nie wraca do gry dzięki szerszemu SL. | `silnik/realizacja._wejscie`, `strategia._granice`

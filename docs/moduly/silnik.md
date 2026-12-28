@@ -17,6 +17,9 @@ Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji.
 | `sl_typ`, `sl` | `cena`: poziom na wykresie; `dystans`: odległość od ceny wejścia |
 | `tp_typ`, `tp1`, `tp2` | `cena`, `dystans` od wejścia albo `r` (wielokrotność ryzyka); mogą być puste, ale `tp2` tylko razem z `tp1` |
 | `udzial1` | część pozycji zamykana na TP1; gdy nie ma TP2, zawsze całość |
+| `sl_min`, `sl_max` | najmniejsza i największa odległość SL od ceny wejścia (różnica cen; brak = 0 i nieskończoność). Największa musi być większa od zera i nie mniejsza niż najmniejsza, inaczej zlecenia nie da się utworzyć |
+| `tp_min`, `tp_max` | to samo dla TP1 i TP2 |
+| `sl_pomin`, `tp_pomin` | 0: poziom spoza granic przesuwa się na granicę; 1: zlecenie przepada |
 | `na_zero` | 1: gdy TP1 zamknął część pozycji, od następnej minuty stały SL reszty leży na cenie wejścia, o ile to bliżej ceny niż dotąd. Powód zamknięcia to nadal „SL” |
 
 **Wyjścia strategii** (opcjonalne): stany „warunek wyjścia spełniony” dla long i short oraz poziomy kroczącego SL dla long i short, każdy z chwilą `znane`, od której obowiązuje, do następnego wpisu. Pierwszy wpis przed danymi nie istnieje: wtedy warunek nie jest spełniony, a poziomu nie ma.
@@ -59,9 +62,18 @@ Przeglądamy minuty od pierwszej z `t >= sygnal`, dopóki `t <= wazne_do` i `t <
 
 **Warunki w chwili wejścia.** Jeśli któryś nie jest spełniony, zlecenie przepada. Gdy jest ich kilka, powodem jest pierwszy z listy:
 - cena zamknięcia transakcji na otwarciu tej minuty nie przekroczyła SL (long: `bid_open > SL`, short: `ask_open < SL`), a sam SL leży po stronie straty względem ceny wejścia: `kier × (wejście − SL) > 0`,
-- TP1 leży po stronie zysku względem ceny wejścia, a TP2 dalej niż TP1 (powód dla tych dwóch punktów: „cena za SL lub TP”). TP2 bez TP1 jest błędem i zlecenia nie da się utworzyć,
+- odległość SL od ceny wejścia mieści się w `sl_min`–`sl_max` albo daje się do nich przesunąć (niżej: „Granice SL i TP”),
+- TP1 leży po stronie zysku względem ceny wejścia, a TP2 dalej niż TP1 (powód dla tego punktu i pierwszego: „cena za SL lub TP”). TP2 bez TP1 jest błędem i zlecenia nie da się utworzyć,
+- odległości TP1 i TP2 od ceny wejścia mieszczą się w `tp_min`–`tp_max` albo dają się do nich przesunąć,
 - stan „warunek wyjścia spełniony”, znany w chwili `t`, jest wyłączony,
 - poziom kroczącego SL, znany w chwili `t`, nie jest przekroczony na otwarciu i leży po stronie straty względem ceny wejścia, tak samo jak SL (powód dla tych dwóch punktów: „warunek wyjścia już spełniony”).
+
+**Granice SL i TP.** Liczą się w chwili wejścia, od prawdziwej ceny wejścia (ze spreadem i poślizgiem). Odległość równa granicy jest w granicach.
+- `sl_pomin = 1` i odległość SL poza granicami: zlecenie przepada, powód „SL lub TP poza granicami”. Tak samo `tp_pomin = 1`, gdy poza granicami jest TP1 albo TP2.
+- W przeciwnym razie poziom przesuwa się dokładnie na bliższą z przekroczonych granic. Ryzyko, czyli 1R, liczy się od przesuniętego SL, także dla TP typu `r`. TP typu `r` najpierw powstaje z tego ryzyka, a dopiero potem przechodzi przez własne granice.
+- SL typu `cena` musi być nieprzekroczony na otwarciu **przed** przesunięciem: sygnał, którego poziom już padł, nie wraca do gry dzięki szerszemu SL. SL typu `dystans` przed przesunięciem nie jest sprawdzany. Zaraz po przesunięciu, przed TP, cały pierwszy warunek z listy obowiązuje każdy typ, z powodem „cena za SL lub TP” (np. największy SL mniejszy od spreadu).
+- Warunki „TP1 po stronie zysku” i „TP2 dalej niż TP1” dotyczą poziomów sprzed przesunięcia. Gdy po przesunięciu TP2 nie leży dalej niż TP1, TP2 znika i całość zamyka się na TP1.
+- Bez TP jego granice nic nie znaczą. Unieważnienie przez cenę przed wejściem, kroczący SL i `na_zero` działają na poziomach, jakie podała strategia; granice ich nie dotyczą, więc kroczący SL może być bliżej niż `sl_min`. W wyniku `sl`, `tp1` i `tp2` są już po przesunięciu.
 
 ## Jedna pozycja naraz
 Dla każdego zlecenia minuta wejścia jest liczona niezależnie. Potem zlecenia idą w kolejności: minuta wejścia, `gotowe`, kolejność na liście. Zlecenie, którego minuta wejścia nie jest późniejsza niż minuta zamknięcia poprzedniej transakcji, przepada. Wyjątek: gdy poprzednia zamknęła się na **otwarciu** minuty (sygnał wyjścia, luka przez SL, weekend, limit czasu), nowa może wejść w tej samej minucie. Bez tego strategie, które odwracają pozycję, traciły zlecenia.

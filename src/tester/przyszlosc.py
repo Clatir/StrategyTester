@@ -154,13 +154,14 @@ def _chwile_wersji(w: Sequence[Wersja], m1: DaneM1, ile: int, gesto: int, ziarno
             z = np.unique(zrodlo[(zrodlo <= m1.wiedza_do) & (zrodlo > m1.t[0])])
             for t in z[_kolejnosc(ziarno, nazwa, z)[:ile]]:
                 kogo[int(t)].add(i)
-    for t in m1.t[np.random.default_rng(ziarno).integers(0, len(m1), ile)]:
+    para = list(m1.para.encode())  # each pair looks elsewhere, so that five pairs see more than one
+    for t in m1.t[np.random.default_rng([ziarno, *para]).integers(0, len(m1), ile)]:
         kogo[int(t)] |= set(range(len(w)))
     # Besides its own candles also every hour, to see inside H4 and D.
     kroki = [{*x.kroki, min(*x.kroki, 3600)} for x in w]
     for krok in sorted(set().union(*kroki)):
         zamkniecia = np.unique(poczatek_swiecy(m1.t, krok))
-        od = int(np.random.default_rng([ziarno, krok]).integers(0, max(1, len(zamkniecia) - gesto)))
+        od = int(np.random.default_rng([ziarno, krok, *para]).integers(0, max(1, len(zamkniecia) - gesto)))
         for t in zamkniecia[od : od + gesto]:
             kogo[int(t)] |= {i for i, k in enumerate(kroki) if krok in k}
     return kogo

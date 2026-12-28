@@ -106,7 +106,7 @@ input.liczba.krotkie { width: 4.5rem; }
 input.godzina { width: 4.8rem; }
 input.data { width: 7.5rem; }
 input[aria-invalid], select[aria-invalid], textarea[aria-invalid] { border-color: var(--blad); box-shadow: 0 0 0 1px var(--blad); }
-fieldset[aria-invalid], .warunek[aria-invalid], .wariant[aria-invalid], .zmiana[aria-invalid] { box-shadow: -3px 0 0 var(--blad); padding-left: .6rem; }
+fieldset[aria-invalid], .warunek[aria-invalid], .poziomy > [aria-invalid], .wariant[aria-invalid], .zmiana[aria-invalid] { box-shadow: -3px 0 0 var(--blad); padding-left: .6rem; }
 .blad-pola { color: var(--blad); font-size: .9rem; font-weight: 600; margin: .1rem 0; max-width: 24rem; flex-basis: 100%; }
 .pomoc { color: var(--cichy); font-size: .85rem; margin: 0; max-width: 17rem; line-height: 1.35; }
 .pomoc:empty { display: none; }
@@ -119,6 +119,7 @@ label.wybor span { min-width: 0; overflow-wrap: anywhere; }
 .rzad { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; }
 /* texts under the fields come and go; aligned to the top, the fields stay where they are */
 .rzad.od-gory { align-items: flex-start; }
+.poziomy { display: grid; gap: .8rem; margin-top: .4rem; }
 .do-pola { margin-top: 1.5rem; }
 .pole-klucza .pole { flex: 1 1 11rem; }
 .z-gory { margin-top: 1rem; }
@@ -227,6 +228,7 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .ostatnia-zmiana span { min-width: 0; overflow-wrap: anywhere; flex: 1; }
 .wariant { border-top: 1px solid var(--linia); padding: .5rem 0; }
 .zmiana { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .3rem 0; }
+.zmiana:has(> .pole) { align-items: flex-end; }
 .zmiana select.co { max-width: min(34rem, 100%); }
 
 /* test */
