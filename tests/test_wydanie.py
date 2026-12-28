@@ -72,6 +72,13 @@ def test_wydanie_tylko_po_zielonych_testach_i_z_najmniejszymi_prawami():
     assert "needs: [kontrola, program]" in wydanie
 
 
+def test_paczka_nie_liczy_na_biblioteki_z_komputera_uzytkownika():
+    """The program built in Wine had no msvcp140.dll. It worked there and would not start on a clean Windows."""
+    assert '"msvcp140-*.dll"' in (REPO / "wydanie/tester.spec").read_text(encoding="utf-8")
+    buduj = (REPO / "wydanie/zbuduj.py").read_text(encoding="utf-8")
+    assert "msvcp140" not in buduj and "raise SystemExit" in buduj.split("brakujace(REPO")[1]
+
+
 def test_paczka_ma_nowosci_i_ta_sama_nazwe_w_kazdym_miejscu():
     spec = (REPO / "wydanie/tester.spec").read_text(encoding="utf-8")
     assert "CHANGELOG.md" in spec

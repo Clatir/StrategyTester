@@ -1,14 +1,27 @@
 # PyInstaller: the interface and the starting strategies in one folder, or in one file (wydanie/zbuduj.py).
+import importlib.util
 import os
+import shutil
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 REPO = Path(SPECPATH).parent
 FOLDER = os.environ.get("TESTER_BUDOWA") == "folder"
+dodatkowe = []
+if sys.platform == "win32":
+    # numba needs msvcp140.dll, which a Windows without the Visual C++ package does not have. Under Wine
+    # PyInstaller skips it, so the copy that came with llvmlite goes in under its real name.
+    llvmlite = Path(importlib.util.find_spec("llvmlite").origin).parent.parent / "llvmlite.libs"
+    msvcp = REPO / "build" / "msvcp140.dll"
+    msvcp.parent.mkdir(exist_ok=True)
+    shutil.copyfile(next(llvmlite.glob("msvcp140-*.dll")), msvcp)
+    dodatkowe = [(str(msvcp), ".")]
 a = Analysis(
     [str(REPO / "wydanie" / "start.py")],
     pathex=[str(REPO / "src")],
+    binaries=dodatkowe,
     datas=[
         (str(REPO / "src" / "tester" / "web" / "static"), "tester/web/static"),
         (str(REPO / "src" / "tester" / "_wersja.json"), "tester"),
