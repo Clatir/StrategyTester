@@ -304,11 +304,15 @@ class Liczenie:
     def _po_kolei(self, zad: dict[str, Zadanie]) -> Iterator[tuple[str, dict]]:
         """A pair is computed when the future guard has passed all its versions there."""
         strategii = max((len(z.kontrole) for z in zad.values()), default=0)
-        z_obok = any(wczytaj(d, ablacja=True).obok for z in zad.values() for g in z.kontrole for d in g)
+        definicje = (
+            d for z in zad.values() for d in (*(p.definicja for p in z.prace), *itertools.chain(*z.kontrole))
+        )
+        z_obok = any(wczytaj(d, ablacja=True).obok for d in definicje)
         ile = naraz(self.pula, GB_Z_OBOK if z_obok else GB_NA_PROCES) if self.pula else 1
         n = na_ile_czesci(len(zad) * strategii, ile) if strategii else 1
+        # Pair after pair, so that an interrupted study keeps the finished ones.
         kolejka: deque[tuple[str, Kontrola | None]] = deque(
-            (p, Kontrola(p, g, z.do, (i, n))) for i in range(n) for p, z in zad.items() for g in z.kontrole
+            (p, Kontrola(p, g, z.do, (i, n))) for p, z in zad.items() for i in range(n) for g in z.kontrole
         )
         zostalo = Counter(p for p, _ in kolejka)
         wszystkie = self._zostalo_kontroli = len(kolejka)

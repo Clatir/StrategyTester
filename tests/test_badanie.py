@@ -346,6 +346,31 @@ def test_po_wznowieniu_sprawdza_sie_tylko_brakujace_pary(ustawienia, tmp_path, m
     assert policz_calosc()["strategie"] == calosc["strategie"] and sprawdzone == ["EURUSD"]
 
 
+def test_sprawdzona_para_jest_liczona_przed_kontrola_nastepnych(ustawienia, monkeypatch):
+    """What is finished is saved, so an interrupted test should have some pairs finished early."""
+    u, kolejno = replace(ustawienia, straznik=True), []
+    monkeypatch.setattr(badanie, "na_ile_czesci", lambda *_: 2)
+    monkeypatch.setattr(badanie, "skontroluj", lambda _, k: kolejno.append((k.para, k.czesc[0])) or "x")
+    monkeypatch.setattr(badanie, "policz", lambda _, z: kolejno.append(z.para) or 1 / 0 if z.para == "EURUSD" else
+                        kolejno.append(z.para) or {"dane": "x", "wyniki": [{"wejscie_t": []}] * len(z.prace)})  # fmt: skip
+    with pytest.raises(ZeroDivisionError):
+        zbadaj([rozwin(definicja(), [])], u, Liczenie(u, zrodlo, licznik=None, dane="x"))
+    assert kolejno == [("AUDUSD", 0), ("AUDUSD", 1), "AUDUSD", ("EURUSD", 0), ("EURUSD", 1), "EURUSD"]
+
+
+def test_strategia_z_innymi_parami_ma_wiecej_pamieci_takze_bez_kontroli(ustawienia, monkeypatch):
+    """The stage of costs has nothing to check, but its processes hold the other pairs as well."""
+    gb = []
+    monkeypatch.setattr(badanie, "naraz", lambda _, x: gb.append(x) or 1 / 0)
+    smt = next(p for p in STRATEGIE.glob("10.3-*.json"))
+    for d in (definicja(), json.loads(smt.read_text(encoding="utf-8"))):
+        with ThreadPoolExecutor(1) as pula, pytest.raises(ZeroDivisionError):
+            zbadaj(
+                [rozwin(d, [])], ustawienia, Liczenie(ustawienia, zrodlo, licznik=None, dane="x", pula=pula)
+            )
+    assert gb == [badanie.GB_NA_PROCES, badanie.GB_Z_OBOK]
+
+
 def test_zmiana_cen_miedzy_kontrola_a_liczeniem_jest_bledem(ustawienia):
     wolania = []
 

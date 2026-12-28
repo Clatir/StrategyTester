@@ -1,6 +1,6 @@
 """Known_at of every block, checked at every candle close: nothing appears late, changes or vanishes."""
 
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import numpy as np
 import pytest
@@ -72,15 +72,34 @@ def test_kazde_zdarzenie_jest_znane_na_czas_i_nie_zmienia_sie(dane, klocek, p):
                 assert np.array_equal(getattr(a, x)[:n], getattr(b, x), equal_nan=x.startswith("sl"))
 
 
+@pytest.fixture(scope="module")
+def dziurawe(dane):
+    """Real data: minutes are missing, also many in a row, and every pair misses others and starts elsewhere."""
+
+    def dziury(d, ziarno, poczatek):
+        g, n = np.random.default_rng(ziarno), len(d)
+        zostaje = g.random(n) > 0.05
+        for i in g.integers(0, n, 25):
+            zostaje[i : i + int(g.integers(5, 900))] = False
+        zostaje[:poczatek] = False
+        ceny = {k: getattr(d, k)[zostaje] for k in ("t", "o", "h", "l", "c", "zakaz")}
+        return replace(d, **ceny, wiedza_od=int(ceny["t"][0]))  # in the middle of a candle
+
+    obok = tuple(dziury(x, 5 + i, 700 * i + 90) for i, x in enumerate(dane.obok))
+    return replace(dziury(dane, 4, 137), obok=obok)
+
+
+@pytest.mark.parametrize("interwal", ["H1", "H4"])
 @pytest.mark.parametrize(("klocek", "p"), WARIANTY, ids=lambda x: x if isinstance(x, str) else str(len(x)))
-def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dane, klocek, p):
+def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dziurawe, klocek, p, interwal):
     """The guard cuts what it has ready. The result has to be the same as from raw minutes, to the last bit."""
+    dane = dziurawe
     k, gotowe, g = REJESTR[klocek], Gotowe(dane), np.random.default_rng(2)
     p = k.ustawienia(p)
-    zamkniecia = zloz(dane, "H1").znane
+    zamkniecia = zloz(dane, interwal).znane
     for t in (
-        *g.choice(dane.t[2000:], 8),
-        *g.choice(zamkniecia[40:], 6),
+        *g.choice(dane.t[2000:], 5),
+        *g.choice(zamkniecia[40:], 4),
         int(zamkniecia[0]),
         int(dane.t[0]) + 60,
     ):
@@ -90,7 +109,7 @@ def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dane, klocek, p):
             cena = float(surowe.c[-1]) * 0.999
             pary.append(tuple(_z_dotykiem(d, int(t), cena, 1, gleboko, wraca) for d in (surowe, szybkie)))
         for a, b in pary:
-            x, y = (zdarzenia(k, zloz(d, "H1"), d, p) for d in (a, b))
+            x, y = (zdarzenia(k, zloz(d, interwal), d, p) for d in (a, b))
             for f in fields(x):
                 u, v = getattr(x, f.name), getattr(y, f.name)
                 if isinstance(u, np.ndarray):
@@ -100,7 +119,7 @@ def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dane, klocek, p):
     # Whoever wrote into a ready array would change every later cut.
     swieze = Gotowe(dane)
     d = swieze.do(int(zamkniecia[50]))
-    zdarzenia(k, zloz(d, "H1"), d, p)
+    zdarzenia(k, zloz(d, interwal), d, p)
     for klucz, w in swieze._pamiec.items():
         stare = gotowe._pamiec[klucz]
         u, v = (

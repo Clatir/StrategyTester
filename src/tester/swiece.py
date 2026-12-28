@@ -63,8 +63,8 @@ class Gotowe:
 
     The future guard builds a strategy on hundreds of cuts of the same data. `do` gives the same cut as
     `DaneM1.do`, but it takes the beginning of these arrays instead of computing them again. Only facts
-    that later minutes cannot change belong here. The guard also builds a few cuts from raw minutes, so
-    a mistake here would stop the strategy.
+    that later minutes cannot change belong here. A few cuts of every version are still built from raw
+    minutes, so a mistake here would most likely stop the strategy.
     """
 
     def __init__(self, m1: DaneM1) -> None:
