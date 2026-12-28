@@ -20,7 +20,9 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Po „Zamknij” proces kończy się od razu, także gdy EODHD milczy, i dopiero wtedy oddaje blokadę. Inaczej stary program pisałby obok nowego.
 - Pusta odpowiedź EODHD jest zapisywana tylko przed pierwszą świecą pary. W innym miejscu to błąd, bo zostałaby dziurą na zawsze.
 - Wynik wczytany z pliku ma `z_pliku` i nie otwiera sejfu.
-- `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
+- `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany, a suma jest liczona drugi raz tuż przed uruchomieniem. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
+- Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
+- `wydanie/instalator.nsi` rozpakowuje nową wersję do `_nowa`, a stara działa do końca. Potem cztery zmiany nazwy, każda z drogą powrotu. Flagi od programu: `/AKTUALIZACJA` (wróć, jeśli użytkownik otworzył program w trakcie) i `/URUCHOM` (wróć zawsze). `/D=` musi być ostatnie i bez cudzysłowów.
 - `TESTER_AKTUALIZACJE` podstawia serwer wydań do testów. Działa tylko z adresem `http://127.0.0.1:port`.
 
 ## Testy ekranów

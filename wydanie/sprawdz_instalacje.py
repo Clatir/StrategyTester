@@ -5,6 +5,7 @@ Folders have a space and Polish letters in their names, as on a real account.
 """
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -55,6 +56,14 @@ class Uzytkownik:
         return subprocess.run(
             f'"{INSTALATOR}" /S /D={self.program}', env=self.env, check=False, timeout=600
         ).returncode
+
+    def slad(self) -> dict[str, tuple[int, int]]:
+        """Every file of the installed program with its size and time."""
+        return {
+            str(p.relative_to(self.program)): (p.stat().st_size, p.stat().st_mtime_ns)
+            for p in (self.program / NAZWA, *(self.program / "_internal").rglob("*"))
+            if p.is_file()
+        }
 
     def odinstaluj(self) -> int:
         # With `_?=` the uninstaller does not move itself to a temporary folder, so its end can be awaited.
@@ -117,12 +126,10 @@ def sprawdz(u: Uzytkownik) -> None:
     pid = u.uruchom()
     strategie = [s["definicja"] for s in u.api("strategie")][:5]
     u.api("test", {"strategie": strategie, "pary": ["EURUSD", "USDCHF", "AUDUSD"], "warianty": True})
-    slad = exe.stat().st_mtime_ns, len(list((u.program / "_internal").rglob("*")))
+    slad = u.slad()
     assert u.instaluj() == 2, "aktualizacja w trakcie testu ma się nie udać"
     assert u.api("stan")["praca"]["stan"] == "trwa", "aktualizacja nie przerywa testu"
-    assert slad == (exe.stat().st_mtime_ns, len(list((u.program / "_internal").rglob("*")))), (
-        "nic nie jest ruszone"
-    )
+    assert slad == u.slad() and not (u.program / "_nowa").exists(), "nic nie jest ruszone"
     powiedz("Aktualizacja w trakcie testu: odmowa, program liczy dalej.")
 
     u.api("praca/przerwij", {})
@@ -135,6 +142,7 @@ def sprawdz(u: Uzytkownik) -> None:
     assert moje <= u.pliki_danych(), "dane zostają"
     powiedz(f"Aktualizacja działającego programu (proces {pid}): udana, dane zostały.")
 
+    sprawdz_przerwane(u)
     sprawdz_aktualizacje(u, exe)
     assert moje <= u.pliki_danych(), "aktualizacja z programu nie rusza danych"
 
@@ -143,6 +151,33 @@ def sprawdz(u: Uzytkownik) -> None:
     assert not u.dziala() and not exe.exists() and not (u.program / "_internal").exists()
     assert moje <= u.pliki_danych(), "odinstalowanie nie rusza danych"
     powiedz("Odinstalowanie: program usunięty, dane zostały.")
+
+
+def sprawdz_przerwane(u: Uzytkownik) -> None:
+    """Whatever stops the installer, the version from before is whole and starts."""
+    slad = u.slad()
+    instalator = subprocess.Popen(f'"{INSTALATOR}" /S /AKTUALIZACJA /D={u.program}', env=u.env)
+    czekaj(lambda: any((u.program / "_nowa").rglob("*.dll")), 120, "rozpakowywanie")
+    instalator.kill()
+    instalator.wait(60)
+    assert slad == u.slad(), "instalator przerwany w połowie nie rusza starej wersji"
+    u.uruchom()
+    u.api("zamknij", {})
+    czekaj(lambda: not u.dziala(), 60, "zamknięcie")
+    powiedz("Instalacja przerwana w połowie: stara wersja działa.")
+
+    # Python opens files without the right to move them, exactly like an antivirus program that reads one.
+    # The .exe is the second thing to be moved, so the first one has to come back.
+    trzymane = [u.program / NAZWA]
+    if not hasattr(ctypes.windll.ntdll, "wine_get_version"):  # type: ignore[attr-defined]
+        # Wine moves a folder with an open file in it, Windows does not.
+        trzymane.append(next((u.program / "_internal").glob("python3*.dll")))
+    for plik in trzymane:
+        with plik.open("rb"):
+            assert u.instaluj() == 2, f"nie da się podmienić pliku w użyciu: {plik.name}"
+        assert slad == u.slad() and not (u.program / "_nowa").exists(), "stara wersja wraca cała"
+    assert u.instaluj() == 0 and not {"_nowa", "_stara"} & {p.name for p in u.program.iterdir()}
+    powiedz("Zablokowany plik: odmowa, stara wersja cała, następna próba udana.")
 
 
 class Wydanie(BaseHTTPRequestHandler):
@@ -177,6 +212,8 @@ def sprawdz_aktualizacje(u: Uzytkownik, exe: Path) -> None:
     assert stan["faza"] == "gotowa" and not stan["nieudana"], stan
     smiec = u.program / "_internal" / "stary-plik.txt"
     smiec.write_text("x", encoding="utf-8")
+    dziennik = u.dane / "dane" / "tester.log"
+    ile = lambda: dziennik.read_text(encoding="utf-8", errors="replace").count("Instaluję wersję")  # noqa: E731
     u.api("aktualizacja/zainstaluj", {})
     wpis = u.dane / "dane" / "program.json"
     czekaj(
@@ -191,13 +228,28 @@ def sprawdz_aktualizacje(u: Uzytkownik, exe: Path) -> None:
         lambda: (x := u.api("stan")["aktualizacja"])["faza"] == "gotowa" and x, 60, "stan po powrocie"
     )
     assert stan["nieudana"], stan
-    u.api("zamknij", {})
+    assert ile() == 1
+    assert u.api("zamknij", {})["instaluje"] is None
     czekaj(lambda: not u.dziala(), 60, "zamknięcie")
     time.sleep(3)
-    assert exe.exists() and not u.dziala(), "nieudana instalacja nie powtarza się sama"
+    assert ile() == 1 and exe.exists(), "nieudana instalacja nie powtarza się sama"
+    powiedz("Nieudana aktualizacja: powiedziana, niepowtarzana.")
+
+    # The usual way: the user closes the program and hears that something is being installed.
+    for p in (u.dane / "dane" / "aktualizacja").iterdir():
+        p.unlink()
+    u.uruchom()
+    u.api("aktualizacja/sprawdz", {})
+    czekaj(lambda: u.api("stan")["aktualizacja"]["faza"] == "gotowa", 180, "pobieranie")
+    smiec.write_text("x", encoding="utf-8")
+    assert u.api("zamknij", {})["instaluje"] == "99.0.0"
+    czekaj(lambda: not smiec.exists() and exe.exists(), 300, "instalacja po zamknięciu")
+    czekaj(lambda: not (u.program / "_stara").exists(), 60, "koniec instalatora")
+    time.sleep(3)
+    assert ile() == 2 and not u.dziala(), "program zamknięty przez użytkownika nie otwiera się sam"
+    powiedz("Aktualizacja przy zamknięciu: zainstalowana, program zostaje zamknięty.")
     del u.env["TESTER_AKTUALIZACJE"]
     serwer.shutdown()
-    powiedz("Nieudana aktualizacja: powiedziana, niepowtarzana.")
 
 
 def main() -> None:

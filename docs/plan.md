@@ -2,8 +2,10 @@
 
 Tylko praca do zrobienia. Zamknięte zadania znikają stąd, a ich dowody są w `docs/zadania.json`.
 
-Fazy 0–7 i rundy 1 i 2 szukania przewagi są zamknięte (`docs/runda-1.md`, `docs/runda-2.md`). Runda 3 jest ostatnia (T56).
+Fazy 0–7 i wszystkie trzy rundy szukania przewagi są zamknięte (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`). Więcej rund na tych samych latach nie będzie (T56).
 
-1. **Runda 3, dane spoza cen** (`docs/runda-3.md`): zasady zamrożone. Zostały wynik, powtórka co do bitu, niezależna kontrola i raport.
-2. **Łączenie strategii** dopiero wtedy, gdy któraś zarabia przed kosztami więcej niż losowe wejścia (T71).
-3. **Nieoglądane rynki:** USDJPY, USDCAD i złoto (T63), jeden raz, dla kandydatów ze wszystkich rund.
+Badanie nie ma więc następnego kroku. Poniższe rusza tylko wtedy, gdy pojawi się strategia, która zarabia przed kosztami więcej niż losowe wejścia:
+1. **Łączenie strategii** (T71).
+2. **Nieoglądane rynki:** USDJPY, USDCAD i złoto (T63), jeden raz, dla kandydata.
+
+Strategię właściciela sprawdza się w programie: ekran „Strategie”, potem „Test”. Każdy wariant trafia do licznika prób.

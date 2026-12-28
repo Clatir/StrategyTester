@@ -14,7 +14,7 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 | RSI, dywergencja | na zamknięciu świecy; dywergencja po potwierdzeniu swingu | RSI znów za progiem; zamknięcie za ekstremum | za ekstremum ceny | RSI dochodzi do 50 |
 | Donchian, zakres Asia | minutę po przebiciu na M1 | – | 2 × ATR(20) | kanał z 10 świec w drugą stronę |
 
-„Za” oznacza zapas 0,1 × ATR(14).
+„Za” oznacza zapas 0,1 × ATR(14). W Donchianie liczy się tylko początek wybicia: świeca przed nim nie mogła wyjść poza swój kanał.
 
 ## Klocki z przeglądu: ważne reguły
 - **Kalendarz** (`kalendarz.py`, daty w `kalendarz_dane.py`): godzina jest na zegarze wybranego miasta. Dni Fed i EBC są wpisane do grudnia 2026, potem nie ma tych sygnałów (T41). Klocek `pora` jest samą godziną, więc jego losowe porównanie używa innych godzin (T37).

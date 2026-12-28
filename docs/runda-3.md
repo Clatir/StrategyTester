@@ -1,5 +1,7 @@
 # Runda 3: stopy procentowe i pozycje dużych graczy
 
+**Runda zamknięta 28.12.2026.** Wynik jest w folderze prywatnym i odtworzył się co do bitu. Niezależna kontrola policzyła własnym kodem wszystkie transakcje, wybór wersji, koszty, przedziały i losowe strategie i nie znalazła błędu, który zmienia werdykt. Badanie odtwarza się na commicie `b958ade`.
+
 **Zamrożony 28.12.2026, przed pierwszym wynikiem tych strategii na prawdziwych cenach.** Dowodem kolejności jest data commita. Skrót zasad: `db30b0399463247b`. Metoda: `db0f86ce5be7`. Program odmawia badania, gdy zasady albo kod metody są inne. Każda późniejsza zmiana to aneks na końcu tego pliku, na zasadach z `docs/protokol.md`.
 
 Przed zamrożeniem przeszły trzy kontrole: drugie wykonanie klocków, napisane tylko z tego dokumentu, daje na prawdziwych danych te same sygnały; strażnik przyszłości nie znalazł strategii, która czyta przyszłość; kalibracja całej rundy na 100 zestawach sztucznych cen, stóp i raportów bez przewagi nie dała żadnego fałszywego odkrycia.
@@ -93,4 +95,4 @@ Long, gdy różnica stóp wynosi co najmniej próg. Short, gdy wynosi najwyżej 
 - COT: jen `097741`, dolar kanadyjski `090741`, złoto `088691`. Pozycja złota działa jak pozycja pierwszej waluty pary.
 
 ## Aneksy
-Brak.
+Zasad ani kodu nic nie zmieniło. Niezależna kontrola zauważyła, że dokument nie mówił wprost o jednej regule wybicia z 11.4: liczy się tylko jego początek, czyli świeca przed nim nie wyszła poza swój kanał. Tak samo działa to w każdej strategii z kanałem Donchiana od pierwszego badania. Gdyby liczyć każdą przebijającą świecę, werdykt byłby ten sam.

@@ -25,12 +25,18 @@ class Github:
 
     def __init__(self) -> None:
         self.wersja, self.plik, self.suma, self.skrot = "v99.0.0", PLIK, SUMA, f"sha256:{SUMA}"
-        self.sumy, self.kod, self.pytania = True, 200, []
+        self.sumy, self.kod, self.pytania, self.przekieruj = True, 200, [], ""
         ja = self
 
         class Obsluga(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 ja.pytania.append((self.path, dict(self.headers)))
+                if self.path == "/plik" and ja.przekieruj:
+                    self.send_response(302)
+                    self.send_header("Location", ja.przekieruj)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 tresc = ja.odpowiedz(self.path)
                 self.send_response(ja.kod if self.path == "/wydanie" else 200)
                 self.send_header("Content-Length", str(len(tresc)))
@@ -168,7 +174,8 @@ def test_zamkniecie_instaluje_raz(github, uruchomione, tmp_path):
     assert x.zamykam(uruchom=False)
     ((polecenie, folder),) = uruchomione
     # NSIS takes everything after /D= as the folder, so it is last and without quotes.
-    assert polecenie.endswith(f" /S /D={tmp_path / 'Mój program'}") and "/URUCHOM" not in polecenie
+    assert polecenie.endswith(f" /S /AKTUALIZACJA /D={tmp_path / 'Mój program'}")
+    assert "/URUCHOM" not in polecenie
     assert folder == _folder()
 
     # The program starts again and is still the old one: the installation failed.
@@ -179,12 +186,136 @@ def test_zamkniecie_instaluje_raz(github, uruchomione, tmp_path):
     assert y.zamykam(uruchom=True) and "/URUCHOM" in uruchomione[-1][0]
 
 
+def _popsuj() -> None:
+    (plik,) = _folder().glob("*.exe")
+    plik.write_bytes(b"MZ" + b"cos innego")
+
+
 def test_plik_podmieniony_po_pobraniu_nie_rusza(github, uruchomione):
     x = a.Aktualizacja()
     x.sprawdz()
-    (plik,) = _folder().glob("*.exe")
-    plik.write_bytes(b"MZ" + b"cos innego")
-    assert not x.zamykam(uruchom=True) and not uruchomione
+    _popsuj()
+    assert not x.zamykam(uruchom=False) and not uruchomione
+
+
+def test_klikniecie_mowi_o_zlym_pliku_zanim_program_sie_zamknie(github, uruchomione):
+    k, x, zamkniete = _program(uruchomione)
+    x.sprawdz()
+    _popsuj()
+    o = k.post("/api/aktualizacja/zainstaluj", headers=N)
+    assert o.status_code == 422 and "zniknął" in o.json()["blad"] and not zamkniete
+    x.sprawdz()
+    assert x.stan()["faza"] == "gotowa", "pobiera jeszcze raz"
+
+
+@pytest.mark.parametrize("jak", ["zmieniony", "skasowany"])
+def test_plik_ktory_ciagle_znika_nie_jest_pobierany_bez_konca(github, uruchomione, jak):
+    """An antivirus program does that. The user hears about it and gets the link."""
+    for _ in range(5):
+        x = a.Aktualizacja()
+        x.wczytaj()
+        x.sprawdz()
+        for plik in _folder().glob("*.exe"):
+            plik.write_bytes(b"?") if jak == "zmieniony" else plik.unlink()
+        x.zamykam(uruchom=False)
+    assert github.ile("/plik") == 2 and not uruchomione
+    assert (x.stan()["faza"], x.stan()["nieudana"]) == ("nowa", True)
+    github.wersja = "v99.0.1"
+    x.sprawdz()
+    assert x.stan()["faza"] == "gotowa" and not x.stan()["nieudana"], "następna wersja zaczyna od nowa"
+
+
+def test_gdy_instalator_nie_ruszy_program_wraca(github, monkeypatch, tmp_path):
+    w = []
+
+    def odmowa(polecenie: str, folder: Path) -> None:
+        w.append(polecenie)
+        if "/S" in polecenie:
+            raise OSError("zablokowany")
+
+    monkeypatch.setattr(a, "_uruchom", odmowa)
+    x = a.Aktualizacja()
+    x.sprawdz()
+    x.zlec(uruchom=True)
+    x.po_zamknieciu()
+    assert w[-1] == f'"{tmp_path / "Mój program" / "TesterStrategii.exe"}"'
+
+
+def test_wycofane_wydanie_nie_jest_instalowane(github, uruchomione):
+    x = a.Aktualizacja()
+    x.sprawdz()
+    github.wersja = f"v{a.__version__}"
+    x.sprawdz()
+    assert x.stan()["faza"] == "aktualna" and not list(_folder().glob("*"))
+    assert not x.zamykam(uruchom=False) and not uruchomione
+
+
+def test_nieudane_pobranie_nowszej_zostawia_pobrana(github, uruchomione):
+    x = a.Aktualizacja()
+    x.sprawdz()
+    github.wersja, github.plik = "v99.1.0", PLIK[:-1] + b"?"
+    x.sprawdz()
+    s = x.stan()
+    assert (s["faza"], s["wersja"]) == ("gotowa", "99.0.0") and x.zamykam(uruchom=False)
+
+
+def test_nowsza_zastepuje_pobrana(github):
+    x = a.Aktualizacja()
+    x.sprawdz()
+    github.wersja = "v99.1.0"
+    x.sprawdz()
+    assert x.stan()["wersja"] == "99.1.0"
+    assert [p.name for p in _folder().glob("*.exe")] == ["TesterStrategii-Instalator-99.1.0.exe"]
+
+
+def test_nieudane_sprawdzenie_nie_chowa_znanej_nowej_wersji(github, monkeypatch):
+    monkeypatch.setattr(a, "_zainstalowany", lambda: None)
+    x = a.Aktualizacja()
+    x.sprawdz()
+    github.kod = 500
+    x.sprawdz()
+    assert x.stan()["faza"] == "nowa" and x.stan()["blad"]
+
+
+def test_przekierowanie_bez_szyfrowania_nie_jest_nawet_odwiedzane(github):
+    obcy = Github()
+    github.przekieruj = f"{obcy.adres}/plik"
+    x = a.Aktualizacja()
+    x.sprawdz()
+    obcy.serwer.shutdown()
+    assert x.stan()["faza"] == "blad" and "szyfrowany" in x.stan()["blad"] and not obcy.pytania
+
+
+def test_program_otwarty_w_czasie_instalacji_mowi_o_niej(github, uruchomione, monkeypatch):
+    x = a.Aktualizacja()
+    x.sprawdz()
+    x.zamykam(uruchom=False)
+    monkeypatch.setattr(a, "_w_uzyciu", lambda plik: True)
+    y = a.Aktualizacja()
+    y.wczytaj()
+    assert y.stan()["faza"] == "instaluje" and not y.stan()["nieudana"]
+    y.sprawdz()
+    assert y.stan()["faza"] == "instaluje" and not y.zamykam(uruchom=False)
+    monkeypatch.setattr(a, "_w_uzyciu", lambda plik: False)
+    assert y.stan()["faza"] == "gotowa" and y.stan()["nieudana"], "instalator skończył, a program jest stary"
+
+
+def test_nieczytelne_ustawienia_nie_psuja_stanu(github, monkeypatch):
+    def blad(_: bool) -> dict:
+        raise OSError("plik zajęty")
+
+    k = _program([])[0]
+    monkeypatch.setattr(pamiec, "ustawienia", blad)
+    assert k.get("/api/stan").json()["aktualizacja"]["samo"] is False
+
+
+def test_zamkniecie_mowi_ze_cos_sie_instaluje(github, uruchomione):
+    k, x, _ = _program(uruchomione)
+    assert k.post("/api/zamknij", headers=N).json() == {"zamykam": True, "instaluje": None}
+    x.sprawdz()
+    assert k.post("/api/zamknij", headers=N).json() == {"zamykam": True, "instaluje": "99.0.0"}
+    pamiec.zmien(False, {"bez_aktualizacji": True})
+    assert k.post("/api/zamknij", headers=N).json()["instaluje"] is None
 
 
 def test_wylaczone_aktualizacje_niczego_nie_robia(github, uruchomione, monkeypatch):
@@ -228,9 +359,8 @@ def test_uszkodzony_albo_zainstalowany_plik_znika(github, monkeypatch):
     plik.write_bytes(b"uszkodzony")
     y = a.Aktualizacja()
     y.wczytaj()
-    assert y.stan()["faza"] == "brak" and not list(_folder().iterdir())
+    assert y.stan()["faza"] == "brak" and not list(_folder().glob("*.exe"))
 
-    x.sprawdz()
     y = a.Aktualizacja()
     y.sprawdz()
     monkeypatch.setattr(a, "__version__", "99.0.0")

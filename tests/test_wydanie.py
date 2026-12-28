@@ -21,21 +21,39 @@ def _kod(tekst: str) -> str:
     return "\n".join(w for w in tekst.splitlines() if not w.lstrip().startswith(";"))
 
 
-def test_program_znika_przed_swoimi_plikami():
-    """A locked .exe has to stop the installer while the old version is still whole."""
-    m = _kod(NSI).split("!macro USUN_PROGRAM")[1].split("!macroend")[0]
-    kolej = [m.index(x) for x in ("zamknij'", 'Delete "$INSTDIR\\TesterStrategii.exe"', "Abort", "RMDir /r")]
-    assert kolej == sorted(kolej)
-    instalacja, usuwanie = _kod(NSI).split("\nSection\n")[1].split('Section "Uninstall"')
-    assert instalacja.index("USUN_PROGRAM") < instalacja.index("File /r")
-    assert usuwanie.index("USUN_PROGRAM") < usuwanie.index("Odinstaluj.exe")
+def _sekcja() -> str:
+    return _kod(NSI).split("\nSection\n")[1].split("SectionEnd")[0]
+
+
+def test_stara_wersja_dziala_az_nowa_jest_cala():
+    """Someone can switch the computer off during an installation that nobody sees."""
+    s = _sekcja()
+    rozpakowanie, podmiana = s.index("File /r"), s.index('StrCpy $5 "_stara\\_internal"')
+    assert s.rindex("SetOutPath", 0, rozpakowanie) == s.index('SetOutPath "$INSTDIR\\_nowa"')
+    assert rozpakowanie < s.index("Nie udało się rozpakować") < s.rindex("Call zamknijProgram") < podmiana
+    przed = s[:podmiana]
+    assert "Rename" not in przed and "Delete" not in przed
+    assert set(re.findall(r'RMDir /r "([^"]+)"', przed)) == {"$INSTDIR\\_nowa", "$INSTDIR\\_stara"}
+
+
+def test_kazda_zmiana_nazwy_ma_droge_powrotu():
+    s = _sekcja()
+    podmiana, powrot = s.split("cofnij:")[0], s.split("cofnij:")[1].split("podmienione:")[0]
+    assert (
+        podmiana.count("Call przenies")
+        == 4
+        == podmiana.count("IfErrors cofnij") + podmiana.count("IfErrors 0 podmienione")
+    )
+    for co in ("_internal", "TesterStrategii.exe"):
+        assert f'StrCpy $4 "_stara\\{co}"' in powrot
+    assert "Abort" in powrot and powrot.index("Call przenies") < powrot.index("Abort")
 
 
 def test_po_aktualizacji_z_programu_program_wraca():
     """Also after a failure, because the one who asked for the update has already closed."""
     kod = _kod(NSI)
     for f in ("Function .onInstSuccess", "Function .onInstFailed"):
-        assert kod.split(f)[1].split("FunctionEnd")[0].strip() == "!insertmacro WROC"
+        assert kod.split(f)[1].split("FunctionEnd")[0].strip().endswith("!insertmacro WROC")
     wroc = kod.split("!macro WROC")[1].split("!macroend")[0]
     # An installer started by hand has its own „run now” on the last page.
     assert wroc.index("IfSilent 0 bez_powrotu") < wroc.index("/URUCHOM") < wroc.index("Exec ")
@@ -50,8 +68,10 @@ def test_instalator_nie_dotyka_danych():
     kasowane = re.findall(r'^\s*(?:Delete|RMDir)(?: /r)? "([^"]+)"', _kod(NSI), re.M)
     assert kasowane
     assert all(k.startswith(("$INSTDIR", "$SMPROGRAMS\\", "$DESKTOP\\")) for k in kasowane)
-    # Everything goes only inside the program's own folder of libraries.
-    assert re.findall(r'RMDir /r "([^"]+)"', _kod(NSI)) == ["$INSTDIR\\_internal"]
+    # Everything goes only inside the program's own folders.
+    assert set(re.findall(r'RMDir /r "([^"]+)"', _kod(NSI))) == {
+        f"$INSTDIR\\{x}" for x in ("_internal", "_nowa", "_stara")
+    }
 
 
 @pytest.mark.skipif(not shutil.which("makensis"), reason="bez NSIS")

@@ -36,6 +36,9 @@ def zbuduj(program: Path, do: Path, nsis: str, wersja: str = __version__) -> Pat
         raise SystemExit(
             f"W {program} nie ma zbudowanego programu. Najpierw: python wydanie/zbuduj.py --folder"
         )
+    # The installer swaps these two by name; a third thing would never reach its place.
+    if obce := {p.name for p in program.iterdir()} - {"TesterStrategii.exe", "_internal"}:
+        raise SystemExit(f"Instalator nie wie, co zrobić z: {', '.join(sorted(obce))}")
     do.mkdir(parents=True, exist_ok=True)
     wynik = (do / NAZWA).resolve()
     # Windows accepts only numbers in the version of a file.

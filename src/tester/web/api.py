@@ -168,12 +168,13 @@ def utworz(
         """`gdy_bezczynny`: asked by another copy or the installer, which must not break a running test."""
         if (z or {}).get("gdy_bezczynny") and praca.stan()["stan"] == "trwa":
             raise Zajete(f"Trwa: {praca.stan()['opis']}. Poczekaj na koniec albo przerwij to w programie.")
+        instaluje = None
         if zamknij:
             # The one who asks politely is another copy or an installer: a second installer would get in its way.
             if not (z or {}).get("gdy_bezczynny"):
-                nowa.zlec(uruchom=False)
+                instaluje = nowa.zlec(uruchom=False)
             zamknij()
-        return {"zamykam": bool(zamknij)}
+        return {"zamykam": bool(zamknij), "instaluje": instaluje}
 
     @app.post("/api/aktualizacja/sprawdz")
     def sprawdz_aktualizacje() -> dict:

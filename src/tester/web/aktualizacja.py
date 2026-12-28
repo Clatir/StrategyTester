@@ -30,6 +30,7 @@ SUMY = "SHA256.txt"
 PO_STARCIE_S = 15.0
 CO_S = 6 * 3600.0
 MAKS_BAJTOW = 1_000_000_000
+MAKS_ZNIKNIEC = 2
 
 
 class BladAktualizacji(BladUzytkownika):
@@ -94,13 +95,19 @@ class Aktualizacja:
     # --- what the page sees
 
     def stan(self) -> dict:
+        if self._faza == "instaluje" and not (self._plik and _w_uzyciu(self._plik)):
+            self._faza, self._nieudana = "gotowa", True  # it has ended, and this is still the old version
         return {
             "faza": self._faza, "wersja": self._wersja, "procent": self._procent, "blad": self._blad,
             "nieudana": self._nieudana, "sprawdzano": self._sprawdzano, "samo": self._wlaczone(), "strona": STRONA,
         }  # fmt: skip
 
     def _wlaczone(self) -> bool:
-        return not pamiec.ustawienia(self.probny).get("bez_aktualizacji")
+        try:
+            return not pamiec.ustawienia(self.probny).get("bez_aktualizacji")
+        except (OSError, BladUzytkownika):
+            # Nothing happens by itself as long as nobody knows what the user has chosen.
+            return False
 
     # --- checking and downloading
 
@@ -125,11 +132,13 @@ class Aktualizacja:
         threading.Thread(target=self.sprawdz, daemon=True).start()
 
     def sprawdz(self) -> None:
-        if not self._zajete.acquire(blocking=False):
+        if self.stan()["faza"] == "instaluje" or not self._zajete.acquire(blocking=False):
             return
+        dawne = self._faza, self._wersja, self._nieudana
+        znana = self._faza in ("gotowa", "nowa")
         try:
             self._blad = None
-            if self._faza != "gotowa":
+            if not znana:
                 self._faza = "sprawdzam"
             self._sprawdz()
         except Exception as e:
@@ -137,8 +146,8 @@ class Aktualizacja:
                 log.exception("Aktualizacja")
             self._blad = _po_ludzku(e)
             log.warning("Aktualizacja: %s", self._blad)
-            if self._faza != "gotowa":
-                self._faza = "blad"
+            # What was known before is still true: a version that waits can be installed.
+            self._faza, self._wersja, self._nieudana = dawne if znana else ("blad", None, False)
         finally:
             self._procent = None
             self._sprawdzano = datetime.now(UTC).isoformat(timespec="seconds")
@@ -146,25 +155,31 @@ class Aktualizacja:
 
     def _sprawdz(self) -> None:
         with httpx.Client(
-            headers={"User-Agent": "TesterStrategii"}, timeout=30, follow_redirects=True
+            headers={"User-Agent": "TesterStrategii"},
+            timeout=30,
+            follow_redirects=True,
+            event_hooks={"request": [_tylko_bezpieczne]},
         ) as klient:
             o = klient.get(adres_wydania(), headers={"Accept": "application/vnd.github+json"})
             o.raise_for_status()
             wydanie = o.json()
             wersja = str(wydanie["tag_name"]).lstrip("v")
-            nowa, ta = liczby(wersja), liczby(__version__)
-            if not nowa or not ta or nowa <= ta:
-                if self._faza != "gotowa":
-                    self._faza, self._wersja = "aktualna", None
+            if not _nowsza(wersja):
+                # Also when a newer one was waiting: a release that was withdrawn is not to be installed.
+                self._plik = None
+                _posprzataj()
+                self._faza, self._wersja, self._nieudana = "aktualna", None, False
                 return
             if self._faza == "gotowa" and self._wersja == wersja:
                 return
-            if not _zainstalowany():
-                self._faza, self._wersja = "nowa", wersja
+            zapis = _zapis()
+            znikal = zapis.get("znikal", 0) if zapis.get("wersja") == wersja else 0
+            if not _zainstalowany() or znikal >= MAKS_ZNIKNIEC:
+                self._faza, self._wersja, self._nieudana = "nowa", wersja, znikal >= MAKS_ZNIKNIEC
                 return
-            self._pobierz(klient, wersja, {p["name"]: p for p in wydanie["assets"]})
+            self._pobierz(klient, wersja, {p["name"]: p for p in wydanie["assets"]}, znikal)
 
-    def _pobierz(self, klient: httpx.Client, wersja: str, zasoby: dict[str, dict]) -> None:
+    def _pobierz(self, klient: httpx.Client, wersja: str, zasoby: dict[str, dict], znikal: int) -> None:
         if INSTALATOR not in zasoby:
             raise BladAktualizacji(f"Wydanie {wersja} nie ma instalatora.")
         z = zasoby[INSTALATOR]
@@ -172,11 +187,12 @@ class Aktualizacja:
         if z["size"] > MAKS_BAJTOW:
             raise BladAktualizacji(f"Instalator wersji {wersja} jest podejrzanie duży. Nie pobieram go.")
         self._faza, self._wersja, self._procent = "pobieram", wersja, 0
-        plik = _folder() / f"TesterStrategii-Instalator-{wersja}.exe"
+        plik = _instalator(wersja)
 
         def zrob(robocza: Path) -> None:
             h, ile = hashlib.sha256(), 0
-            with _otworz(klient, z["browser_download_url"]) as o, robocza.open("wb") as f:
+            with klient.stream("GET", z["browser_download_url"]) as o, robocza.open("wb") as f:
+                o.raise_for_status()
                 for kawalek in o.iter_bytes(1 << 20):
                     ile += len(kawalek)
                     if ile > z["size"]:
@@ -190,56 +206,86 @@ class Aktualizacja:
                 )
 
         pliki.zapisz_przez(plik, zrob)
-        pliki.zapisz_json(_folder() / "stan.json", {"wersja": wersja, "suma": suma, "proba": False})
+        _zapisz({"wersja": wersja, "suma": suma, "proba": False, "znikal": znikal})
         self._plik, self._nieudana = plik, False
         self._faza = "gotowa"
+        _posprzataj(plik, _plik_stanu())
         log.info("Wersja %s jest pobrana", wersja)
 
     def wczytaj(self) -> None:
         """After a start: a version that still waits, or leftovers to remove."""
         with self._zajete:
-            folder = _folder()
-            with contextlib.suppress(OSError, pliki.ZlyPlik, KeyError, TypeError, ValueError):
-                x = pliki.czytaj_slownik(folder / "stan.json")
-                plik = folder / f"TesterStrategii-Instalator-{x['wersja']}.exe"
-                nowa, ta = liczby(x["wersja"]), liczby(__version__)
-                if nowa and ta and nowa > ta and _sha256(plik) == x["suma"]:
-                    self._plik, self._wersja, self._nieudana = plik, x["wersja"], bool(x["proba"])
-                    self._faza = "gotowa"
-            zostaje = {self._plik, folder / "stan.json"} if self._plik else set()
-            for p in folder.glob("*"):
-                if p not in zostaje:
-                    with contextlib.suppress(OSError):
-                        pliki.usun(p)
+            x = _zapis()
+            if not _nowsza(str(x.get("wersja"))):
+                _posprzataj()
+                return
+            self._wersja, plik = x["wersja"], _instalator(x["wersja"])
+            if x.get("proba") and _w_uzyciu(plik):
+                self._faza, self._plik = "instaluje", plik
+            elif x.get("suma") and self._sprawny(plik, x):
+                self._faza, self._plik, self._nieudana = "gotowa", plik, bool(x.get("proba"))
+            elif _zapis().get("znikal", 0) >= MAKS_ZNIKNIEC:
+                self._faza, self._nieudana = "nowa", True
+            _posprzataj(self._plik, _plik_stanu())
+
+    def _sprawny(self, plik: Path, zapis: dict) -> bool:
+        """It may have waited for days in a folder that every program of this user can write to.
+
+        A file that has gone or changed is counted: an antivirus program would do the same to the next one,
+        and nobody would know why each start downloads it again.
+        """
+        with contextlib.suppress(OSError):
+            if _sha256(plik) == zapis.get("suma"):
+                return True
+        log.warning("Pobrany instalator zniknął albo się zmienił, więc go nie uruchamiam")
+        ile = zapis.get("znikal", 0) + 1
+        self._plik, self._nieudana = None, ile >= MAKS_ZNIKNIEC
+        self._faza = "nowa" if self._nieudana else "brak"
+        with contextlib.suppress(OSError, BladUzytkownika):
+            _zapisz({"wersja": zapis.get("wersja"), "suma": None, "proba": False, "znikal": ile})
+        return False
 
     # --- installing
 
-    def zlec(self, *, uruchom: bool) -> None:
-        """Remembered until the server has stopped."""
-        if uruchom and self._faza != "gotowa":
-            raise BladAktualizacji("Nie ma pobranej nowej wersji. Sprawdź aktualizacje jeszcze raz.")
+    def zlec(self, *, uruchom: bool) -> str | None:
+        """Remembered until the server has stopped. Returns the version that is going to be installed."""
+        if uruchom:
+            if self.stan()["faza"] != "gotowa" or not self._plik:
+                raise BladAktualizacji("Nie ma pobranej nowej wersji. Sprawdź aktualizacje jeszcze raz.")
+            # Now, because after the server has stopped there is nobody left to tell.
+            if not self._sprawny(self._plik, _zapis()):
+                raise BladAktualizacji(
+                    "Pobrany plik nowej wersji zniknął albo się zmienił. Często robi to program antywirusowy. Sprawdź aktualizacje jeszcze raz albo pobierz instalator z GitHuba."
+                )
         self._zlecenie = uruchom
+        return self._wersja if self._zainstaluje(uruchom) else None
+
+    def _zainstaluje(self, uruchom: bool) -> bool:
+        """By itself only once for a version; a click may repeat it."""
+        gotowa = self.stan()["faza"] == "gotowa" and self._plik and _zainstalowany()
+        return bool(gotowa and (uruchom or (not self._nieudana and self._wlaczone())))
 
     def po_zamknieciu(self) -> None:
-        if self._zlecenie is not None:
-            self.zamykam(uruchom=self._zlecenie)
+        if self._zlecenie is None or self.zamykam(uruchom=self._zlecenie) or not self._zlecenie:
+            return
+        # The page has promised that the program comes back.
+        if folder := _zainstalowany():
+            with contextlib.suppress(OSError):
+                _uruchom(f'"{folder / "TesterStrategii.exe"}"', folder)
 
     def zamykam(self, *, uruchom: bool) -> bool:
-        """Starts the installer. By itself only once for a version; a click may repeat it."""
-        folder = _zainstalowany()
-        if self._faza != "gotowa" or not self._plik or not folder:
+        """Starts the installer."""
+        folder, zapis = _zainstalowany(), _zapis()
+        if not folder or not self._zainstaluje(uruchom) or not self._plik:
             return False
-        if not uruchom and (self._nieudana or not self._wlaczone()):
+        plik = self._plik
+        if not self._sprawny(plik, zapis):
             return False
         try:
-            stan = _folder() / "stan.json"
-            x = pliki.czytaj_slownik(stan)
-            # It may have waited for days in a folder that every program of this user can write to.
-            if _sha256(self._plik) != x.get("suma"):
-                log.warning("Pobrany instalator zmienił się na dysku, więc go nie uruchamiam")
-                return False
-            pliki.zapisz_json(stan, {**x, "proba": True})
-            _uruchom(f'"{self._plik}" /S{" /URUCHOM" if uruchom else ""} /D={folder}', _folder())
+            _zapisz({**zapis, "proba": True})
+            _uruchom(
+                f'"{plik}" /S /AKTUALIZACJA{" /URUCHOM" if uruchom else ""} /D={folder}', _folder()
+            )  # fmt: skip
         except (OSError, BladUzytkownika):
             log.exception("Instalator nie ruszył")
             return False
@@ -251,20 +297,58 @@ def _folder() -> Path:
     return sciezki.dane() / "aktualizacja"
 
 
+def _plik_stanu() -> Path:
+    return _folder() / "stan.json"
+
+
+def _instalator(wersja: str) -> Path:
+    return _folder() / f"TesterStrategii-Instalator-{wersja}.exe"
+
+
+def _zapis() -> dict:
+    try:
+        x = pliki.czytaj_slownik(_plik_stanu())
+    except (OSError, BladUzytkownika):
+        return {}
+    return x if isinstance(x.get("znikal", 0), int) else {}
+
+
+def _zapisz(x: dict) -> None:
+    pliki.zapisz_json(_plik_stanu(), x)
+
+
+def _posprzataj(*zostaje: Path | None) -> None:
+    for p in sorted(_folder().glob("*"), key=lambda p: p.suffix != ".json"):  # the note about a file first
+        if p not in zostaje:
+            with contextlib.suppress(OSError):
+                pliki.usun(p)
+
+
+def _nowsza(wersja: str) -> bool:
+    nowa, ta = liczby(wersja), liczby(__version__)
+    return bool(nowa and ta and nowa > ta)
+
+
+def _w_uzyciu(plik: Path) -> bool:
+    """Windows lets nobody write to the file of a running program, so an installer at work can be seen."""
+    try:
+        with plik.open("r+b"):
+            return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
 def _sha256(plik: Path) -> str:
     with plik.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-@contextlib.contextmanager
-def _otworz(klient: httpx.Client, adres: str):  # type: ignore[no-untyped-def]
-    if not _bezpieczny(adres):
+def _tylko_bezpieczne(zapytanie: httpx.Request) -> None:
+    """Called before every request, so also before each step of a redirect."""
+    if not _bezpieczny(str(zapytanie.url)):
         raise BladAktualizacji("Adres nowej wersji nie jest szyfrowany, więc jej nie pobieram.")
-    with klient.stream("GET", adres) as o:
-        o.raise_for_status()
-        if not all(_bezpieczny(str(x.url)) for x in (*o.history, o)):
-            raise BladAktualizacji("Adres nowej wersji nie jest szyfrowany, więc jej nie pobieram.")
-        yield o
 
 
 def _suma(klient: httpx.Client, zasob: dict, plik_sum: dict | None) -> str:
@@ -273,8 +357,9 @@ def _suma(klient: httpx.Client, zasob: dict, plik_sum: dict | None) -> str:
     if m := re.fullmatch(r"sha256:([0-9a-f]{64})", str(zasob.get("digest") or "").lower()):
         sumy.add(m[1])
     if plik_sum:
-        with _otworz(klient, plik_sum["browser_download_url"]) as o:
-            tekst = o.read().decode("utf-8", "replace")
+        o = klient.get(plik_sum["browser_download_url"])
+        o.raise_for_status()
+        tekst = o.content.decode("utf-8", "replace")
         sumy |= {
             m[1].lower()
             for m in re.finditer(r"(?m)^([0-9a-fA-F]{64})  (\S+)\s*$", tekst)

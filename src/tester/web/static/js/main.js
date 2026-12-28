@@ -338,7 +338,9 @@ $('zamknij').addEventListener('click', raz(async () => {
     await dokonczPamiec();
     const o = await wyslij('/api/zamknij');
     if (!o.zamykam) throw new Error('Tego programu nie da się zamknąć z przeglądarki. Zamknij jego okno.');
-    pozegnaj('Program zamknięty', el('p', { class: 'koniec', role: 'status' }, 'Program zamknięty. Możesz zamknąć tę kartę.'));
+    pozegnaj('Program zamknięty', el('p', { class: 'koniec', role: 'status' }, o.instaluje
+      ? `Program zamknięty. W tle instaluje się wersja ${o.instaluje}, zwykle do minuty. Tę kartę możesz zamknąć.`
+      : 'Program zamknięty. Możesz zamknąć tę kartę.'));
   } catch (e) {
     dialog({ tytul: 'Program działa dalej', tresc: el('p', {}, e.message), przyciski: (z) => el('button', { type: 'button', autofocus: true, onclick: z }, 'Zamknij okno') });
   }
