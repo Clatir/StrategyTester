@@ -1,5 +1,11 @@
 # Zmiany
 
+## 1.3.0 (2026-12-29)
+- **Automat**, nowy ekran: program sam układa konfiguracje strategii, sprawdza je wszystkie na wcześniejszych latach, a najlepsze testuje na późniejszych. Dwa kliknięcia wystarczą na jedną strategię albo na wszystkie na całą noc. Przeszukiwania można ustawić w kolejce, wstrzymać i wznowić, także po zamknięciu programu.
+- Każda konfiguracja trafia do licznika prób. Wynik mówi, jak często tak dobra konfiguracja trafia się przez przypadek, i pokazuje też słabe.
+- Dziewięć strategii ICT: Silver Bullet, Judas swing, Power of 3 i CRT, OTE, Unicorn i breaker, Inversion FVG, CISD, One Shot One Kill oraz Turtle Soup w wersji ICT. To szablony do sprawdzenia, program niczego o nich nie obiecuje.
+- Nowe klocki: fałszywy ruch od otwarcia, CISD, breaker i OTE. Wymiatanie zna też zakres Londynu, poprzedni tydzień i cel po drugiej stronie zakresu, a luka godzinę powstania, wejście na odwróceniu i cel na płynności.
+
 ## 1.2.1 (2026-12-28)
 - SL i TP mogą mieć najmniejszą i największą wartość w pipsach, w strategii i w wariancie. Gdy poziom wypada poza nią, program przesuwa go do granicy albo nie wchodzi w transakcję, zależnie od Twojego wyboru.
 - Gdy zapis strategii się nie uda, powód stoi przy właściwym wariancie i znika, kiedy go poprawisz.
