@@ -28,6 +28,9 @@ DOBA = 86400  # compiled code may not take constants from modules that are not c
 SESJE = 4  # the low of the last n days has to be at least this many sessions old
 ZAPAS_POWROTU = 5  # pips beyond the level at which a return on price counts
 AZJA_OD, AZJA_DO, AZJA_MIN = 180, 420, 120  # 20:00, 00:00 and the fewest minutes that make a range
+LONDYN_OD, LONDYN_DO = 540, 720  # 02:00 and 05:00
+DNI_TYGODNIA = 3  # the fewest days that make the range of a week
+OKNA_SB = (3, 10, 14)  # hours of Silver Bullet, by the clock of New York
 NOWE_LUKI = 2  # candles after a break in which its gap can still appear
 LUKA_WYSOKOSC = 0.25
 WSTECZ_DO_BLOKU = 5
@@ -189,20 +192,23 @@ class _Poziomy:
 
 
 @njit(cache=True)
-def zakres_sesji(minuta, doba, h, l):
-    """Rows: last minute read in the range, minute of the high, of the low."""
+def zakres_sesji(minuta, doba, h, l, od=AZJA_OD, do=AZJA_DO, najmniej=AZJA_MIN):
+    """Range between two minutes of every day, when it has at least `najmniej` minutes with data.
+
+    Rows: last minute read in the range, minute of the high, of the low.
+    """
     w = np.empty((doba[-1] - doba[0] + 1 if len(doba) else 0, 3), np.int64)
     ile, n, g, d = 0, 0, 0, 0
     for i in range(len(doba)):
-        if not AZJA_OD <= minuta[i] < AZJA_DO:
+        if not od <= minuta[i] < do:
             continue
         nowa = n == 0 or doba[i] != doba[g]
         if nowa:
             n, g, d = 0, i, i
         n += 1
         g, d = i if h[i] >= h[g] else g, i if l[i] <= l[d] else d
-        if n >= AZJA_MIN:
-            ile += n == AZJA_MIN
+        if n >= najmniej:
+            ile += n == najmniej
             w[ile - 1] = i, g, d
     return w[:ile]
 
@@ -237,13 +243,24 @@ def _poziomy(m1: DaneM1, minuta: np.ndarray, doba: np.ndarray, p: dict) -> dict[
         )  # fmt: skip
 
     w = {}
-    if zrodlo == "asia":
-        ost, ig, il = zakres_sesji(minuta, doba, m1.h, m1.l).T
-        od = m1.t[ost] + (AZJA_DO - minuta[ost]) * 60
-        do = od + (1440 - AZJA_DO) * 60
+    if zrodlo in ("asia", "londyn"):
+        poczatek, koniec = (AZJA_OD, AZJA_DO) if zrodlo == "asia" else (LONDYN_OD, LONDYN_DO)
+        ost, ig, il = zakres_sesji(minuta, doba, m1.h, m1.l, poczatek, koniec, AZJA_MIN).T
+        od = m1.t[ost] + (koniec - minuta[ost]) * 60
+        do = od + (1440 - koniec) * 60
         return {
             1: zloz_poziomy(m1.l[il], m1.t[il], od, do), -1: zloz_poziomy(m1.h[ig], m1.t[ig], od, do),
         }  # fmt: skip
+    if zrodlo == "tydzien":
+        x = czyste(d, m1, spokojna)
+        i = np.flatnonzero(x.jest)
+        tydzien = czas.numer_tygodnia_fx(d.t[i])
+        ost, ig, il = zakres_sesji(np.zeros_like(i), tydzien, x.h[i], x.l[i], 0, 1, DNI_TYGODNIA).T
+        # Both moments come from the calendar. The last day with data would be another one after a cut.
+        niedziela = (tydzien[ost] + 1) * czas.TYDZIEN - 3 * czas.DOBA - czas.PRZESUNIECIE_DOBY
+        od, do = czas.z_lokalnego(niedziela), czas.z_lokalnego(niedziela + 5 * czas.DOBA)
+        ig, il = i[ig], i[il]
+        return {1: zloz_poziomy(x.l[il], x.l_t[il], od, do), -1: zloz_poziomy(x.h[ig], x.h_t[ig], od, do)}
     s = d if zrodlo in ("dzien", "n_dni") else zloz(m1, p["poziom_z"])
     x = czyste(s, m1, spokojna)
     for k in (1, -1):
@@ -314,10 +331,12 @@ def _powrot_ceny(t, x, y, spokojna, a, od, do, poziom, maks, min_gl, k, zapas):
     """The first minute after the break that comes back past the level by more than `zapas`.
 
     What came first inside one minute is unknown, so the minute of the break never counts as a return.
+    A level that lives longer than a day still wants the return within a day of the break. `od` > 0: the
+    return has a day of its own.
     """
     e = a
     for i in range(a, len(t)):
-        if t[i] >= do or (do == NIGDY and t[i] - t[a] >= DOBA):
+        if t[i] >= do or (od == 0 and t[i] - t[a] >= DOBA):
             break
         if not spokojna[i]:
             continue
@@ -364,10 +383,29 @@ def _wymiecenia(
     return w[:ile]
 
 
+def _druga_strona(
+    m1: DaneM1, spokojna: np.ndarray, bloki: tuple[np.ndarray, ...], od: np.ndarray, poziom: np.ndarray,
+    druga: np.ndarray, znane: np.ndarray, k: int, odch: float,
+) -> np.ndarray:  # fmt: skip
+    """TP at the other side of the range, moved by `odch` of its height. NaN: price has been beyond that side."""
+    x, skraj = (m1.h, bloki[0]) if k > 0 else (m1.l, bloki[1])
+    najdalej = int(np.max(znane - od, initial=0))
+    zebrana = _koniec_poziomu(m1.t, x, spokojna, skraj, od, druga, k, najdalej) <= znane
+    return np.where(zebrana, np.nan, druga + odch * (druga - poziom))
+
+
+def _z_dosc_dalekim_celem(z: Zdarzenia, cena: np.ndarray, min_rr: float) -> Zdarzenia:
+    blisko = z.kier * (z.tp1 - cena) < min_rr * z.kier * (cena - z.sl) - EPS
+    z.pominiete["druga strona zakresu już zebrana"] = int(np.isnan(z.tp1).sum())
+    z.pominiete["cel w zakresie za blisko"] = int(blisko.sum())
+    return z.wybierz(~np.isnan(z.tp1) & ~blisko)
+
+
 def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     minuta, doba, spokojna = zegar_m1(m1)
     x, poziomy = czyste(s, m1, spokojna), _poziomy(m1, minuta, doba, p)
-    na_cene = p["powrot"] != "zamkniecie"
+    na_cene, w_zakresie = p["powrot"] != "zamkniecie", p["cel"] == "zakres"
+    bloki = _bloki(m1, spokojna) if w_zakresie else ()
     czesci, obie = [], 0
     for k in (1, -1):
         z, inne = poziomy[k], poziomy[-k]
@@ -389,9 +427,12 @@ def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
             e, m, ekstremum, znane, t_powrotu, powrot = (
                 v[~zle] for v in (e, m, ekstremum, znane, t_powrotu, powrot)
             )
-        kol = (znane, np.full(len(e), k), z.kiedy[e], z.cena[e], m1.t[m], ekstremum, t_powrotu, powrot)
+        cel = np.full(len(e), 2.0)
+        if w_zakresie:  # without swings both sides are made together, so they share their numbers
+            cel = _druga_strona(m1, spokojna, bloki, z.od[e], z.cena[e], inne.cena[e], znane, k, p["odch"])
+        kol = (znane, np.full(len(e), k), z.kiedy[e], z.cena[e], m1.t[m], ekstremum, t_powrotu, powrot, cel)
         czesci.append(kol)
-    znane, kier, t_poziomu, poziom, t_ekstremum, ekstremum, t_powrotu, powrot = (
+    znane, kier, t_poziomu, poziom, t_ekstremum, ekstremum, t_powrotu, powrot, cel = (
         np.concatenate(v) for v in zip(*czesci, strict=True)
     )
     ost = np.searchsorted(s.znane, znane, side="right") - 1  # last candle closed by then
@@ -399,11 +440,12 @@ def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     w = zdarzenia(
         znane, kier, strefa_od=np.minimum(poziom, ekstremum), strefa_do=np.maximum(poziom, ekstremum),
         niewazne=niewazne_od(s, ost + 1, do, ekstremum, kier),
-        sl=ekstremum - kier * BUFOR * np.r_[x.a, np.nan][ost], tp_typ=R, tp1=2.0,
+        sl=ekstremum - kier * BUFOR * np.r_[x.a, np.nan][ost], tp_typ=CENA if w_zakresie else R, tp1=cel,
         punkty={"poziom": (t_poziomu, poziom), "ekstremum": (t_ekstremum, ekstremum), "powrót": (t_powrotu, powrot)},
         pominiete={"obie strony naraz": obie},
     )  # fmt: skip
-    return z_dosc_dalekim_sl(w, w.pkt_c[:, 2], m1, p)
+    w = z_dosc_dalekim_sl(w, w.pkt_c[:, 2], m1, p)
+    return _z_dosc_dalekim_celem(w, w.pkt_c[:, 2], p["min_rr"]) if w_zakresie else w
 
 
 # --- returns to a zone: gaps and blocks ---
@@ -450,9 +492,13 @@ def powroty(
     """The first return to each zone known at the close of candle `i`. `za`: the stop goes behind it.
 
     Everything but the touch is fixed before the touch, so an order could really wait there.
+    With `wejscie` "przebicie" there is no return: the close of candle `i`, the last of `punkty`, is the
+    event itself.
     """
     do = niewazne_od(s, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
-    if p["wejscie"] == "zamkniecie":
+    if p["wejscie"] == "przebicie":
+        m, znane, limit = np.arange(len(i)), s.znane[i], np.full(len(i), np.nan)
+    elif p["wejscie"] == "zamkniecie":
         q = _odbicie(s.c, x.h, x.l, s.znane, i + 1, do, blisko, k)
         m = np.flatnonzero(q >= 0)
         q = q[m]
@@ -463,11 +509,12 @@ def powroty(
         m = np.flatnonzero(q >= 0)
         znane, limit, cena, t_powrotu = m1.t[q[m]] + 60, poziom[m], poziom[m], m1.t[q[m]]
     i, k, blisko, daleko, za = i[m], k[m], blisko[m], daleko[m], za[m]
+    pkt = {n: (t[m], c[m]) for n, (t, c) in punkty.items()}
+    if p["wejscie"] != "przebicie":
+        pkt["powrót"] = (t_powrotu, cena)
     w = zdarzenia(
         znane, k, strefa_od=np.minimum(blisko, daleko), strefa_do=np.maximum(blisko, daleko), niewazne=do[m],
-        sl=za - k * BUFOR * x.a[i], tp_typ=R, tp1=2.0, limit=limit,
-        punkty={**{n: (t[m], c[m]) for n, (t, c) in punkty.items()}, "powrót": (t_powrotu, cena)},
-        pominiete={},
+        sl=za - k * BUFOR * x.a[i], tp_typ=R, tp1=2.0, limit=limit, punkty=pkt, pominiete={},
     )  # fmt: skip
     return z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
 
@@ -493,21 +540,37 @@ def luki(s: Swiece, x: Czyste, korpus: float, wysokosc: float) -> tuple[np.ndarr
     return i + 2, k[i], blisko[i], daleko[i]
 
 
+def _w_godzinie_sb(s: Swiece, i: np.ndarray, k: np.ndarray, tylko_pierwsza: bool) -> np.ndarray:
+    """Which gaps have their second and third candle inside one hour of Silver Bullet."""
+    srodkowa = czas.lokalny(s.t[i - 1])
+    godzina, reszta = srodkowa // czas.GODZINA, srodkowa % czas.GODZINA
+    w = np.flatnonzero(np.isin(godzina % 24, OKNA_SB) & (reszta + 2 * INTERWALY[s.interwal] <= czas.GODZINA))
+    if tylko_pierwsza:  # gaps come in the order in which they become known
+        w = w[np.sort(np.unique(2 * godzina[w] + (k[w] > 0), return_index=True)[1])]
+    return w
+
+
 def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     spokojna = spokojne(m1)
     x = czyste(s, m1, spokojna)
     i, k, blisko, daleko = luki(s, x, p["korpus"], p["wysokosc"])
+    if p["powstanie"] != "zawsze":
+        m = _w_godzinie_sb(s, i, k, p["powstanie"] == "sb_pierwsza")
+        i, k, blisko, daleko = i[m], k[m], blisko[m], daleko[m]
     punkty = {"luka": (s.t[i - 1], daleko)}
     if p["rodzaj"] == "odwrocona":
         q = _zamkniecie_za(s.c, s.znane, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
         m = q >= 0
+        if p["wejscie"] == "przebicie":  # like the body of every other candle here, against the ATR before it
+            m &= -k * (s.c[q] - s.o[q]) >= p["korpus"] * x.a[q - 1] - EPS
         i, k, blisko, daleko = q[m], -k[m], daleko[m], blisko[m]
         punkty = {n: (t[m], c[m]) for n, (t, c) in punkty.items()} | {"przebicie luki": (s.t[i], s.c[i])}
     pierwsza = i - 1 if p["rodzaj"] == "odwrocona" else i - 2
     za = daleko
     if p["sl"] == "swiece":
         za = k * np.fmin(k * x.wybrany(pierwsza, -k), k * x.wybrany(pierwsza + 1, -k))
-    return powroty(s, m1, x, spokojna, i, k, blisko, daleko, za, p, punkty)
+    w = powroty(s, m1, x, spokojna, i, k, blisko, daleko, za, p, punkty)
+    return z_celem(w, w.pkt_c[:, -1], m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
 
 
 # --- breaks of structure ---
@@ -786,6 +849,8 @@ ZRODLA = (
     ("swing", "ostatni swing"),
     ("swieca", "poprzednia świeca"),
     ("n_dni", "szczyt i dołek z kilku dni"),
+    ("londyn", "zakres Londyn, 02:00–05:00 NY"),
+    ("tydzien", "szczyt i dołek poprzedniego tygodnia"),
 )
 POWROTY = (
     ("zamkniecie", "świeca zamyka się po właściwej stronie"),
@@ -802,6 +867,21 @@ KORPUS = Parametr(
 )  # fmt: skip
 BRZEGI = (("krawedz", "zlecenie na bliższej krawędzi"), ("srodek", "zlecenie w połowie strefy"))
 TP: dict[str, Any] = {"opis_tp": "2 × ryzyko"}
+CEL = Parametr(
+    "cel", "Cel (TP)", "ryzyko", dodany=True,
+    opcje=(("ryzyko", "2 × ryzyko"), ("plynnosc", "najbliższy nietknięty szczyt dnia albo swingu H4 (dla short dołek)")),
+    podpowiedz="Płynność: bez takiego szczytu w rozsądnej odległości nie ma transakcji.",
+)  # fmt: skip
+MIN_RR = Parametr(
+    "min_rr", "Cel na płynności co najmniej", 2.0, 0.5, 20, 0.5, jednostka="× ryzyko", dodany=True,
+    podpowiedz="Większa wartość pomija bliskie szczyty i dołki. Bez znaczenia przy celu 2 × ryzyko.",
+)  # fmt: skip
+
+
+def opis_celu(p: dict) -> str:
+    if p["cel"] == "ryzyko":
+        return TP["opis_tp"]
+    return f"najbliższy nietknięty szczyt dnia albo swingu H4 z ostatnich {CEL_DNI} dni, co najmniej {p['min_rr']:g} × ryzyko od wejścia"
 
 
 def _sprawdz_wymiatanie(p: dict) -> None:
@@ -813,6 +893,27 @@ def _sprawdz_wymiatanie(p: dict) -> None:
         raise ValueError(
             "Powrót następnego dnia działa tylko z poziomem z poprzedniego dnia albo z kilku dni."
         )
+    if p["cel"] == "zakres" and p["zrodlo"] == "swing":
+        raise ValueError("Cel po drugiej stronie zakresu nie działa ze swingiem, bo jeden swing nie ma drugiej strony.")  # fmt: skip
+
+
+def _opis_celu_wymiatania(p: dict) -> str:
+    if p["cel"] == "ryzyko":
+        return TP["opis_tp"]
+    o = p["odch"]
+    gdzie = {0: "drugi koniec tego samego zakresu", -0.5: "połowa tego samego zakresu"}.get(
+        o, f"{abs(o):g} × wysokość zakresu {'za' if o > 0 else 'przed'} jego drugim końcem"
+    )
+    # What has to be untouched is the other side, also when the target stands elsewhere.
+    czysto = "cena jeszcze za niego nie wyszła" if o == 0 else "cena jeszcze nie wyszła za jego drugi koniec"
+    return f"{gdzie}, o ile {czysto} i jest to co najmniej {p['min_rr']:g} × ryzyko"
+
+
+def _sprawdz_luke(p: dict) -> None:
+    if p["wejscie"] == "przebicie" and p["rodzaj"] != "odwrocona":
+        raise ValueError("Wejście od razu na przebiciu działa tylko z luką odwróconą.")
+    if p["powstanie"] != "zawsze" and p["rodzaj"] != "zwykla":
+        raise ValueError("Godzina powstania działa tylko ze zwykłą luką.")
 
 
 def _ile(n: int, jeden: str, kilka: str, wiele: str) -> str:
@@ -824,6 +925,7 @@ def _opis_wymiatania(p: dict) -> str:
         "dzien": "dołek poprzedniego dnia", "asia": "dołek zakresu z godzin 20:00–00:00 NY",
         "swing": f"ostatni potwierdzony dołek {p['poziom_z']}", "swieca": f"dołek poprzedniej świecy {p['poziom_z']}",
         "n_dni": f"dołek z {p['dni']} dni, sprzed co najmniej {SESJE} sesji,",
+        "londyn": "dołek zakresu z godzin 02:00–05:00 NY", "tydzien": "dołek poprzedniego tygodnia",
     }[p["zrodlo"]]  # fmt: skip
     powrot = {
         "zamkniecie": f" i najpóźniej w {p['swiec']}. świecy zamyka się z powrotem nad nim",
@@ -840,14 +942,23 @@ def _opis_wymiatania(p: dict) -> str:
 
 
 def _opis_luki(p: dict) -> str:
+    waznosc = _ile(p["waznosc"], "świecę", "świece", "świec")
+    if p["wejscie"] == "przebicie":
+        return (
+            f"świeca z korpusem co najmniej {p['korpus']:g} × ATR(14) zamyka się w stronę transakcji za luką z trzech "
+            f"świec, która miała działać w drugą stronę (FVG; korpus środkowej też co najmniej {p['korpus']:g} × ATR(14), "
+            f"luka co najmniej {p['wysokosc']:g} × ATR(14)), najpóźniej {waznosc} po powstaniu tej luki"
+        )
     przed, po = {
         "krawedz": ("cena wraca do bliższej krawędzi", ""), "srodek": ("cena wraca do połowy", ""),
         "zamkniecie": ("świeca dotyka", " i zamyka się z powrotem przed nią"),
     }[p["wejscie"]]  # fmt: skip
     od_kiedy = "zamknięciu, które przebiło ją" if p["rodzaj"] == "odwrocona" else "jej powstaniu"
+    godziny = f"; druga i trzecia świeca w tej samej godzinie: {', '.join(f'{g}–{g + 1}' for g in OKNA_SB[:-1])} albo {OKNA_SB[-1]}–{OKNA_SB[-1] + 1} NY"
+    pora = {"zawsze": "", "sb": godziny, "sb_pierwsza": f"{godziny}; tylko pierwsza taka luka w tę stronę w każdej z tych godzin"}  # fmt: skip
     return (
         f"{przed} luki z trzech świec (FVG; korpus środkowej co najmniej {p['korpus']:g} × ATR(14), luka co najmniej "
-        f"{p['wysokosc']:g} × ATR(14)){po}, najpóźniej {_ile(p['waznosc'], 'świecę', 'świece', 'świec')} po {od_kiedy} "
+        f"{p['wysokosc']:g} × ATR(14){pora[p['powstanie']]}){po}, najpóźniej {waznosc} po {od_kiedy} "
         "w stronę transakcji"
     )
 
@@ -902,9 +1013,12 @@ zarejestruj(Klocek(
         Parametr("wczoraj", "Poprzedni dzień", "dowolny", opcje=(("dowolny", "dowolny"), ("80_20", "80–20: szedł prosto do tego poziomu")), podpowiedz="80–20: otwarcie w skrajnych 20% zakresu dnia, zamknięcie w przeciwnych 20%, przy poziomie."),
         Parametr("aktywne", "Jak długo działa jako kontekst", 24, 1, 120, jednostka="godzin", podpowiedz="W godzinach otwartego rynku. Większa wartość pozwala dłużej czekać na sygnał."),
         MIN_SL,
+        Parametr("cel", "Cel (TP)", "ryzyko", opcje=(("ryzyko", "2 × ryzyko"), ("zakres", "druga strona tego samego zakresu")), dodany=True, podpowiedz="Druga strona tego samego dnia, tygodnia, sesji albo świecy. Gdy cena już za nią była, nie ma sygnału, także gdy klocek jest kontekstem."),
+        Parametr("odch", "Cel przesunięty za drugą stronę o", 0.0, -0.5, 4, 0.5, jednostka="× wysokość zakresu", dodany=True, podpowiedz="−0,5 to połowa zakresu, 0 jego drugi koniec, 1 cała wysokość zakresu dalej. Bez znaczenia przy celu 2 × ryzyko."),
+        Parametr("min_rr", "Cel w zakresie co najmniej", 1.0, 0.5, 20, 0.5, jednostka="× ryzyko", dodany=True, podpowiedz="Większa wartość pomija układy z bliskim celem. Bez znaczenia przy celu 2 × ryzyko."),
     ),
     wymiatanie, _opis_wymiatania, sprawdz=_sprawdz_wymiatanie, kontekst_bez_strefy=True,
-    opis_sl="za najdalszym punktem przebicia", **TP,
+    opis_sl="za najdalszym punktem przebicia", opis_tp=_opis_celu_wymiatania,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "luka", NURT, "Powrót do luki (FVG)", ("kontekst", "sygnal", "potwierdzenie"),
@@ -912,14 +1026,16 @@ zarejestruj(Klocek(
         Parametr("rodzaj", "Rodzaj luki", "zwykla", opcje=(("zwykla", "zwykła"), ("odwrocona", "odwrócona (iFVG): przebita zamknięciem działa w drugą stronę")), podpowiedz="Zwykła gra w stronę ruchu, który zostawił lukę, odwrócona przeciw niemu."),
         KORPUS,
         Parametr("wysokosc", "Wysokość luki co najmniej", LUKA_WYSOKOSC, 0, 5, 0.05, jednostka="× ATR(14)", podpowiedz="Większa wartość zostawia tylko szersze luki."),
-        Parametr("wejscie", "Wejście", "krawedz", opcje=(*BRZEGI, ("zamkniecie", "na zamknięciu świecy, która dotknęła luki i wróciła")), podpowiedz="Połowa strefy daje lepszą cenę i mniej wejść, zamknięcie świecy gorszą cenę i potwierdzenie."),
+        Parametr("wejscie", "Wejście", "krawedz", opcje=(*BRZEGI, ("zamkniecie", "na zamknięciu świecy, która dotknęła luki i wróciła"), ("przebicie", "od razu na zamknięciu, które przebiło lukę (tylko odwrócona)")), podpowiedz="Połowa strefy daje lepszą cenę i mniej wejść, zamknięcie świecy gorszą cenę i potwierdzenie. Wejście na przebiciu nie czeka na powrót ceny."),
         Parametr("sl", "SL", "swiece", opcje=(("swiece", "za świecami ruchu"), ("strefa", "za dalszą krawędzią luki")), podpowiedz="Za krawędzią luki SL jest bliżej, więc koszty ważą więcej."),
         Parametr("waznosc", "Luka działa przez", 24, 1, 500, jednostka="świec", podpowiedz="Większa wartość dopuszcza późniejsze powroty."),
         MIN_SL,
+        Parametr("powstanie", "Kiedy powstała luka", "zawsze", opcje=(("zawsze", "o dowolnej porze"), ("sb", "w godzinie Silver Bullet: 3–4, 10–11 albo 14–15 NY"), ("sb_pierwsza", "tylko pierwsza w każdej takiej godzinie, osobno na stronę")), dodany=True, podpowiedz="Działa na świecach do M30, bo druga i trzecia świeca luki muszą się zmieścić w tej godzinie. Wejście może przyjść później."),
+        CEL,
+        MIN_RR,
     ),
-    luka, _opis_luki,
+    luka, _opis_luki, sprawdz=_sprawdz_luke, opis_tp=opis_celu,
     opis_sl=lambda p: "za dalszą krawędzią luki" if p["sl"] == "strefa" else "za świecami ruchu, który zostawił lukę" if p["rodzaj"] == "zwykla" else "za świecami, które przebiły lukę",
-    **TP,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "struktura", NURT, "Przełamanie struktury (MSS, BOS)", ("sygnal", "potwierdzenie", "kontekst"),
@@ -930,11 +1046,11 @@ zarejestruj(Klocek(
         SWING,
         Parametr("wejscie", "Wejście", "zamkniecie", opcje=(("zamkniecie", "na zamknięciu świecy przełamania"), ("luka", "na powrocie do luki"), ("srodek", "na powrocie do połowy luki")), podpowiedz="Powrót do luki daje lepszą cenę, ale część ruchów odjeżdża bez wejścia."),
         MIN_SL,
-        Parametr("cel", "Cel (TP)", "ryzyko", opcje=(("ryzyko", "2 × ryzyko"), ("plynnosc", "najbliższy nietknięty szczyt dnia albo swingu H4 (dla short dołek)")), dodany=True, podpowiedz="Płynność: bez takiego szczytu w rozsądnej odległości nie ma transakcji."),
-        Parametr("min_rr", "Cel na płynności co najmniej", 2.0, 0.5, 20, 0.5, jednostka="× ryzyko", dodany=True, podpowiedz="Większa wartość pomija bliskie szczyty i dołki. Bez znaczenia przy celu 2 × ryzyko."),
+        CEL,
+        MIN_RR,
     ),
     struktura, _opis_struktury, kontekst_bez_strefy=True, opis_sl="za początkiem ruchu, który przełamał strukturę",
-    opis_tp=lambda p: TP["opis_tp"] if p["cel"] == "ryzyko" else f"najbliższy nietknięty szczyt dnia albo swingu H4 z ostatnich {CEL_DNI} dni, co najmniej {p['min_rr']:g} × ryzyko od wejścia",
+    opis_tp=opis_celu,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "blok", NURT, "Blok zleceń", ("sygnal", "kontekst"),
