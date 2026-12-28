@@ -16,6 +16,14 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
    Oba mogą mieć granice: `min`, `max` w pipsach od ceny wejścia i `poza` („pomin” = bez transakcji, brak = przesunięcie do granicy). Reguły są w `docs/moduly/silnik.md`. Zapis bez granic nie zmienia odcisku. Granice TP są błędem, gdy strategia nie ma TP; poznajemy to po opisie klocka, który zaczyna się od „brak”. „Najmniej” dla SL z przesunięciem jest błędem przy klocku z `kroczacy`: jego kroczący SL od pierwszej minuty stoi tam, gdzie SL z sygnału, więc zmieniłoby się tylko 1R, a nie transakcje. Czy klocek ma to pole, pilnuje `test_opis.py`, który patrzy na prawdziwe poziomy.
 8. **Trzymanie** (`trzymanie`: dni, weekend) jest w pliku tylko wtedy, gdy różni się od domyślnego (5 dni, zamknięcie w piątek). Tak samo dni wejścia (`dni`: nd, pn, wt, sr, cz, pt; brak pola = wszystkie) i ustawienie klocka z `dodany=True`: gdy ma wartość domyślną, znika z pełnej definicji. Dzięki temu odciski dawnych strategii się nie zmieniły.
 
+9. **Zarządzanie pozycją** (`zarzadzanie`) jest nieobowiązkowe, a puste nie trafia do pliku ani do odcisku. `{}`, `null` i brak pola znaczą to samo. Trzy części, każda osobno:
+   - `czesc`: `po` (0,1–20 × ryzyko) i `procent` (całe 10–90, od otwartej części),
+   - `na_zero`: `po` (0,1–20 × ryzyko) i `zapas` (0–100 pipsów, brak = 0, w pełnym zapisie zawsze jawny),
+   - `kroczacy`: `{"typ": "r", "razy": 0,1–20}` albo `{"typ": "swing"}`.
+
+   Wariant i oś Automatu zmieniają całe pole naraz (słownik albo `null`). „Za swingiem” to swing z 5 świec na interwale sygnału: poziom powstaje przy zamknięciu drugiej świecy po szczycie, 0,1 × ATR(14) z tej samej świecy za szczytem (short) albo dołkiem (long). Reguły w minucie są w `docs/moduly/silnik.md`.
+   Błędem jest próg albo odległość nie mniejsza niż TP „× ryzyko” oraz `na_zero` bez zapasu razem z kroczącym × ryzyko, który dojdzie do ceny wejścia nie później. Przy TP z wykresu nic nie odrzucamy, bo nie jest znany z góry.
+
 ## Ceny innych par
 Klocek, który porównuje pary, ma w rejestrze `obok` z listą par. Świece sąsiadów niesie `DaneM1.obok`, a dokłada je `obok.z_obok(zrodlo, strategie)`, i to tylko wtedy, gdy którakolwiek strategia ich potrzebuje. Dzięki temu wyniki pozostałych strategii i ich odciski się nie zmieniły.
 - `DaneM1.do()` ucina także sąsiadów, więc strażnik przyszłości widzi ucięte wszystkie pary naraz.

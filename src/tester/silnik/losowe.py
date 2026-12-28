@@ -9,7 +9,7 @@ from .. import czas, licznik, sejf
 from ..czas import lokalny, numer_tygodnia_fx
 from ..swiece import DaneM1
 from .koszty import Koszty
-from .realizacja import EPS, Transakcje, _prowadz, piatki
+from .realizacja import BEZ_ZARZADZANIA, EPS, Transakcje, Zarzadzanie, _prowadz, piatki
 from .tasma import Tasma
 from .zlecenia import DO_PIATKU, Trzymanie, Wyjscia
 
@@ -170,6 +170,8 @@ def losowe(
     trzymanie: Trzymanie = DO_PIATKU,
     dni: tuple[int, ...] = (),
     blok: int = 1,
+    zarzadzanie: Zarzadzanie = BEZ_ZARZADZANIA,
+    za_swingiem: Wyjscia | None = None,
     przepustka: sejf.Przepustka | None = None,
     skrot: str | None = None,
     proba: licznik.Proba | None = None,

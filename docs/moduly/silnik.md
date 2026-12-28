@@ -24,6 +24,8 @@ Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji.
 
 **Wyjścia strategii** (opcjonalne): stany „warunek wyjścia spełniony” dla long i short oraz poziomy kroczącego SL dla long i short, każdy z chwilą `znane`, od której obowiązuje, do następnego wpisu. Pierwszy wpis przed danymi nie istnieje: wtedy warunek nie jest spełniony, a poziomu nie ma.
 
+**Zarządzanie pozycją** (jedno dla całej strategii, opcjonalne): próg i zapas „SL na cenę wejścia”, próg i udział zamykanej części, odległość kroczącego SL oraz poziomy „za swingiem” dla long i short, każdy z chwilą `znane`. Reguły są niżej, w osobnym rozdziale.
+
 **Trzymanie** (jedno dla całej strategii): liczba dni (domyślnie 5) i zgoda na weekend (domyślnie nie). Ze zgodą na weekend:
 - pozycja nie jest zamykana w piątek o 16:00, a limit czasu to podana liczba dni × 24 h,
 - wejść można tylko w minucie `t` wcześniejszej niż `koniec danych − limit czasu − 24 h`. Koniec danych to koniec ostatniej minuty (`wiedza_do`). Transakcja ucięta końcem danych wypada z wyniku, a przy długim trzymaniu byłyby to głównie zyskowne,
@@ -86,6 +88,41 @@ Kolejne minuty, od minuty wejścia włącznie. W każdej, w tej kolejności:
 4. **SL w środku minuty:** cena zamknięcia dotknęła SL → zamknięcie całej pozostałej pozycji na poziomie SL z poślizgiem. Jeśli w tej samej minucie był też TP, liczy się tylko SL.
 5. **TP:** cena zamknięcia dotknęła TP1 → zamknięcie `udzial1` dokładnie po TP1. Potem, także w tej samej minucie, TP2 → zamknięcie reszty. Lepsza cena przy luce nie jest liczona. W minucie wejścia limitem TP się nie liczy, bo nie wiadomo, czy był po wejściu (tak samo, gdy limit wypełnił się już na otwarciu: ostrożniej).
 
+## Zarządzanie pozycją
+Bez niego obowiązuje dokładnie to, co wyżej. Dotyczy tylko otwartej pozycji: wejścia, granic SL i TP ani odrzuceń nie zmienia.
+
+`ryzyko = |cena wejścia − pierwszy SL|`, już po granicach, i nie zmienia się do końca. Zysk liczy się po stronie zamknięcia (long: bid, short: ask) od prawdziwej ceny wejścia. „Po 1” znaczy: zysk doszedł do 1 × ryzyko.
+
+| Część | Ustawienia | Co robi |
+|---|---|---|
+| zamknięcie części | próg w × ryzyko, udział 0–1 | raz zamyka podany udział tego, co jest jeszcze otwarte, dokładnie po cenie progu |
+| SL na cenę wejścia | próg w × ryzyko, zapas w pipsach | raz przesuwa SL na cenę wejścia + zapas po stronie zysku |
+| kroczący × ryzyko | odległość w × ryzyko | SL idzie za najlepszą ceną w tej odległości, dopiero gdy zysk do niej dojdzie |
+| za swingiem | poziomy z chwilą `znane` | SL przechodzi na nowy poziom, gdy jest bliższy ceny |
+
+**Kolejność w minucie** (uzupełnia listę z „Prowadzenie pozycji”):
+1. Swap za minioną noc, tylko od otwartej części.
+2. Poziom „za swingiem” znany najpóźniej na otwarciu tej minuty. Liczą się tylko poziomy poznane **po** otwarciu minuty wejścia.
+3. SL na otwarciu: cała reszta po cenie otwarcia z poślizgiem.
+4. Weekend, limit dni, sygnał wyjścia: cała reszta.
+5. SL w środku minuty: cała reszta po cenie SL z poślizgiem. W tej minucie nie liczy się wtedy ani część, ani TP, ani przesunięcie SL.
+6. Bez SL w tej minucie: najpierw część na swoim progu, potem TP1, potem TP2. Dokładne ceny, bez poślizgu.
+7. Koniec minuty: „SL na cenę wejścia” i kroczący × ryzyko, z najlepszej ceny tej minuty. **Nowy SL działa od następnej minuty.** Jeśli ona otworzy się już za nim, zamknięcie jest po jej otwarciu.
+
+**Skutki:**
+- W minucie wejścia zleceniem oczekującym nie liczy się część, próg ani kroczący, tak samo jak TP. SL się liczy.
+- SL tylko się zbliża. Nowy poziom zastępuje stary, gdy jest bliższy ceny o więcej niż tolerancja. Kroczący × ryzyko przesuwa go dopiero wtedy, gdy nowy poziom jest co najmniej na cenie wejścia.
+- Gdy działa kilka SL (pierwszy, na cenie wejścia, nasz kroczący, kroczący z wyjść strategii), wygrywa najbliższy ceny. Kroczący z wyjść strategii może się cofać jak dotąd, ale nie dalej niż pozostałe.
+- Powód zamknięcia mówi, który SL wygrał: „SL”, „SL na cenie wejścia”, a dla kroczącego i „za swingiem” „SL kroczący”.
+- Część, której próg leży dalej niż ostatni TP, nigdy się nie zdarza. Na równi z TP liczy się najpierw część.
+- Zapas większy niż próg stawia SL za ceną, więc pozycja zamyka się na następnym otwarciu po cenie rynku.
+- Każdy udział liczy się od tego, co jest otwarte: 50% po 1 × ryzyko i `udzial1` = 0,5 dają 50%, 25% i 25%, niezależnie od kolejności. `na_zero` zleceń działa jak dotąd, z powodem „SL”.
+- Spread i poślizg liczą się od zamykanego udziału, swap od reszty. Jedna transakcja to nadal jeden wynik R.
+- Wynik podaje minutę i cenę zamkniętej części (`czesc_t` = 0, gdy jej nie było). `sl` to zawsze pierwszy SL.
+
+Losowe wejścia mają to samo zarządzanie. Progi liczą się od ryzyka danej losowej transakcji, a poziomy „za swingiem” są z miejsca, w które trafiła.
+
+## Koniec danych
 Gdy dane kończą się przed zamknięciem transakcji, nie ma jej w wynikach, a późniejsze zlecenia przepadają jako „pozycja już otwarta”. Silnik podaje tylko chwilę jej wejścia (`otwarta_od`).
 
 ## Wynik

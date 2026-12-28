@@ -16,8 +16,8 @@ from .zlecenia import DO_PIATKU, Trzymanie, Wyjscia, Zlecenia
 EPS = 1e-9
 SWAP_DNI = np.array([1.0, 1.0, 3.0, 1.0, 1.0, 0.0, 0.0])  # by weekday of the FX day that ends
 
-SL, SL_KROCZACY, TP, WEEKEND, CZAS, SYGNAL = range(6)
-POWODY = ("SL", "SL kroczący", "TP", "weekend", "czas", "sygnał wyjścia")
+SL, SL_KROCZACY, TP, WEEKEND, CZAS, SYGNAL, SL_WEJSCIE = range(7)
+POWODY = ("SL", "SL kroczący", "TP", "weekend", "czas", "sygnał wyjścia", "SL na cenie wejścia")
 
 # Why an order did not become a trade.
 WYGASLO, NIEWAZNE, SL_PRZED, TP_PRZED, ZLE_CENY, WYJSCIE_JUZ, ZAJETE, POZA = range(8)
@@ -25,6 +25,20 @@ ODRZUCENIA = (
     "wygasło", "unieważnione", "SL przed wejściem", "TP przed wejściem", "cena za SL lub TP",
     "warunek wyjścia już spełniony", "pozycja już otwarta", "SL lub TP poza granicami",
 )  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Zarzadzanie:
+    """What happens to an open position besides its first SL and TP. Infinity: never."""
+
+    na_zero_po: float = np.inf  # profit in R after which SL goes to the entry price
+    zapas: float = 0.0  # pips beyond the entry price, on the side of profit
+    czesc_po: float = np.inf  # profit in R after which a part is closed
+    czesc: float = 0.0  # share of what is still open
+    kroczacy: float = np.inf  # distance of SL from the best price, in R
+
+
+BEZ_ZARZADZANIA = Zarzadzanie()
 
 
 @dataclass(frozen=True)
@@ -50,6 +64,9 @@ class Transakcje:
     koszt_swap: np.ndarray
     przez_luke: np.ndarray
     sl_gorzej: np.ndarray  # further loss in R if SL had filled at the worst price of its minute
+    czesc_t: np.ndarray  # the part closed by the management of the position; 0 when there was none
+    czesc: np.ndarray
+    limitem: np.ndarray  # filled by a waiting order: in the first minute only SL counts
     odrzucone: dict[str, int]
     otwarta_od: int | None  # entry of a position still open when the data end
 
@@ -288,7 +305,10 @@ def symuluj(
     ziarno: int = 0,
     trzymanie: Trzymanie = DO_PIATKU,
     dni: tuple[int, ...] = (),
+    zarzadzanie: Zarzadzanie = BEZ_ZARZADZANIA,
+    za_swingiem: Wyjscia | None = None,
 ) -> Transakcje:
+    """`za_swingiem`: levels known from a given moment, to which SL is moved when they are closer."""
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
     if d.prawdziwe:
@@ -342,6 +362,7 @@ def symuluj(
         r=(ulam[:, 1] - ulam[:, 4]) / ryzyko, koszt_spread=ulam[:, 2] / ryzyko, koszt_poslizg=ulam[:, 3] / ryzyko,
         koszt_swap=ulam[:, 4] / ryzyko, przez_luke=calk[:, 4].astype(bool),
         sl_gorzej=np.where(w_srodku, np.maximum(0, k * (ulam[:, 0] - najgorsza)) * zostalo / ryzyko, 0.0),
+        czesc_t=np.zeros(len(a), np.int64), czesc=np.full(len(a), np.nan), limitem=(~np.isnan(z.limit[a])).astype(np.int64),
         odrzucone={n: int(x) for n, x in zip(ODRZUCENIA, ile, strict=True)},
         otwarta_od=int(d.t[otwarta]) if otwarta >= 0 else None,
     )  # fmt: skip

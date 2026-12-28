@@ -13,7 +13,7 @@ from numba import njit
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
 from .klocki.narzedzia import ZA_BLISKO, atr, odmien
-from .silnik import Trzymanie, Wyjscia, Zlecenia
+from .silnik import BEZ_ZARZADZANIA, Trzymanie, Wyjscia, Zarzadzanie, Zlecenia
 from .silnik.stale import DYSTANS, NIGDY, R
 from .silnik.zlecenia import DO_PIATKU
 from .swiece import INTERWALY, DaneM1, Gotowe, Swiece, zloz
@@ -57,6 +57,12 @@ class Strategia:
     tp: dict
     trzymanie: Trzymanie = DO_PIATKU
     dni: tuple[str, ...] = ()  # days of entry, empty for all
+    zarzadzanie: dict = field(default_factory=dict)  # as in the file, empty for none
+
+    @property
+    def silnikowe(self) -> Zarzadzanie:
+        """The management of the position in the words of the engine."""
+        return BEZ_ZARZADZANIA
 
     @property
     def numery_dni(self) -> tuple[int, ...]:
@@ -98,6 +104,7 @@ class Strategia:
             # Left out when it is the usual one, so that older strategies keep their fingerprints.
             **({} if self.trzymanie == DO_PIATKU else {"trzymanie": asdict(self.trzymanie)}),
             **({"dni": list(self.dni)} if self.dni else {}),
+            **({"zarzadzanie": self.zarzadzanie} if self.zarzadzanie else {}),
         }  # fmt: skip
 
 
@@ -386,6 +393,7 @@ class Plan:
     nr_kontekstu: np.ndarray  # orders x contexts
     nr_potwierdzenia: np.ndarray  # orders x confirmations; -1: confirmed by the signal itself
     lejek: dict[str, int] = field(default_factory=dict)
+    za_swingiem: Wyjscia | None = None  # levels for SL moved behind each new swing
 
     def od(self, chwila: int) -> Plan:
         """Only orders with a signal from `chwila` on; earlier candles just warm up the indicators."""
@@ -393,7 +401,7 @@ class Plan:
         lejek = {**self.lejek, "przed zakresem": int((~m).sum()), "zlecenia": int(m.sum())}
         nr = (self.nr_sygnalu[m], self.nr_kontekstu[m], self.nr_potwierdzenia[m])
         return Plan(
-            self.zlecenia.wybierz(m), self.wyjscia, self.sygnaly, self.konteksty, self.potwierdzenia, *nr, lejek
+            self.zlecenia.wybierz(m), self.wyjscia, self.sygnaly, self.konteksty, self.potwierdzenia, *nr, lejek, self.za_swingiem
         )  # fmt: skip
 
 
