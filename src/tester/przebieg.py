@@ -9,7 +9,7 @@ from dataclasses import dataclass, fields, replace
 import numpy as np
 
 from . import sejf, statystyka
-from .licznik import Licznik, Proba
+from .licznik import Licznik, Proba, pilnuj
 from .przyszlosc import sprawdz
 from .silnik import Koszty, Tasma, Transakcje, symuluj
 from .strategia import Budowniczy, Plan, Rynek, Strategia, budowniczy, zbuduj
@@ -113,7 +113,14 @@ def policz_pare(
         plan = plan.od(od)
     if opoznienie:
         z = plan.zlecenia
-        plan = replace(plan, zlecenia=replace(z, gotowe=z.gotowe + 60 * opoznienie))
+        # Validity moves too, otherwise the answer would be about expired signals and not about being late.
+        plan = replace(
+            plan,
+            zlecenia=replace(z, gotowe=z.gotowe + 60 * opoznienie, wazne_do=z.wazne_do + 60 * opoznienie),
+        )
+    if m1.prawdziwe:  # the engine asks too, but it does not know about the delay
+        pierwszy = int(plan.zlecenia.sygnal.min(initial=m1.wiedza_do))
+        pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=m1.para, od=pierwszy, do=m1.wiedza_do, opoznienie=opoznienie)  # fmt: skip
     t = symuluj(
         tasma or Tasma.z(m1),
         plan.zlecenia,

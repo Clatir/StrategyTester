@@ -369,6 +369,6 @@ zarejestruj(Klocek(
         Parametr("sl_atr", "SL: ile razy ATR(14) od wejścia", 5.0, 0.5, 20, 0.5,
                  podpowiedz="Większa wartość odsuwa SL, więc rzadziej przerywa transakcję przed końcem tygodnia."),
     ),
-    tydzien, lambda p: f"świeca zamyka się {W_DNIU[int(p['dzien'])]} o {p['godzina']:02d}:00 w Nowym Jorku (kierunek wybiera kontekst)",
-    opis_sl="{sl_atr:g} × ATR(14) od wejścia", opis_tp="brak, trzymam do piątku",
+    tydzien, lambda p: f"świeca zamyka się {W_DNIU[int(p['dzien'])]} o {p['godzina']:02d}:00 w Nowym Jorku (kierunek wybiera kontekst, a gdy pasują oba, rzut monetą)",
+    opis_sl="{sl_atr:g} × ATR(14) od wejścia", opis_tp="brak, trzymam do piątku", obie_strony=True,
 ))  # fmt: skip

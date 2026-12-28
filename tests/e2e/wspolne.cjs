@@ -124,4 +124,17 @@ async function ustawKrotkiTest(strona, pary = ['EURUSD']) {
   await strona.fill('#data-do', '31.12.2016');
 }
 
-module.exports = { KORZEN, ZRZUTY, TEST_MS, argument, bledy, warunek, uruchom, zabij, zatrzymajWszystko, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest };
+/** A result to look at, made without the screens. Returns its address. */
+async function policz({ api }, id) {
+  const { definicja } = (await api('strategie')).find((s) => s.id === id);
+  await api('test', { strategie: [definicja], pary: ['EURUSD'], od: '2015-01-01', do: '2017-01-01', warianty: false });
+  for (let i = 0; i < TEST_MS / 1000; i++) {
+    const { praca } = await api('stan');
+    if (praca.stan === 'gotowe') return `/wynik/${praca.wynik}/0`;
+    if (praca.stan !== 'trwa') throw new Error(`Test nie skończył się wynikiem: ${praca.komunikat || praca.stan}`);
+    await new Promise((t) => setTimeout(t, 1000));
+  }
+  throw new Error('Test trwa za długo.');
+}
+
+module.exports = { policz, KORZEN, ZRZUTY, TEST_MS, argument, bledy, warunek, uruchom, zabij, zatrzymajWszystko, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest };

@@ -30,7 +30,7 @@ from .dane.magazyn import BrakDanych, Magazyn
 from .historia import skrot
 from .licznik import BezLicznika, licznik_programu
 from .pracownik import Praca
-from .przebieg import Zakres
+from .przebieg import Zakres, skrot_danych
 from .sejf import SEJF_OD, Przepustka, SejfZamkniety, sejf_programu, skrot_definicji
 from .silnik import Koszty
 from .swiece import DaneM1
@@ -98,7 +98,12 @@ def wykonaj(
     u = p.ustawienia
     zrodlo = Prawdziwe(sciezki.dane(), u.zakres.od, u.zakres.do)
     licz = Liczenie(u, zrodlo, licznik=licznik_programu(), dane=DANE, pula=pula, folder=folder, postep=postep)
-    return {**zbadaj(p.badane, u, licz, proby=proby), "protokol": p.skrot}
+    w = zbadaj(p.badane, u, licz, proby=proby)
+    for x in w["strategie"]:
+        if x["werdykt"] == ocena.OBIECUJACA:
+            czesc = (SEJF_DO - SEJF_OD) / (u.okna[-1][1] - u.okna[0][0])
+            x["szansa_w_sejfie"] = ocena.szansa_w_sejfie(st.Niepewnosc(**x["przedzial"]), czesc)
+    return {**w, "protokol": p.skrot}
 
 
 def pilnuj_wyniku(p: Protokol, wynik: dict) -> None:
@@ -107,6 +112,10 @@ def pilnuj_wyniku(p: Protokol, wynik: dict) -> None:
         raise SejfZamkniety(
             "Ten wynik policzono innym protokołem albo inną wersją kodu. Policz badanie jeszcze raz."
         )
+    z = p.ustawienia.zakres
+    zrodlo = Prawdziwe(sciezki.dane(), z.od, z.do)
+    if wynik["skroty_danych"] != {x: skrot_danych(zrodlo(x).do(z.do)) for x in z.pary}:
+        raise SejfZamkniety("Świece zmieniły się od czasu tego wyniku. Policz badanie jeszcze raz.")
 
 
 def obiecujace(p: Protokol, wynik: dict) -> dict[str, dict]:

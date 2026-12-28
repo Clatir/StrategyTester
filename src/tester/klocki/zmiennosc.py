@@ -76,6 +76,8 @@ def _doby(m1: DaneM1) -> _Miary:
     else:
         a, b = czas.numer_doby_fx(m1.t[[0, -1]])
         od = czas.z_lokalnego(np.arange(a, b + 1) * czas.DOBA - czas.PRZESUNIECIE_DOBY)
+        # In March a Saturday counted as 24 hours would reach into Sunday evening.
+        od = od[czas.rynek_otwarty(od)]
         od = od[np.searchsorted(m1.t, od) < np.searchsorted(m1.t, od + czas.DOBA)]
     return _miary(m1, od, od + czas.DOBA)
 
@@ -425,7 +427,7 @@ def _opis_luki(p: dict) -> str:
 
 
 def _zegar(s: Swiece, wejscie: tuple[int, ...], wyjscie: tuple[int, ...]) -> Wyjscia:
-    """Closed from 16:00 on days `wyjscie` to 18:00 on days `wejscie` (Monday = 0). Prices do not matter."""
+    """No position from 16:00 on days `wyjscie` until 18:00 on days `wejscie` (Monday = 0), whatever the prices."""
     if not len(s):
         return Wyjscia.brak()
     pierwszy, ostatni = czas.lokalny(np.array([s.t[0], s.znane[-1]])) // czas.DOBA

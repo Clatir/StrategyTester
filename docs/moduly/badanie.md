@@ -5,7 +5,7 @@ Pliki: `badanie.py` (wybór wariantu, okna, komplet obliczeń), `pracownik.py` (
 ## Kolejność obliczeń
 1. Wszystkie warianty wszystkich strategii na całym zakresie, każdy z wpisem w liczniku **przed** liczeniem.
 2. Dla każdego okna testu wybór wariantu z transakcji otwartych wcześniej niż 7 dni przed oknem. Porównywana jest średnia pomniejszona o błąd standardowy, przy co najmniej 30 transakcjach. Bez takiego wariantu zostaje pierwszy.
-3. Wynik strategii to sklejone okna testu. Wariant z nowego okna nie wchodzi w parę, w której trwa jeszcze transakcja z poprzedniego.
+3. Wynik strategii to sklejone okna testu. Inny wariant z nowego okna nie wchodzi w parę, w której trwa jeszcze transakcja z poprzedniego.
 4. Tylko dla wybranych wariantów: koszty × 1,5, bez kosztów, cztery wielkości spreadu, 1000 losowych strategii i wersje bez kolejnych klocków. Kontrole sklejane są tym samym wyborem okien, więc różni się w nich tylko jedna rzecz.
 5. Przedziały, poprawka Holma na wszystkie strategie naraz, werdykt.
 
@@ -17,7 +17,8 @@ Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, go
 - Minuta pochodzi z całego okresu testu, a nie z okolic transakcji. Tuż przed sygnałem cena robi ruch, który ten sygnał wywołuje, więc bliskie losowania zarabiałyby na wiedzy z przyszłości.
 - Gdy trafiona minuta jest niedozwolona (weekend, SL kroczący już za ceną, warunek wyjścia spełniony), brana jest pierwsza dozwolona minuta tej godziny **później**. Najbliższa wymagałaby wiedzy, kiedy warunek się skończy.
 - Wyjście na sygnał działa na losowej transakcji tak samo jak na prawdziwej.
-- Gdy strategia ma kontekst, losowane są tylko minuty, w których był on spełniony. Dla poziomów (wsparcie, opór, Fibo) kontekst oznacza „cena jest w strefie”, a wejście pada zwykle już po odbiciu, więc losowe wejścia stoją bliżej poziomu niż prawdziwe. Raport o tym mówi.
+- Strategia, która jest samą godziną, dostaje losowe strategie o innych godzinach. Godzina jest wspólna dla wszystkich par i transakcji jednej losowej strategii. Pozycja bez godziny wyjścia może zacząć się o każdej porze doby. Średnie porównywane są po podzieleniu przez swój błąd (T37).
+- Porównanie do werdyktu nie patrzy na kontekst, tak jak mówi zlecenie. Dopiero przy liczeniu wkładu sygnału losowane są tylko minuty, w których kontekst był spełniony. Dla poziomów (wsparcie, opór, Fibo) kontekst oznacza „cena jest w strefie”, a wejście pada zwykle już po odbiciu, więc losowe wejścia stoją bliżej poziomu niż prawdziwe. Raport o tym mówi.
 
 ## Wkład klocka
 Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych samych wylosowanych tygodniach, osobno z kosztami i bez nich.
@@ -26,7 +27,7 @@ Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych
 - Klocek, który bez sygnału traci punkt odniesienia, podaje w `Klocek.bez_sygnalu`, czym go zastąpić (Fibo mierzone od harmonicznej wraca do zwykłego odbicia).
 
 ## Kalibracja
-`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Próba z `--zepsuta` musi mieć tyle samo zestawów co próba na szumie: to podglądanie zawyża średni wynik tylko o ok. 0,01R i na 24 zestawach pozostaje niezauważone. Przeciek mniejszy niż ok. 0,005R nie zostanie wykryty także na 200 zestawach. Zmiana w tych plikach wymaga powtórzenia kalibracji.
+`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Próba z `--zepsuta` musi mieć tyle samo zestawów co próba na szumie: to podglądanie zawyża średni wynik tylko o ok. 0,01R i na 24 zestawach pozostaje niezauważone. Przeciek mniejszy niż ok. 0,005R nie zostanie wykryty także na 200 zestawach. Jedna ze strategii kalibracji jest samą godziną, bo jej porównanie z losowymi liczy się inaczej. `--wklad` sprawdza dodatkowo, jak często klocek na szumie „poprawia” albo „pogarsza” wynik. Zmiana w tych plikach wymaga powtórzenia kalibracji.
 
 ## Pułapki
 - Sztuczna cena musi być ciągła wewnątrz minuty (szczyt i dołek z mostu Browna). Gdy skacze, SL wypełnia się lepiej niż cena, która naprawdę była na rynku, i szum zaczyna zarabiać.

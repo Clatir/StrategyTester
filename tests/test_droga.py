@@ -262,3 +262,11 @@ def test_strategia_z_godziny_nie_obiecuje_odwrotnego_kierunku():
     assert "odwrotnie" not in opisz(wczytaj(d))
     d = json.loads((STRATEGIE / "7.14-koniec-miesiaca-po-fixingu.json").read_text(encoding="utf-8"))
     assert "Dla short wszystko działa odwrotnie." in opisz(wczytaj(d))
+
+
+def test_moneta_zastepuje_kontekst_ktory_wybieral_kierunek():
+    """Without the context both directions are left at the same moment and the engine always took the long one."""
+    d = json.loads((STRATEGIE / "7.17-momentum-tygodniowe.json").read_text(encoding="utf-8"))
+    m1 = bladzenie(z_ny("2015-01-04 17:00"), 900, 5, krok=0.0002, w_minucie=4)
+    x = policz_pare(wczytaj(bez_klocka(d, "kontekst", 0), ablacja=True), m1, Koszty()).transakcje
+    assert len(x) > 80 and 0.35 < (x.kier > 0).mean() < 0.65

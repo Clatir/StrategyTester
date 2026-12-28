@@ -141,6 +141,9 @@ class Klocek:
     # True: the signal is only an hour that comes every working day. Random strategies then draw other
     # hours, because the same hour in another week would be the same strategy.
     zegar: Callable[[dict], bool] | None = None
+    # True: the signal is a moment good for both directions and the contexts choose between them. When
+    # they do not, a coin decides, because the engine would always open the long one first.
+    obie_strony: bool = False
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
     opis_sl: str | Callable[[dict], str] = ""  # a function when one sentence does not fit every setting
     opis_tp: str | Callable[[dict], str] = ""

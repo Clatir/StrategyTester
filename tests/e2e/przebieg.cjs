@@ -1,6 +1,6 @@
 'use strict';
 // End-to-end pass over the interface on made-up prices: node tests/e2e/przebieg.cjs --zrzuty <folder>
-// One part only: --czesc droga | odpornosc | bez-danych | widoki
+// One part only: --czesc droga | odpornosc | bez-danych | widoki; in „odpornosc” also --przypadek <name of the function>
 const { chromium } = require('playwright');
 const { ZRZUTY, argument, bledy, uruchom, zatrzymajWszystko, zrzut } = require('./wspolne.cjs');
 

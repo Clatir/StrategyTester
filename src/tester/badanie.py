@@ -23,13 +23,13 @@ from . import statystyka as st
 from .historia import skrot
 from .klocki import REJESTR
 from .klocki.narzedzia import odmien
-from .licznik import Licznik
+from .licznik import Licznik, kod_zasad
 from .pracownik import Praca, Zadanie, Zrodlo, policz
 from .przebieg import Przerwane, Zakres
 from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty
 from .silnik.realizacja import POWODY
-from .strategia import bez_klocka, klocki, opisz, wczytaj
+from .strategia import bez_klocka, klocki, opisz, tylko_godzina, wczytaj
 from .wersja import wersja_kodu, wersja_metody
 
 MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is better
@@ -163,7 +163,7 @@ class Liczenie:
             gotowe = {}  # files that outlived the counter would give results nobody counted
         brak = [p for p in zadania if p not in gotowe]
         if brak:
-            gotowe |= self._policz(etap, prace, {p: zadania[p] for p in brak}, pliki)
+            gotowe |= self._policz(etap, prace, {p: zadania[p] for p in brak}, pliki, gotowe)
         nowe = {p: gotowe[p]["dane"] for p in zadania}
         if any(self.skroty.get(p, s) != s for p, s in nowe.items()):
             raise RuntimeError("Ceny zmieniły się w trakcie badania. Uruchom je jeszcze raz.")
@@ -174,17 +174,20 @@ class Liczenie:
         if not self.licznik:
             return True
         byly = {
-            (w["rodzaj"], w["zasady"], skrot(w["koszty"]), w.get("opoznienie", 0))
+            (w["rodzaj"], w["zasady"], w["kod_zasad"], skrot(w["koszty"]), w.get("opoznienie", 0))
             for w in self.licznik.wpisy()
             if w["typ"] == "start" and w["zakres"] == self.u.zakres.slownik()
         }
         moje = {
-            (r, skrot_definicji(_pelna(p.definicja)), skrot(p.koszty.slownik()), p.opoznienie)
+            (r, skrot_definicji(d), kod_zasad(d), skrot(p.koszty.slownik()), p.opoznienie)
             for r, _, p in prace
+            for d in (_pelna(p.definicja),)
         }
         return moje <= byly
 
-    def _policz(self, etap: str, prace: Sequence, zadania: dict[str, Zadanie], pliki: dict) -> dict:
+    def _policz(
+        self, etap: str, prace: Sequence, zadania: dict[str, Zadanie], pliki: dict, dawne: dict[str, dict]
+    ) -> dict:
         proby = [self._zapisz(*x) for x in prace]
         wynik: dict[str, dict] = {}
         blad = None
@@ -209,7 +212,9 @@ class Liczenie:
         finally:
             for i, q in enumerate(proby):
                 if q and self.licznik:
-                    self.licznik.zakoncz(q, blad or _krotko([w["wyniki"][i] for w in wynik.values()]))
+                    self.licznik.zakoncz(
+                        q, blad or _krotko([w["wyniki"][i] for w in (dawne | wynik).values()])
+                    )
 
     def _zapisz(self, rodzaj: str, strategia: str, p: Praca):
         if not self.licznik:
@@ -289,17 +294,18 @@ def sklej(tabele: Sequence[dict], okna: Sequence[tuple[int, int]], wybor: Sequen
     """Trades of the chosen variants, each from its own window.
 
     One position per pair holds also across windows: a trade of the new variant that would start
-    before the old one is closed drops out.
+    before the old one is closed drops out. Within one variant the engine has already seen to it.
     """
     czesci: list[dict] = []
-    zajete: dict[str, int] = {}
+    zajete: dict[str, tuple[int, int]] = {}  # pair -> last exit and its variant
     for (od, do), v in zip(okna, wybor, strict=True):
         t = tabele[v]
         m = (t["wejscie_t"] >= od) & (t["wejscie_t"] < do)
-        for p, koniec in zajete.items():
-            m &= (t["para"] != p) | (t["wejscie_t"] > koniec)
+        for p, (koniec, dawny) in zajete.items():
+            if dawny != v:
+                m &= (t["para"] != p) | (t["wejscie_t"] > koniec)
         for p in np.unique(t["para"][m]):
-            zajete[p] = int(t["wyjscie_t"][m & (t["para"] == p)].max())
+            zajete[p] = int(t["wyjscie_t"][m & (t["para"] == p)].max()), v
         czesci.append({**{k: x[m] for k, x in t.items()}, "wariant": np.full(int(m.sum()), v)})
     return _uloz({k: np.concatenate([c[k] for c in czesci]) for k in czesci[0]})
 
@@ -371,6 +377,12 @@ def zbadaj(
             x["koszty"]["razy_1_5"],
         )
         x["wykrywalna"] = ocena.wykrywalna(st.Niepewnosc(**x["przedzial"]), len(holm))
+        x["na_granicy"] = abs(x["p_holm"] - st.ALFA) < st.blad_p(x["p_holm"], len(holm))
+    sciagniete = ocena.sciagniete(
+        [st.Niepewnosc(**x["przedzial"]) for x in strategie], [x["n"] for x in strategie]
+    )
+    for x, y in zip(strategie, sciagniete, strict=True):
+        x["sciagniete"] = y
     return {
         "strategie": strategie, "zakres": u.zakres.slownik(), "okna": [list(o) for o in u.okna],
         "koszty": u.koszty.slownik(), "ile_losowych": u.ile_losowych, "ziarno": u.ziarno, "dane": licz.dane,
@@ -429,7 +441,9 @@ def _strategia(
         "trafne": float((r > 0).mean()) if len(r) else None, "obsuniecie": st.obsuniecie(r),
         "sharpe_tyg": st.sharpe(tygodniowe), "dsr": st.dsr(tygodniowe, np.array(sharpe), proby),
         "obsuniecie_mozliwe": st.mozliwe_obsuniecie(r, t, *tyg, ziarno=u.ziarno),
-        "losowe": _losowe(niep.srednia, [w for v in uzyte for w in dod[i, "losowe", v].values()]),
+        "seriami": _liczby(st.bootstrap_seriami(r, t, *tyg, ziarno=u.ziarno)),
+        "prog_przerwania": st.prog_przerwania(r, t, *tyg, ziarno=u.ziarno),
+        "losowe": _losowe(r, [w for v in uzyte for w in dod[i, "losowe", v].values()], tylko_godzina(b.warianty[0])),
         "koszty": {"razy_1_5": _srednia(sklejone(lambda v: ("stres", v))), "srednio_w_r": _koszt(x),
                    "sl_najgorzej": float((r - x["sl_gorzej"]).mean()) if len(r) else None},
         "okna": [
@@ -467,17 +481,32 @@ def _strategia(
     return wynik
 
 
-def _losowe(srednia: float | None, los: list[dict]) -> dict:
-    """Per cent of random strategies with a lower mean, and what they earned."""
-    if srednia is None:
+def _losowe(r: np.ndarray, los: list[dict], zegar: bool) -> dict:
+    """Per cent of random strategies with a lower mean, and what they earned.
+
+    `zegar`: random strategies trade at other hours, where prices move more or less than at the hour of
+    the strategy. Means are then divided by their errors; otherwise luck at a lively hour would beat the
+    small numbers of quiet ones, and an edge at a quiet hour would be lost among lively ones.
+    """
+    if not len(r):
         return {"lepsza_od": None, "srednia": None, "kwantyle": None}
     suma: np.ndarray = np.sum([w["suma"] for w in los], axis=0)
     ile: np.ndarray = np.sum([w["n"] for w in los], axis=0)
     x = suma / np.maximum(ile, 1)
+    gorsze = x < r.mean()
+    if zegar:
+        kwadraty: np.ndarray = np.sum([w["kwadraty"] for w in los], axis=0)
+        gorsze = _przez_blad(x, kwadraty, ile) < _przez_blad(r.mean(), (r**2).sum(), len(r))
     return {
-        "lepsza_od": float((x < srednia).mean() * 100), "srednia": float(x.mean()),
+        "lepsza_od": float(gorsze.mean() * 100), "srednia": float(x.mean()),
         "kwantyle": [float(q) for q in np.quantile(x, [0.05, 0.5, 0.95])],
     }  # fmt: skip
+
+
+def _przez_blad(srednia, kwadraty, n):  # type: ignore[no-untyped-def]
+    """Mean divided by its standard error."""
+    n = np.maximum(n, 1)
+    return srednia / np.sqrt(np.maximum(kwadraty / n - srednia**2, 1e-12) / n)
 
 
 def _klucz(co: str, k: float, v: int) -> tuple:

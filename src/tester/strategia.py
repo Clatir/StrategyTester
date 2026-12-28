@@ -179,6 +179,12 @@ def klocki(d: dict) -> list[tuple[str, int]]:
     ]  # fmt: skip
 
 
+def tylko_godzina(d: dict) -> bool:
+    """Whether the signal of a definition is nothing but an hour."""
+    k = REJESTR[d["sygnal"]["klocek"]]
+    return bool(k.zegar and k.zegar(k.ustawienia(d["sygnal"].get("ustawienia"))))
+
+
 def bez_klocka(d: dict, rola: str, nr: int) -> dict | None:
     """The definition without one block, to see what the block adds.
 
@@ -350,6 +356,14 @@ def maski_kontekstu(plan: Plan, m1: DaneM1) -> dict[int, np.ndarray]:
     return w
 
 
+def _moneta(t: np.ndarray) -> np.ndarray:
+    """1 or -1 for every moment: looks random, but is the same in every run and on every pair."""
+    x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+    for przesun, razy in ((30, 0xBF58476D1CE4E5B9), (27, 0x94D049BB133111EB)):
+        x = (x ^ (x >> np.uint64(przesun))) * np.uint64(razy)
+    return np.where((x >> np.uint64(33)) & np.uint64(1), 1, -1)
+
+
 def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
     """Joins the blocks: context at the signal, then confirmations, then one order per signal."""
     syg = rynek.zdarzenia(s.sygnal)
@@ -406,6 +420,11 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
         sl_typ = np.full(len(syg), DYSTANS)
         sl = s.sl["razy"] * a[np.searchsorted(sw.znane, kiedy, side="right")]
     ok &= ~np.isnan(sl)
+    if s.sygnal.klocek.obie_strony:
+        moneta = _moneta(syg.znane)
+        zbedne = ok & np.isin(syg.znane, np.intersect1d(syg.znane[ok & (syg.kier > 0)], syg.znane[ok & (syg.kier < 0)])) & (syg.kier != moneta)  # fmt: skip
+        lejek["druga strona tej samej chwili"] = int(zbedne.sum())
+        ok &= ~zbedne
     tp_typ, tp1, tp2, udzial1 = syg.tp_typ, syg.tp1, syg.tp2, syg.udzial1
     wyjscia = Wyjscia.brak()
     if s.tp["typ"] == "r":
@@ -434,5 +453,5 @@ def budowniczy(s: Strategia) -> Budowniczy:
 
 __all__ = [
     "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "budowniczy", "klocki",
-    "maski_kontekstu", "opisz", "wczytaj", "zbuduj",
+    "maski_kontekstu", "opisz", "tylko_godzina", "wczytaj", "zbuduj",
 ]  # fmt: skip

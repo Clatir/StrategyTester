@@ -3,7 +3,7 @@
 // A real program answers everywhere; answers are held back or replaced only to pretend a failure.
 const fs = require('node:fs');
 const path = require('node:path');
-const { TEST_MS, bledy, warunek, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
+const { policz, TEST_MS, argument, bledy, warunek, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
 
 const zapisana = (strona) => strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
 const S54 = '5.4-przeciecie-srednich';
@@ -96,11 +96,23 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   await strona.waitForTimeout(400);
   warunek(await strona.evaluate(() => window.scrollY) > 400, 'wybór strategii nie przewija strony na górę');
 
+  // with thirty strategies the list has its own scrollbar and its own search
+  await strona.fill('#szukaj-strategii', 'rsi trendzie');
+  await strona.locator('[id="lista-8.7-rsi2-w-trendzie"]').click();
+  await gotowe(strona, '**/#/strategie/8.7-rsi2-w-trendzie');
+  warunek(await strona.inputValue('#szukaj-strategii') === 'rsi trendzie', 'wybór strategii nie czyści wyszukiwania');
+  await strona.fill('#szukaj-strategii', '');
+  await strona.reload();
+  await gotowe(strona);
+  warunek(await strona.evaluate(() => { const [a, b] = ['.lista-kolumna', '.lista-strategii .wybrana'].map((x) => document.querySelector(x).getBoundingClientRect()); return b.top >= a.top && b.bottom <= a.bottom; }), 'otwarta strategia jest widoczna na długiej liście');
+
   const kopia = lista.find((s) => s.definicja.nazwa === `${nazwa} (2)`).id;
   await strona.goto(`${adres}/#/strategie/${kopia}`);
+  await strona.evaluate(() => window.scrollTo(0, 700));
   await strona.locator('#usun').click();
   await strona.locator('#po-usunieciu').waitFor();
   warunek(await strona.locator('dialog').count() === 0 && await fokusNa(strona) === 'cofnij-usuniecie', 'usunięcie nie pyta, a fokus stoi na „Cofnij”');
+  warunek(await strona.evaluate(() => document.getElementById('po-usunieciu').getBoundingClientRect().top >= document.getElementById('pasek').getBoundingClientRect().bottom), 'widać też, co usunięto');
   warunek(!(await api('strategie')).some((s) => s.id === kopia), 'strategia zniknęła z listy');
   await zrzut(strona, 'usunieta-strategia');
   await strona.click('#cofnij-usuniecie');
@@ -353,18 +365,21 @@ async function naruszonaHistoria(strona, { adres, folder }) {
   const dobry = fs.readFileSync(plik, 'utf8');
   const linie = dobry.trimEnd().split('\n');
   fs.writeFileSync(plik, `${linie.filter((_, i) => i !== 1).join('\n')}\n`);
-  strona.cisza(true);
-  await strona.goto(`${adres}/#/test/${S54}`);
-  await strona.reload();
-  await strona.locator('#start').waitFor();
-  await strona.locator('#brak-serwera:visible, #powod-startu:not(:empty)').first().waitFor();
-  const tekst = `${await strona.textContent('#brak-serwera')} ${await strona.textContent('#powod-startu')}`;
-  await zrzut(strona, 'naruszona-historia');
-  warunek(/histori|licznik/i.test(tekst) && !/nie odpowiada/.test(tekst), 'naruszona historia prób: ekran podaje powód zamiast „program nie odpowiada”');
-  await strona.click('a[data-ekran="strategie"]');
-  await strona.locator('#nazwa').waitFor();
-  warunek(true, 'pozostałe ekrany działają dalej');
-  fs.writeFileSync(plik, dobry);
+  try {
+    strona.cisza(true);
+    await strona.goto(`${adres}/#/test/${S54}`);
+    await strona.reload();
+    await strona.locator('#start').waitFor();
+    await strona.locator('#brak-serwera:visible, #powod-startu:not(:empty)').first().waitFor();
+    const tekst = `${await strona.textContent('#brak-serwera')} ${await strona.textContent('#powod-startu')}`;
+    await zrzut(strona, 'naruszona-historia');
+    warunek(/histori|licznik/i.test(tekst) && !/nie odpowiada/.test(tekst), 'naruszona historia prób: ekran podaje powód zamiast „program nie odpowiada”');
+    await strona.click('a[data-ekran="strategie"]');
+    await strona.locator('#nazwa').waitFor();
+    warunek(true, 'pozostałe ekrany działają dalej');
+    await strona.reload(); // the first thing the page hears from the program is an error
+    await strona.locator('#nazwa').waitFor();
+  } finally { fs.writeFileSync(plik, dobry); }
   await strona.locator('#brak-serwera').waitFor({ state: 'hidden', timeout: 15000 });
   strona.cisza(false);
 }
@@ -411,25 +426,18 @@ async function wyglad(strona, { adres }) {
 
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const strona = await nowaStrona(przegladarka);
-  if (!wspolny.wynik) {
-    await strona.goto(`${serwer.adres}/#/test/${S54}`);
-    await strona.locator('#start').waitFor();
-    await ustawKrotkiTest(strona);
-    await strona.click('#start');
-    await strona.locator('#zobacz-wynik').click({ timeout: TEST_MS });
-    await strona.locator('#werdykt').waitFor();
-    wspolny.wynik = strona.url().split('#')[1];
-    // a second one, so that the lists have what to choose from
-    await strona.goto(`${serwer.adres}/#/test/6.1-donchian-w-trendzie`);
-    await strona.locator('#start').waitFor();
-    await strona.click('#start');
-    await strona.locator('#zobacz-wynik').waitFor({ timeout: TEST_MS });
+  const wybrany = argument('--przypadek');
+  const zWynikiem = [juzLiczone, ekranWyniku, listaWynikow, naruszonaHistoria].map((f) => f.name);
+  if (!wspolny.wynik && (!wybrany || zWynikiem.includes(wybrany))) {
+    wspolny.wynik = await policz(serwer, S54);
+    await policz(serwer, '6.1-donchian-w-trendzie'); // so that the lists have what to choose from
   }
   const pary = [
     [juzLiczone, wspolny.wynik], [ekranWyniku, wspolny.wynik], [listaWynikow, wspolny.wynik], [zapisZOpoznieniem], [bladZapisu], [zapiszJakoNowa], [cofanie], [wersje],
     [plikiStrategii], [tabPodPanelem], [ustawieniaTestu], [przerwanyTest], [naruszonaHistoria], [bladStrony], [wyglad],
   ];
   for (const [f, ...reszta] of pary) {
+    if (wybrany && wybrany !== f.name) continue;
     console.log(`-- ${f.name}`);
     try { await f(strona, serwer, ...reszta); } catch (e) {
       bledy.push(`${f.name}: ${e.stack || e.message}`);

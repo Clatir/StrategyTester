@@ -145,7 +145,8 @@ def test_wynik_sejfu_nie_ginie_po_awarii(obiecujaca, monkeypatch):
 def test_do_sejfu_tylko_wynik_tych_zasad_i_tego_kodu(obiecujaca):
     p, w, _ = obiecujaca
     protokol.pilnuj_wyniku(p, w)
-    for zmiana in ({"protokol": "inny"}, {"metoda": "inna"}):
+    ceny = {**w["skroty_danych"], "EURUSD": "inne świece"}
+    for zmiana in ({"protokol": "inny"}, {"metoda": "inna"}, {"skroty_danych": ceny}):
         with pytest.raises(SejfZamkniety):
             protokol.pilnuj_wyniku(p, {**w, **zmiana})
 

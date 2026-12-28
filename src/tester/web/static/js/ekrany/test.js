@@ -1,5 +1,5 @@
 import { pobierz, wyslij } from '../api.js';
-import { el, pole, wybor, wymien, raz, bladPola } from '../dom.js';
+import { el, pole, wybor, wymien, raz, bladPola, wWidoku } from '../dom.js';
 import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strategii, wariantow } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { panelPostepu, wstawPanel } from '../postep.js';
@@ -23,7 +23,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
   const najwyzej = katalog.limity?.strategie ?? Infinity;
   ctx.wstaw();
   const dobre = lista.filter((s) => s.definicja);
-  const { probny } = ctx.stan || {};
+  const probny = !ust.zakres.skazone_od; // the bar with the state of the program can be late or broken
   const domyslne = { od: ust.zakres.od, do: ust.zakres.do, koszty: ust.koszty };
 
   const z = wspomnij('test') || {};
@@ -302,8 +302,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
   powtorka = '';
   sprawdzDaty();
   zmieniono();
-  const pierwsza = listaStrategii.querySelector('input:checked')?.closest('label');
-  if (pierwsza) listaStrategii.scrollTop = pierwsza.offsetTop - listaStrategii.clientHeight / 3;
+  wWidoku(listaStrategii, listaStrategii.querySelector('input:checked'));
   ctx.naStan(stanPracy);
   return { uruchom: () => start.click(), zamknij: () => clearTimeout(zegar) };
 }

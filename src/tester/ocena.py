@@ -126,12 +126,12 @@ def serie(t: dict[str, np.ndarray], od: int, do: int) -> dict:
         biezace = biezace + 1 if r < 0 else 0
         straty = max(straty, biezace)
     k = np.cumsum(t["r"])
-    # An exit and an entry in the same minute do not overlap.
-    chwile = np.r_[t["wejscie_t"], t["wyjscie_t"]]
+    # One leaving in the minute in which another enters does not overlap with it.
+    chwile = np.r_[t["wejscie_t"], np.maximum(t["wyjscie_t"], t["wejscie_t"] + 1)]
     zmiana = np.repeat([1, -1], len(t["r"]))[np.lexsort((np.repeat([1, 0], len(t["r"])), chwile))]
     szczyty = t["wyjscie_t"][k >= np.maximum(np.maximum.accumulate(k), 0)]
     return {
-        "straty": straty, "naraz": max(1, int(np.cumsum(zmiana).max())), "na_miesiac": len(t["r"]) / ((do - od) / (365.25 * 86400 / 12)),
+        "straty": straty, "naraz": int(np.cumsum(zmiana).max()), "na_miesiac": len(t["r"]) / ((do - od) / (365.25 * 86400 / 12)),
         "bez_szczytu_dni": int(np.diff(np.r_[od, szczyty, do]).max() // 86400),
     }  # fmt: skip
 
@@ -163,17 +163,52 @@ def odpornosc(t: dict[str, np.ndarray]) -> dict:
     }  # fmt: skip
 
 
+def blad(niep: st.Niepewnosc) -> float | None:
+    """Standard error of the mean, read from its interval."""
+    if niep.od is None or niep.do is None:
+        return None
+    return (niep.do - niep.od) / (2 * NormalDist().inv_cdf(1 - st.ALFA / 2))
+
+
+def sciagniete(niep: list[st.Niepewnosc], n: list[int]) -> list[float | None]:
+    """What to expect of every strategy given all the others. None when there are too few to compare."""
+    b = [blad(x) for x in niep]
+    i = [k for k, x in enumerate(b) if x and n[k] >= PROG_TRANSAKCJI]
+    w: list[float | None] = [None] * len(niep)
+    if len(i) >= 5:
+        y = st.sciagnij(np.array([niep[k].srednia for k in i], float), np.array([b[k] for k in i], float))
+        for k, v in zip(i, y, strict=True):
+            w[k] = float(v)
+    return w
+
+
+def szansa_w_sejfie(niep: st.Niepewnosc, czesc: float) -> dict | None:
+    """Chance that the vault confirms: with the mean of the test unchanged, and with no edge at all.
+
+    `czesc`: length of the vault as part of the test. To be read before the vault is opened, since it
+    says how much its answer will be worth.
+    """
+    b = blad(niep)
+    if not b or niep.srednia is None or niep.od is None or niep.do is None:
+        return None
+    n, w_sejfie = NormalDist(), b / math.sqrt(czesc)
+
+    dol, gora = max(0.0, niep.od), niep.do
+
+    def szansa(prawda: float) -> float:
+        return max(0.0, n.cdf((gora - prawda) / w_sejfie) - n.cdf((dol - prawda) / w_sejfie))
+
+    return {"przewaga": szansa(niep.srednia), "bez_przewagi": szansa(0.0)}
+
+
 def wykrywalna(niep: st.Niepewnosc, rodzina: int) -> float | None:
     """The true mean that a test this wide would call significant in 80% of cases.
 
     A smaller edge most likely stays unnoticed. With many strategies the first one has to pass the
     level divided by their number, so each strategy added to the study makes this larger.
     """
-    if niep.od is None or niep.do is None:
-        return None
-    z = NormalDist().inv_cdf
-    blad = (niep.do - niep.od) / (2 * z(1 - st.ALFA / 2))
-    return blad * (z(1 - st.ALFA / 2 / rodzina) + z(0.8))
+    b, z = blad(niep), NormalDist().inv_cdf
+    return b and b * (z(1 - st.ALFA / 2 / rodzina) + z(0.8))
 
 
 def ustawienia(warianty: list[dict], okna: list[dict]) -> dict:

@@ -1,6 +1,6 @@
 'use strict';
 // Every screen in the windows people really have, light and dark, plus the contrast of the colours used.
-const { warunek, nowaStrona, zrzut } = require('./wspolne.cjs');
+const { policz, warunek, nowaStrona, zrzut } = require('./wspolne.cjs');
 
 const WIDOKI = [
   ['1084x681', 1084, 681, 'light'], ['1366x768', 1366, 768, 'light'], ['1366x768-ciemny', 1366, 768, 'dark'], ['1440x900', 1440, 900, 'light'],
@@ -27,10 +27,9 @@ async function kolory(strona) {
 }
 
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
-  const { adres, api } = serwer;
+  const { adres } = serwer;
   const strona = await nowaStrona(przegladarka);
-  const wyniki = (await api('wyniki')).wyniki;
-  const wynik = wspolny.wynik || `/wynik/${wyniki[0]?.id}/0`;
+  const wynik = wspolny.wynik || await policz(serwer, '5.4-przeciecie-srednich');
   const ekrany = [
     ['strategie', '#/strategie/5.4-przeciecie-srednich', '#nazwa'], ['test', '#/test', '#start'], ['wynik', `#${wynik}`, '.wirtualna tbody td button'],
     ['wyniki', '#/wynik', '#lista-wynikow'], ['porownanie', '#/porownanie', 'input[id^="por-2"]'], ['dane', '#/dane', '#dane-probne'],

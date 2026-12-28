@@ -7,7 +7,6 @@ at 17:00 New York time.
 from __future__ import annotations
 
 import datetime as dt
-from functools import lru_cache
 
 import numpy as np
 
@@ -136,21 +135,17 @@ def ostatni_roboczy_londyn(rok: int, miesiac: int) -> dt.date:
     return d
 
 
-@lru_cache(4)
-def _wszystkie(kalendarz: str) -> np.ndarray:
-    lata = range(1999, 2060)
-    if kalendarz == "roboczy":
-        wolne = {numer(d) for r in lata for d in swieta_target(r)}
-        n = np.arange(numer(dt.date(lata[0], 1, 1)), numer(dt.date(lata[-1], 12, 31)) + 1)
-        return n[((n + 3) % 7 < 5) & ~np.isin(n, list(wolne))]
-    if kalendarz == "koniec_miesiaca":
-        return np.array([numer(ostatni_roboczy_londyn(r, m)) for r in lata for m in range(1, 13)])
-    return np.array([numer(d) for d in {"fed": FED, "ebc": EBC}[kalendarz]])
-
-
 def dni(kalendarz: str, od: int, do: int) -> np.ndarray:
     """Days of a calendar from `od` to `do`, both included."""
-    w = _wszystkie(kalendarz)
+    lata = range((ZERO + od * DZIEN).year, (ZERO + do * DZIEN).year + 1)
+    if kalendarz == "roboczy":
+        wolne = {numer(d) for r in lata for d in swieta_target(r)}
+        n = np.arange(od, do + 1)
+        return n[((n + 3) % 7 < 5) & ~np.isin(n, list(wolne))]
+    if kalendarz == "koniec_miesiaca":
+        w = np.array([numer(ostatni_roboczy_londyn(r, m)) for r in lata for m in range(1, 13)], np.int64)
+    else:
+        w = np.array([numer(d) for d in {"fed": FED, "ebc": EBC}[kalendarz]])
     return w[(w >= od) & (w <= do)]
 
 

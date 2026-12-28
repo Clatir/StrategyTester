@@ -46,9 +46,12 @@ export function guzikFolderu(co, napis = 'Otwórz folder') {
 /** The reason in plain words and what can be done about it. */
 export function ramkaBledu(e, { ponow, wstep, folder = 'dziennik' } = {}) {
   const brakProgramu = e?.status === 0;
+  zglosBlad(e);
   return el('div', { class: 'ramka-bledu', role: 'alert' },
     wstep ? el('p', {}, wstep) : null,
-    el('p', { class: 'blad' }, e?.message || String(e)),
+    // the words of the browser are for the log and for „Kopiuj szczegóły”, not for the reader
+    e instanceof BladApi ? el('p', { class: 'blad' }, e.message)
+      : [el('p', { class: 'blad' }, 'Błąd jest w samym programie, nie w Twoich ustawieniach.'), el('p', { class: 'maly cichy' }, 'W dzienniku: ', el('code', {}, e?.message || String(e)))],
     el('div', { class: 'przyciski' },
       ponow ? el('button', { type: 'button', onclick: raz(ponow) }, 'Spróbuj ponownie') : null,
       el('button', { type: 'button', class: 'maly', onclick: (z) => kopiuj(opis(e), z.currentTarget) }, 'Kopiuj szczegóły'),

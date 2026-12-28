@@ -94,14 +94,14 @@ def kalibracja(a: argparse.Namespace) -> int:
 
     tryb = "zepsuta" if a.zepsuta else "przewaga" if a.przewaga else "szum"
     z_kosztami = not (a.bez_kosztow or a.zepsuta)
-    tryb += "" if z_kosztami else "_bez_kosztow"
+    tryb += ("" if z_kosztami else "_bez_kosztow") + ("_wklad" if a.wklad else "")
 
     def postep(i: int, n: int) -> None:
         if i % 10 == 0 or i == n:
             print(f"{i}/{n}", flush=True)
 
     plik = sciezki.wyniki() / "kalibracja" / f"{tryb}.jsonl"
-    w = policz(a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta)
+    w = policz(a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta, a.wklad)
     _zapisz(f"kalibracja/{tryb}.json", json.dumps(w, ensure_ascii=False, indent=1))
     print(json.dumps(w, ensure_ascii=False, indent=1))
     print(f"Dane syntetyczne. Zestawy z werdyktem „Obiecująca”: {w['z_obiecujaca']:.1%} z {w['zestawy']}.")
@@ -211,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument(
         "--zepsuta", action="store_true", help="wybór wariantu widzi okno testu; to musi zostać wykryte"
     )
+    x.add_argument("--wklad", action="store_true", help="sprawdź też ocenę wkładu klocków, dużo wolniej")
     x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
     x.set_defaults(f=kalibracja)
     x = pod.add_parser("badanie", help="całe badanie według zamrożonego protokołu")

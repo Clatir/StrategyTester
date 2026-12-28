@@ -309,7 +309,8 @@ def _adx(h: np.ndarray, l: np.ndarray, c: np.ndarray, n: int) -> tuple[np.ndarra
     """ADX, +DI and -DI by Wilder. NaN before enough candles are known and when nothing has moved."""
     if not len(c):
         return np.empty(0), np.empty(0), np.empty(0)
-    gora, dol = np.diff(h, prepend=h[:1]), -np.diff(l, prepend=l[:1])
+    # Rounded, so that a candle that goes equally far both ways shows no direction.
+    gora, dol = np.diff(h, prepend=h[:1]).round(MIEJSCA), -np.diff(l, prepend=l[:1]).round(MIEJSCA)
     pc = np.r_[c[:1], c[:-1]]
     tr = _wilder(np.maximum(h, pc) - np.minimum(l, pc), n, 1)
     tr[tr < EPS] = np.nan

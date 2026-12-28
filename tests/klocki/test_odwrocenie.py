@@ -376,6 +376,14 @@ def test_adx_z_definicji(losowe):
         assert np.allclose(x, y, atol=1e-7, equal_nan=True)
 
 
+def test_rowne_wyjscie_w_obie_strony_nie_ma_kierunku():
+    """Both ends move by 1.5 pips, which in floats are not the same number. Wilder counts neither."""
+    c = 1.2
+    h, l = (np.array([c + k * x for x in (0.0010, 0.00115)]).round(5) for k in (1, -1))
+    assert h[1] - h[0] != l[0] - l[1]
+    assert [x[1] for x in odwrocenie._adx(h, l, np.array([c, c]), 1)[1:]] == [0, 0]
+
+
 def test_sila_trendu(losowe):
     s = zloz(losowe, "H1")
     a, dp, dm = _adx(s.h, s.l, s.c, 14)

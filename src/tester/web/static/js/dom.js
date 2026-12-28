@@ -120,3 +120,10 @@ export function potwierdz(tytul, tekst, tak) {
     d.addEventListener('close', () => gotowe(odp));
   });
 }
+
+/** Scrolls a list with its own scrollbar, never the page, until the element is seen. */
+export function wWidoku(lista, element) {
+  if (!lista || !element) return;
+  const [a, b] = [lista, element].map((x) => x.getBoundingClientRect());
+  if (b.top < a.top || b.bottom > a.bottom) lista.scrollTop += b.top - a.top - a.height / 3;
+}

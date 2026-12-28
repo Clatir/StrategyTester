@@ -96,6 +96,9 @@ def test_sklejanie_nie_otwiera_drugiej_pozycji_na_tej_samej_parze():
     a, b = tab([10, 90], [1, 1], trwa=30), tab([95, 110, 150], [2, 2, 2], trwa=5)
     x = sklej([a, b], [(0, 95), (95, 1000)], [0, 1])
     assert x["wejscie_t"].tolist() == [10, 90, 150] and x["wariant"].tolist() == [0, 0, 1]
+    # The same variant may turn its position in the very minute in which it closes the old one.
+    c = tab([10, 90, 120], [1, 1, 1], trwa=30)
+    assert len(sklej([c], [(0, 95), (95, 1000)], [0, 0])["r"]) == 3
     inna = tab([95, 110, 150], [2, 2, 2], para="AUDUSD", trwa=5)
     assert len(sklej([a, inna], [(0, 95), (95, 1000)], [0, 1])["r"]) == 5
 
@@ -207,6 +210,42 @@ def test_wyniki_czesciowe_bez_wpisu_w_liczniku_licza_sie_od_nowa(wynik, ustawien
     assert pusty.proby() == w["proby"]
 
 
+def test_wyniki_czesciowe_sprzed_zmiany_zasad_licza_sie_od_nowa(wynik, ustawienia, tmp_path, monkeypatch):
+    """The counter knows these rules, but as they were in older code. They have to get a new entry."""
+    badane, _, _, f = wynik
+    licz = Licznik(tmp_path)
+    with monkeypatch.context() as m:
+        m.setattr("tester.licznik.skrot_zasad", lambda klocki: "stary kod")
+        zbadaj(badane, ustawienia, Liczenie(ustawienia, zrodlo, licznik=licz, dane="syntetyczne"))
+    assert not licz.policzona(badane[0].warianty[0])
+    gotowe = Liczenie(ustawienia, zrodlo, licznik=licz, dane="syntetyczne", folder=f / "czesciowe")
+    zbadaj(badane, ustawienia, gotowe)
+    assert licz.policzona(badane[0].warianty[0])
+
+
+def test_po_wznowieniu_wpis_obejmuje_wszystkie_pary(ustawienia, tmp_path):
+    def policz():
+        licz = Licznik(tmp_path)
+        zbadaj([rozwin(definicja(), [])], ustawienia,
+               Liczenie(ustawienia, zrodlo, licznik=licz, dane="syntetyczne", folder=tmp_path / "czesciowe"))  # fmt: skip
+        return [x["wynik"] for x in licz.wpisy() if x["typ"] == "koniec"]
+
+    calosc = policz()
+    for p in (tmp_path / "czesciowe").glob("EURUSD-*"):  # stopped before this pair was saved
+        p.unlink()
+    assert policz() == calosc * 2
+
+
+def test_godzina_o_innej_zmiennosci_nie_wygrywa_szczesciem():
+    """Lucky at a lively hour: far above the means of quiet hours, but only 1.2 of its own errors."""
+    g = np.random.default_rng(1)
+    moje = np.tile([1.06, -0.94], 200)
+    x = g.normal(0, 0.3, (400, 1000))
+    los = [{"suma": x.sum(0), "kwadraty": (x**2).sum(0), "n": np.full(1000, 400)}]
+    assert badanie._losowe(moje, los, False)["lepsza_od"] > 99
+    assert 80 < badanie._losowe(moje, los, True)["lepsza_od"] < 95
+
+
 def test_blad_w_wersji_bez_klocka_wychodzi_przed_licznikiem(ustawienia, tmp_path, monkeypatch):
     licz = Liczenie(ustawienia, zrodlo, licznik=Licznik(tmp_path), dane="syntetyczne")
     monkeypatch.setattr(badanie, "bez_klocka", lambda *_: {"format": 1})
@@ -270,6 +309,9 @@ def test_serie_strat_i_czas_bez_szczytu():
     assert ocena.serie(t, 0, 365.25 * dzien) == {
         "straty": 3, "naraz": 3, "na_miesiac": 0.5, "bez_szczytu_dni": 315,
     }  # fmt: skip
+    # Opened and closed within one minute next to another open position: two at once.
+    krotka = {"r": np.zeros(2), "wejscie_t": np.array([100, 160]), "wyjscie_t": np.array([400, 160])}
+    assert ocena.serie(krotka, 0, dzien)["naraz"] == 2
     # Never above zero: waiting for the first high lasts from the beginning.
     assert (
         ocena.serie(
@@ -300,18 +342,21 @@ def test_pozniejsze_wejscie_i_najgorszy_sl(wynik, ustawienia):
         assert x["koszty"]["sl_najgorzej"] < x["srednia"]
         assert x["obsuniecie_mozliwe"]["p95"] > x["obsuniecie_mozliwe"]["mediana"] > 0
         assert x["ustawienia"]["ile"] == len(x["warianty"])
+        assert x["prog_przerwania"] > 0 and x["seriami"]["od"] < x["srednia"] < x["seriami"]["do"]
+        assert x["sciagniete"] is None and x["na_granicy"] is False
     wpisy = [y for y in licz.licznik.wpisy() if y["typ"] == "start" and y["rodzaj"] == "opoznienie"]
     assert {y["opoznienie"] for y in wpisy} == {5, 15, 60}
 
 
-def test_opoznienie_przesuwa_wejscie_a_za_dlugie_wygasa(wynik, ustawienia):
+def test_opoznienie_przesuwa_wejscie_takze_poza_waznosc_sygnalu(wynik, ustawienia):
     from tester.przebieg import policz_pare
     from tester.strategia import wczytaj
 
     s, m1 = wczytaj(wynik[0][0].warianty[0]), zrodlo("EURUSD")
-    plany = {m: policz_pare(s, m1, ustawienia.koszty, straznik=False, opoznienie=m) for m in (0, 15, 100_000)}
-    a, b, c = (plany[m].transakcje for m in (0, 15, 100_000))
-    assert len(c) == 0 and c.odrzucone["wygasło"] + c.odrzucone["SL przed wejściem"] > 0
+    plany = {m: policz_pare(s, m1, ustawienia.koszty, straznik=False, opoznienie=m) for m in (0, 15, 300)}
+    a, b, c = (plany[m].transakcje for m in (0, 15, 300))
+    # Longer than the validity of 4 hours: the question is about being late, not about expiry.
+    assert len(c) > 50 and c.odrzucone["wygasło"] < 0.05 * len(a)
     wspolne, i, j = np.intersect1d(a.zlecenie, b.zlecenie, return_indices=True)
     rynkowe = np.isnan(plany[0].plan.zlecenia.limit[wspolne])
     assert rynkowe.any() and (b.wejscie_t[j] >= a.wejscie_t[i]).all()
@@ -366,6 +411,22 @@ def test_podzial_wedlug_sesji_dnia_powodu_i_wielkosci_sl():
         ("10–20 spreadów", 1),
         ("ponad 20 spreadów", 1),
     ]
+
+
+def test_szansa_potwierdzenia_w_sejfie():
+    x = ocena.szansa_w_sejfie(niep(0.12, 0.03, 0.21, 0.001), 270 / 900)
+    assert (x["przewaga"], x["bez_przewagi"]) == (
+        pytest.approx(0.717, abs=0.001),
+        pytest.approx(0.354, abs=0.001),
+    )
+    assert ocena.szansa_w_sejfie(niep(None, None, None, 1.0), 0.3) is None
+
+
+def test_wynik_na_tle_pozostalych():
+    x = [niep(s, s - 0.196, s + 0.196, 0.1) for s in (0.0, 0.1, 0.2, 0.5, 0.2)]
+    y = ocena.sciagniete(x, [500] * 5)
+    assert y[3] < 0.5 and y[0] > 0 and y[2] == pytest.approx(0.2)
+    assert ocena.sciagniete(x, [500] * 4 + [50]) == [None] * 5  # too few to say what is usual
 
 
 def test_werdykt_z_sejfu():

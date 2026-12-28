@@ -24,6 +24,7 @@ from .narzedzia import BUFOR, EPS, atr, odmien, swingi
 NURT = "Płynność i struktura (ICT)"
 SPREAD_OD, SPREAD_DO = 1425, 60  # 16:45 and 18:00 in minutes after 17:00 New York
 PRZERWA = 1800  # a longer pause between two minutes is a gap in trading, not a move
+DOBA = 86400  # compiled code may not take constants from modules that are not compiled
 SESJE = 4  # the low of the last n days has to be at least this many sessions old
 ZAPAS_POWROTU = 5  # pips beyond the level at which a return on price counts
 AZJA_OD, AZJA_DO, AZJA_MIN = 180, 420, 120  # 20:00, 00:00 and the fewest minutes that make a range
@@ -133,10 +134,6 @@ def _z_dosc_dalekim_sl(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, p: dict) -> Z
     blisko = odleglosc < p["min_sl"] * m1.pip - EPS
     z.pominiete["za bliski SL"] = int(blisko.sum())
     return z.wybierz(~np.isnan(z.sl) & ~blisko)
-
-
-def _kolejnosc(znane: np.ndarray, k: np.ndarray) -> np.ndarray:
-    return np.lexsort((np.arange(len(znane)), -k, znane))
 
 
 # --- sweeps ---
@@ -281,7 +278,7 @@ def _powrot_ceny(t, x, y, spokojna, a, od, do, poziom, maks, min_gl, k, zapas):
     """
     e = a
     for i in range(a, len(t)):
-        if t[i] >= do or (do == NIGDY and t[i] - t[a] >= czas.DOBA):
+        if t[i] >= do or (do == NIGDY and t[i] - t[a] >= DOBA):
             break
         if not spokojna[i]:
             continue
@@ -661,8 +658,8 @@ POWROTY = (
     ("nastepny_dzien", f"dzień zamyka się za poziomem, a następnego cena wraca o ponad {ZAPAS_POWROTU} pipsów"),
 )  # fmt: skip
 MIN_SL = Parametr(
-    "min_sl", "Najbliższy SL", 10, 0, 200, jednostka="pipsów",
-    podpowiedz="Pomija układy, w których SL wypada bliżej. Większa wartość to mniej transakcji i mniejszy udział kosztów.",
+    "min_sl", "Najbliższy dozwolony SL", 10, 0, 200, jednostka="pipsów",
+    podpowiedz="Pomija układy z bliższym SL, także gdy klocek jest kontekstem. Większa wartość to mniej transakcji i mniejszy udział kosztów.",
 )  # fmt: skip
 KORPUS = Parametr(
     "korpus", "Korpus silnej świecy co najmniej", 1.0, 0, 5, 0.1, jednostka="× ATR(14)",
@@ -683,6 +680,10 @@ def _sprawdz_wymiatanie(p: dict) -> None:
         )
 
 
+def _ile(n: int, jeden: str, kilka: str, wiele: str) -> str:
+    return f"{n} {odmien(n, jeden, kilka, wiele)}"
+
+
 def _opis_wymiatania(p: dict) -> str:
     poziom = {
         "dzien": "dołek poprzedniego dnia", "asia": "dołek zakresu z godzin 20:00–00:00 NY",
@@ -690,44 +691,44 @@ def _opis_wymiatania(p: dict) -> str:
         "n_dni": f"dołek z {p['dni']} dni, sprzed co najmniej {SESJE} sesji,",
     }[p["zrodlo"]]  # fmt: skip
     powrot = {
-        "zamkniecie": f"i najpóźniej w {p['swiec']}. świecy zamyka się z powrotem nad nim",
-        "cena": f"i tego samego dnia wraca ponad {ZAPAS_POWROTU} pipsów nad niego",
-        "nastepny_dzien": f", dzień zamyka się pod nim, a następnego dnia cena wraca ponad {ZAPAS_POWROTU} pipsów nad niego",
+        "zamkniecie": f" i najpóźniej w {p['swiec']}. świecy zamyka się z powrotem nad nim",
+        "cena": f" i tego samego dnia wraca ponad {ZAPAS_POWROTU} pipsów nad niego",
+        "nastepny_dzien": f", dzień zamyka się pod nim, a następnego cena wraca ponad {ZAPAS_POWROTU} pipsów nad niego",
     }[p["powrot"]]
-    glebokosc = f"o co najmniej {p['min_gl']:g} {odmien(int(p['min_gl']), 'pips', 'pipsy', 'pipsów')} i najwyżej {p['maks_gl']:g} × ATR(14) z D"
-    filtr = (
-        " (wczoraj otwarcie przy szczycie i zamknięcie przy dołku dnia)" if p["wczoraj"] == "80_20" else ""
-    )
-    dawno = "" if p["aktywne"] == 24 else f", nie dawniej niż {p['aktywne']} godz. temu"
-    return f"cena schodzi pod {poziom} {glebokosc} {powrot}{filtr}{dawno}; dla short szczyt".replace(
-        " ,", ","
+    od = f"{p['min_gl']:g} {odmien(int(p['min_gl']), 'pips', 'pipsy', 'pipsów')}"
+    filtr = ", a wczoraj szła prosto od szczytu do dołka dnia (80–20)" if p["wczoraj"] == "80_20" else ""
+    dawno = f", nie dawniej niż {_ile(p['aktywne'], 'godzinę', 'godziny', 'godzin')} temu"
+    return (
+        f"cena schodzi pod {poziom} o co najmniej {od} i najwyżej {p['maks_gl']:g} × ATR(14) z D{powrot}"
+        f"{filtr}{'' if p['aktywne'] == 24 else dawno} (dla short szczyt)"
     )
 
 
 def _opis_luki(p: dict) -> str:
-    luka = f"luki z trzech świec (FVG; korpus środkowej co najmniej {p['korpus']:g} × ATR(14), luka co najmniej {p['wysokosc']:g} × ATR(14))"
-    jak = {
-        "krawedz": "cena wraca do bliższej krawędzi", "srodek": "cena wraca do połowy",
-        "zamkniecie": "świeca dotyka i zamyka się przed bliższą krawędzią",
+    przed, po = {
+        "krawedz": ("cena wraca do bliższej krawędzi", ""), "srodek": ("cena wraca do połowy", ""),
+        "zamkniecie": ("świeca dotyka", " i zamyka się z powrotem przed nią"),
     }[p["wejscie"]]  # fmt: skip
-    ktora = (
+    od_kiedy = "zamknięciu, które przebiło ją" if p["rodzaj"] == "odwrocona" else "jej powstaniu"
+    return (
+        f"{przed} luki z trzech świec (FVG; korpus środkowej co najmniej {p['korpus']:g} × ATR(14), luka co najmniej "
+        f"{p['wysokosc']:g} × ATR(14)){po}, najpóźniej {_ile(p['waznosc'], 'świecę', 'świece', 'świec')} po {od_kiedy} "
         "w stronę transakcji"
-        if p["rodzaj"] == "zwykla"
-        else "przeciwnej, którą wcześniej przebiło zamknięcie"
     )
-    return f"{jak} {luka} {ktora}, najpóźniej {p['waznosc']} {odmien(p['waznosc'], 'świecę', 'świece', 'świec')} po jej powstaniu"
 
 
 def _opis_struktury(p: dict) -> str:
-    if p["rodzaj"] == "mss":
-        co = f"świeca zamyka się nad ostatnim szczytem sprzed dołka ruchu, najpóźniej {p['okno']} {odmien(p['okno'], 'świecę', 'świece', 'świec')} po dołku (zmiana struktury, MSS)"
-    else:
-        co = "świeca zamyka się nad ostatnim potwierdzonym szczytem (przełamanie struktury, BOS)"
-    powrot = {
-        "zamkniecie": "", "luka": ", a potem cena wraca do luki, którą ten ruch zostawił",
-        "srodek": ", a potem cena wraca do połowy luki, którą ten ruch zostawił",
-    }[p["wejscie"]]  # fmt: skip
-    return f"{co}, z korpusem co najmniej {p['korpus']:g} × ATR(14){powrot}; dla short odwrotnie"
+    ktory = (
+        f"szczytem sprzed dołka ruchu, najpóźniej {_ile(p['okno'], 'świecę', 'świece', 'świec')} po dołku (zmiana struktury, MSS)"
+        if p["rodzaj"] == "mss"
+        else "potwierdzonym szczytem (przełamanie struktury, BOS)"
+    )
+    luka = {"zamkniecie": "", "luka": "luki", "srodek": "połowy luki"}[p["wejscie"]]
+    return (
+        f"świeca z korpusem co najmniej {p['korpus']:g} × ATR(14) zamyka się nad ostatnim {ktory}"
+        + (f", a potem cena wraca do {luka}, którą zostawił ten ruch" if luka else "")
+        + " (dla short odwrotnie)"
+    )
 
 
 def _opis_bloku(p: dict) -> str:
@@ -736,10 +737,15 @@ def _opis_bloku(p: dict) -> str:
         if p["wybor"] == "przeciwna"
         else "świecy z początkiem ruchu"
     )
-    jak = "cena wraca do bloku zleceń" if p["wejscie"] == "krawedz" else "cena wraca do połowy bloku zleceń"
     z_luka = " i zostawił lukę" if p["luka"] == "tak" else ""
-    druga = "" if p["rodzaj"] == "zwykly" else ", po zamknięciu za tym blokiem, w drugą stronę"
-    return f"{jak}, czyli {ktora}, który przełamał strukturę{z_luka} (korpus co najmniej {p['korpus']:g} × ATR(14)){druga}"
+    przebity = (
+        ", po zamknięciu za tym blokiem, które odwróciło jego kierunek" if p["rodzaj"] == "przelamany" else ""
+    )
+    return (
+        f"cena wraca do {'połowy ' if p['wejscie'] == 'srodek' else ''}bloku zleceń, czyli {ktora}, który przełamał "
+        f"strukturę{z_luka} (korpus przełamania co najmniej {p['korpus']:g} × ATR(14)){przebity}, najpóźniej "
+        f"{_ile(p['waznosc'], 'świecę', 'świece', 'świec')} później"
+    )
 
 
 zarejestruj(Klocek(

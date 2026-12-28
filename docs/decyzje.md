@@ -86,7 +86,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T29** (27.12.2026) Deflated Sharpe Ratio liczony jest z tygodniowych sum R i stoi obok werdyktu, ale o nim nie decyduje. | próg DSR w werdykcie | Specyfikacja wymienia warunki werdyktu i DSR wśród nich nie ma. | `statystyka.dsr`.
 
-**T30** (28.12.2026) Losowa strategia przesuwa wszystkie transakcje jednego tygodnia o tę samą liczbę tygodni, wspólną dla wszystkich par, i zamyka się na prawdziwy warunek wyjścia. Gdy strategia ma kontekst, minuta jest losowana z minut tej samej godziny, w których kontekst był spełniony. Uzupełnia T26. | losowanie każdej transakcji osobno; czas trwania skopiowany z prawdziwej | Ten sam pomysł otwarty na dwóch parach to jeden zakład, a osobne losowanie robiło z niego dwa i zwężało porównanie. | `silnik/losowe.py`.
+**T30** (28.12.2026) Losowa strategia przesuwa wszystkie transakcje jednego tygodnia o tę samą liczbę tygodni, wspólną dla wszystkich par, i zamyka się na prawdziwy warunek wyjścia. Przy wkładzie sygnału, i tylko tam, minuta jest losowana z minut tej samej godziny, w których kontekst był spełniony. Uzupełnia T26. | losowanie każdej transakcji osobno; czas trwania skopiowany z prawdziwej | Ten sam pomysł otwarty na dwóch parach to jeden zakład, a osobne losowanie robiło z niego dwa i zwężało porównanie. | `silnik/losowe.py`.
 
 **T31** (28.12.2026) Wkład klocka wymaga co najmniej 30 transakcji po obu stronach i jest sprawdzany także bez kosztów. Bez sygnału zaczyna potwierdzenie z najwyższego interwału, a przy remisie rozstrzyga treść warunku, nie kolejność. Uzupełnia T27. | sama różnica po kosztach | Klocek, który tylko odsuwa SL, płaci mniej w R za ten sam spread i wyglądałby na pomocny. | `ocena.wklad`, `strategia.bez_klocka`.
 
@@ -100,7 +100,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T36** (28.12.2026) Obok werdyktu raport podaje: obsunięcie możliwe przy innej kolejności tygodni, wynik przy wejściu 5, 15 i 60 minut później, wynik przy SL po najgorszej cenie minuty, medianę wariantów i to, skąd pochodzi wynik. Żadna z tych liczb nie zmienia werdyktu. | dołożyć progi | Progi dla nich byłyby dowolne, a każdy dodatkowy warunek to kolejne miejsce na przypadek. | `ocena.py`, `statystyka.mozliwe_obsuniecie`.
 
-**T37** (28.12.2026) Strategia, która jest samą godziną, jest porównywana z tą samą regułą o innych godzinach i takim samym czasie trzymania. | te same godziny, inne dni | Przy tych samych godzinach losowa strategia byłaby kopią badanej. | `silnik/losowe.py`, `Klocek.zegar`.
+**T37** (28.12.2026) Strategia, która jest samą godziną, jest porównywana z tą samą regułą o innych godzinach i takim samym czasie trzymania. | te same godziny, inne dni | Przy tych samych godzinach losowa strategia byłaby kopią badanej. Średnie są dzielone przez swój błąd, bo o ruchliwej godzinie sam przypadek daje większe liczby niż o spokojnej. | `silnik/losowe.py`, `badanie._losowe`, `Klocek.zegar`.
 
 **T38** (28.12.2026) Próba z celowo zepsutą metodą ma tyle samo zestawów co próba na szumie (200). | 50 zestawów | Na 24 zestawach podglądanie przyszłości pozostało niezauważone, bo zawyża wynik tylko o ok. 0,01R. | `kalibracja.py`, `docs/moduly/badanie.md`.
 
@@ -109,3 +109,15 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T40** (28.12.2026) Strategia 7.16 gra domyślnie EURUSD, EURGBP i EURAUD, a sam EURUSD jest wariantem. | tylko EURUSD | Decyzji EBC jest ok. 8 w roku, więc jedna para dałaby mniej niż 100 transakcji i werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.16-po-decyzji-ebc.json`.
 
 **T41** (28.12.2026) Daty decyzji Fed i EBC są wpisane na stałe do końca 2026 roku. Do 2023 potwierdza je skok ceny w chwili ogłoszenia, późniejszych nie sprawdzono na cenach, bo leżą w sejfie. Stron banków środowisko nie przepuszcza. | pobierać kalendarz z sieci | Źródło w sieci może zmienić daty po badaniu, a wtedy wynik przestałby być powtarzalny. | `klocki/kalendarz_dane.py`.
+
+**T42** (28.12.2026) Gdy sygnał pasuje w obie strony, a kontekst nie wskazuje kierunku, rozstrzyga rzut monetą zależny tylko od chwili sygnału. | zawsze long | Strategia 7.17 bez momentum kupowałaby w każdym tygodniu, więc wkład momentum byłby różnicą wobec „zawsze long”. | `Klocek.obie_strony`, `strategia._moneta`.
+
+**T43** (28.12.2026) Strategia 7.8 gra domyślnie 10% najmniejszych i 10% największych luk, a 5% i 15% są wariantami. | 5% | Przy 5% pięć par daje razem 126 zleceń w całym okresie, więc w latach testu zabrakłoby 100 transakcji. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.8-luka-weekendowa.json`.
+
+**T44** (28.12.2026) Strategie 8.1–8.8 (MACD, Supertrend, Keltner, Ichimoku, Stochastic, SAR, RSI(2), seria świec) są w programie, ale nie w badaniu. | badać wszystkie | Każda strategia na liście podnosi próg dla pozostałych. Zasady tych ośmiu są bliskie strategiom, które już są na liście: trend, wybicie i powrót do średniej. | `strategie/badanie.json`, `docs/przeglad.md`.
+
+**T45** (28.12.2026) Przedział i wartość p liczy 100 000 losowań tygodni, a nie 10 000. | 10 000 | Przy 27 strategiach o najlepszej decyduje ok. 0,1% losowań. Z 10 000 ten sam wynik dawał po poprawce p od 0,005 do 0,054, zależnie od ziarna. Raport oznacza wynik leżący na granicy 5%. | `statystyka.PROBKI`, `statystyka.blad_p`.
+
+**T46** (28.12.2026) Obok werdyktu są jeszcze: próg „kiedy przestać” (spadek, który zdrowej strategii zdarza się w jednym roku na 20), wynik na tle pozostałych strategii, przedział liczony seriami tygodni i, przed otwarciem sejfu, szansa, że sejf potwierdzi przewagę. | zmienić warunki werdyktu | Warunki werdyktu podaje zlecenie. Te liczby mówią, ile werdykt jest wart. | `statystyka.py`, `ocena.py`, `docs/przeglad.md`.
+
+**T47** (28.12.2026) Reguła sejfu zostaje dosłownie ze zlecenia: wynik ma się zmieścić w przedziale z testu. | usunąć górną granicę | Według naszych symulacji ta reguła odrzuca 5–18% prawdziwych przewag tylko dlatego, że w sejfie zarobiły za dużo. To jednak zmiana zdania właściciela, więc raport podaje szansę potwierdzenia, a sama reguła czeka na jego decyzję. | `ocena.werdykt_z_sejfu`, `ocena.szansa_w_sejfie`.

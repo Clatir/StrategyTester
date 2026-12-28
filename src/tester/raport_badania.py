@@ -171,6 +171,27 @@ def _strategia(s: dict) -> str:
         zdania.append(
             f"Największe obsunięcie w historii: {_u(s['obsuniecie'])}R. Przy innej kolejności tygodni w 95 na 100 przypadków nie przekracza {_u(m['p95'])}R."
         )
+    if s.get("prog_przerwania"):
+        zdania.append(
+            f"Kiedy przestać: w ciągu roku spadek większy niż {_u(s['prog_przerwania'])}R zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa."
+        )
+    if s.get("sciagniete") is not None:
+        zdania.append(
+            f"Najlepsze wyniki są zwykle po części szczęściem. Patrząc na wszystkie badane strategie, rozsądniej spodziewać się {r(s['sciagniete'])} niż {r(s['srednia'])}."
+            if s["srednia"] > s["sciagniete"] else f"Po uwzględnieniu wyników pozostałych strategii: {r(s['sciagniete'])}."
+        )  # fmt: skip
+    if (y := s.get("seriami")) and (p["od"] or 0) > 0 >= (y["od"] or 0):
+        zdania.append(
+            f"Dobre i złe tygodnie chodzą tu seriami. Po uwzględnieniu tego przedział to {_przedzial(y)}, więc wynik przestaje być wyraźny."
+        )
+    if s.get("na_granicy"):
+        zdania.append(
+            "Wartość p po poprawce leży na granicy 5%: inne losowanie próbek mogłoby zmienić werdykt."
+        )
+    if y := s.get("szansa_w_sejfie"):
+        zdania.append(
+            f"Sejf: jeśli przewaga jest prawdziwa i się nie zmieniła, potwierdzi ją w {_u(100 * y['przewaga'], 0)} przypadkach na 100. Strategia bez przewagi przeszłaby w {_u(100 * y['bez_przewagi'], 0)}."
+        )
     if s["losowe"]["lepsza_od"] is not None:
         zdania.append(
             f"Lepsza od {_u(s['losowe']['lepsza_od'])}% losowych strategii, które dały średnio {r(s['losowe']['srednia'])}."

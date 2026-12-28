@@ -68,11 +68,25 @@ def _inne_tygodnie(t: np.ndarray, od: int, do: int, ile: int, ziarno: int) -> np
 DOBA_OD, DOBA_DO = 60, 1380
 
 
-def _inna_godzina(cel: np.ndarray, plan: np.ndarray, ziarno: int) -> np.ndarray:
+def _ostatnia_minuta(wy: Wyjscia) -> int:
+    """Latest minute of the FX day to enter and still be held as long as the strategy would.
+
+    Taken from the hours of the strategy, not from the trades of one pair, so that all pairs share it. A
+    position not closed at an hour, or held for more than a day, may start at any minute: SL, TP and
+    Friday close it like the original.
+    """
+    najdluzej = 0
+    for stan in (wy.long, wy.short):
+        otwarcia = wy.znane[stan]
+        j = np.searchsorted(otwarcia, wy.znane[~stan])
+        jest = j < len(otwarcia)
+        najdluzej = max(najdluzej, int((otwarcia[j[jest]] - wy.znane[~stan][jest]).max(initial=0)))
+    ostatnia = DOBA_DO - najdluzej // 60
+    return ostatnia if najdluzej and ostatnia > DOBA_OD else DOBA_DO
+
+
+def _inna_godzina(cel: np.ndarray, ostatnia: int, ziarno: int) -> np.ndarray:
     """The same days, but every random strategy has its own hour, common to all its trades and pairs."""
-    ostatnia = DOBA_DO - int(plan.max()) // 60
-    if ostatnia <= DOBA_OD:
-        return cel  # held for a whole day: there is no other hour to compare with
     minuta = np.random.default_rng([ziarno, 1]).integers(DOBA_OD, ostatnia, cel.shape[1])
     doba = (cel + czas.PRZESUNIECIE_DOBY) // czas.DOBA
     return doba * czas.DOBA - czas.PRZESUNIECIE_DOBY + minuta * 60
@@ -136,17 +150,18 @@ def losowe(
     godz = np.zeros(len(d), np.int64) if zegar else tasma.minuta // 60
     maks = np.full(len(x), MAKS_CZAS)
     if zegar:
-        maks, wyjscia = _planowany_czas(x, wyjscia), Wyjscia.brak()
+        ostatnia, maks = _ostatnia_minuta(wyjscia), _planowany_czas(x, wyjscia)
+        wyjscia = Wyjscia.brak()
         if maski is not None:
             w_dobie = (tasma.minuta - 17 * 60) % 1440
-            wolno &= (w_dobie >= DOBA_OD) & (w_dobie < DOBA_DO - int(maks.max()) // 60)
+            wolno &= (w_dobie >= DOBA_OD) & (w_dobie < ostatnia)
     we = np.searchsorted(d.t, x.wejscie_t)
     minuty = np.empty((len(x), ile), np.int64)
     lok = lokalny(d.t)
     if maski is None:
         cel = _inne_tygodnie(x.wejscie_t, od, do, ile, ziarno)
         if zegar:
-            cel = _inna_godzina(cel, maks, ziarno)
+            cel = _inna_godzina(cel, ostatnia, ziarno)
     else:
         los = np.random.default_rng(ziarno).random((len(x), ile))
     for kier in (1, -1):

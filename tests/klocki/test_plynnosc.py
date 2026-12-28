@@ -401,7 +401,7 @@ def test_blok_zlecen(kier):
     assert z.sl[0] == pytest.approx(1.1 + kier * (-34 * P - 0.1 * a)) and z.niewazne[0] == s.znane[43]
     z = zdarzenia("blok", m1, wejscie="srodek")
     assert z.wybierz(z.kier == kier).limit[0] == cena(-21.5, kier)
-    # A block farther than 5 candles before the low or taller than one ATR is not taken.
+    # The candle that breaks the swing has a body below 3 ATR, so there is no break and no block.
     assert len(zdarzenia("blok", m1, korpus=3)) == 0
 
 
@@ -709,7 +709,7 @@ def test_blok_zgadza_sie_z_wolnym_wzorcem(losowe, wybor):
     [
         ("wymiatanie", "M15", {}),
         ("wymiatanie", "M15", {"zrodlo": "asia"}),
-        ("wymiatanie", "M5", {"zrodlo": "n_dni", "dni": 5, "powrot": "cena", "maks_gl": 5}),
+        ("wymiatanie", "M5", {"zrodlo": "n_dni", "dni": 5, "powrot": "cena", "maks_gl": 5, "min_sl": 0}),
         ("wymiatanie", "H4", {"zrodlo": "swieca"}),
         ("luka", "M15", {}),
         ("struktura", "M5", {"wejscie": "luka", "min_sl": 5}),
@@ -729,3 +729,19 @@ def test_na_innych_interwalach_nic_nie_przychodzi_przed_czasem(losowe, klocek, i
     for t in sorted(chwile):
         obciete = k.zdarzenia(s.pierwsze(int(np.searchsorted(s.znane, t, side="right"))), losowe.do(t), p)
         assert not (obciete.znane > t).any() and pelne.rowne_do(obciete, t), t
+
+
+@pytest.mark.parametrize("minut", [0, 1, 7, 100, 1500, 6000])
+def test_krotkie_dane_nie_przewracaja_klockow(losowe, minut):
+    m1 = losowe.do(OD + minut * 60)
+    for klocek in ("wymiatanie", "luka", "struktura", "blok"):
+        k = REJESTR[klocek]
+        for p in k.parametry:
+            for wartosc, _ in p.opcje or ((p.domyslna, ""),):
+                try:
+                    ustawienia = k.ustawienia({p.klucz: wartosc})
+                except ValueError:
+                    continue  # options that need another source of the level
+                z = k.zdarzenia(zloz(m1, "M15"), m1, ustawienia)
+                assert (z.znane <= m1.wiedza_do).all()
+                assert k.opis(ustawienia) and k.opis_poziomu("sl", ustawienia)

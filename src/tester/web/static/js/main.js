@@ -185,14 +185,15 @@ async function odpytaj() {
     const s = await pobierz('/api/stan');
     if (zamkniety) return;
     const poprzednia = stan?.praca;
+    const bezStanu = !stan && nazwaEkranu; // drawn without knowing even the mode of the program
     stan = s;
     pasek(s);
     pasekPracy(s.praca);
     tytulKarty();
     komunikatProgramu('');
-    if (offline) {
+    if (offline || bezStanu) {
       offline = false;
-      if (ekran.blad) odNowa();
+      if (ekran.blad || bezStanu) odNowa();
     }
     const koniec = poprzednia?.stan === 'trwa' && s.praca.stan !== 'trwa';
     for (const f of sluchacze) f(s.praca, koniec);

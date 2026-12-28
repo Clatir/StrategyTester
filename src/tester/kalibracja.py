@@ -11,7 +11,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from concurrent.futures import as_completed
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 
 import numpy as np
@@ -41,7 +41,10 @@ def _strategia(nazwa: str, kontekst: tuple, sygnal: tuple, **reszta: object) -> 
 
 @lru_cache(1)
 def badane() -> tuple[Badana, ...]:
-    """Busy strategies of four kinds with variants, so that choosing the best one is tested too."""
+    """Busy strategies with variants, so that choosing the best one is tested too.
+
+    The last one is only an hour, because such strategies are compared with random ones in another way.
+    """
     trend = ("trend", "H4", {"szybka": 20, "wolna": 50})
     return (
         rozwin(_strategia("wybicie", trend, ("donchian", "H1")), [{"sygnal.ustawienia.kanal": 40}, {"sygnal.ustawienia.sl_atr": 4}]),
@@ -49,23 +52,37 @@ def badane() -> tuple[Badana, ...]:
         rozwin(_strategia("poziom", ("poziom", "H4"), ("objecie", "H1")), [{"kontekst.0.ustawienia.odbicia": 3}, {"tp": {"typ": "r", "razy": 1}}]),
         rozwin(_strategia("średnie", trend, ("przeciecie", "H1", {"szybka": 10, "wolna": 30})), [{"sygnal.ustawienia.wolna": 50}, {"sygnal.ustawienia.sl_atr": 3}]),
         rozwin(_strategia("rsi", ("poziom", "H4"), ("rsi", "H1", {"prog": 40})), [{"sygnal.ustawienia.prog": 35}, {"sygnal.ustawienia.okres": 7}]),
+        rozwin(_strategia("godzina", ("dzien", "D"), ("pora", "H1")), [{"sygnal.ustawienia.wyjscie_g": 17}, {"sygnal.ustawienia.sl_atr": 2}]),
     )  # fmt: skip
 
 
 def zestaw(
-    ziarno: int, przewaga: bool, z_kosztami: bool, zepsuta: bool = False, ile_losowych: int = 300
+    ziarno: int,
+    przewaga: bool,
+    z_kosztami: bool,
+    zepsuta: bool = False,
+    wklad: bool = False,
+    ile_losowych: int = 300,
 ) -> list[dict]:
     """One set of prices through the whole study. The future guard is tested elsewhere."""
     koszty = Koszty() if z_kosztami else Koszty.zero()
     u = Ustawienia(
-        Zakres(PARY, OD, DO), okna_lat(OD, DO, PIERWSZY_ROK), koszty, ile_losowych, ziarno, wklad=False, straznik=False,
+        Zakres(PARY, OD, DO), okna_lat(OD, DO, PIERWSZY_ROK), koszty, ile_losowych, ziarno, wklad=wklad, straznik=False,
         przerwa=OD - DO if zepsuta else PRZERWA,
     )  # fmt: skip
     w = zbadaj(
         badane(), u, Liczenie(u, Syntetyczne(ziarno, przewaga, OD, DO), licznik=None, dane="syntetyczne")
     )
     pola = ("nazwa", "n", "srednia", "przedzial", "p_holm", "losowe", "werdykt", "dsr")
-    return [{k: x[k] for k in pola} for x in w["strategie"]]
+    return [{**{k: x[k] for k in pola}, "wklad": [y["ocena"] for y in x["wklad"]]} for x in w["strategie"]]
+
+
+WPLYW = ("poprawia wynik", "pogarsza wynik")
+
+
+def _czestosc(ocena_wkladu: str, x: dict) -> float:
+    """Share of blocks judged this way."""
+    return float(np.mean([o == ocena_wkladu for o in x["wklad"]] or [0.0]))
 
 
 def podsumuj(zestawy: list[list[dict]]) -> dict:
@@ -92,6 +109,7 @@ def podsumuj(zestawy: list[list[dict]]) -> dict:
         "obiecujace": {n: sum(x["werdykt"] == ocena.OBIECUJACA for x in s if x["nazwa"] == n) / len(zestawy) for n in dict.fromkeys(x["nazwa"] for x in s)},
         "przedzial_nad_zerem": miara(lambda x: (x["przedzial"]["od"] or -1) > 0),
         "bije_losowe": miara(lambda x: x["losowe"]["lepsza_od"] >= ocena.PROG_LOSOWYCH),
+        **{k: miara(partial(_czestosc, k)) for k in WPLYW},
         "wiecej_niz_losowe": miara(lambda x: x["srednia"] - x["losowe"]["srednia"]),
         "przedzial_pod_zerem": float(np.mean([(x["przedzial"]["do"] or 1) < 0 for x in dosc])) if dosc else None,
         "losowe_sredni_r": float(np.mean([x["losowe"]["srednia"] for x in dosc])) if dosc else None,
@@ -106,10 +124,14 @@ def uwagi(w: dict, *, przewaga: bool, z_kosztami: bool) -> list[str]:
     Without costs noise gives exactly zero, so any gain there is a leak of the future or a comparison
     that is too easy. Costs would hide both.
     """
+    if w["z_dosc_transakcji"] < 0.5 * w["strategie"]:
+        return ["za mało transakcji, żeby cokolwiek sprawdzić"]
     if przewaga:
         return [] if w["z_obiecujaca"] >= 0.8 else ["dodana przewaga nie została znaleziona"]
     u = ["za często „Obiecująca” na szumie"] if w["z_obiecujaca"] > 0.05 else []
-    granice = {"wiecej_niz_losowe": 0.0} if z_kosztami else {"wiecej_niz_losowe": 0.0, "bije_losowe": 0.05, "przedzial_nad_zerem": 0.025}  # fmt: skip
+    granice = {"wiecej_niz_losowe": 0.0, **dict.fromkeys(WPLYW, 0.025)}
+    if not z_kosztami:
+        granice |= {"bije_losowe": 0.05, "przedzial_nad_zerem": 0.025}
     return u + [
         f"{k}: {w[k]['srednia']:.4f} ± {w[k]['blad']:.4f}, a powinno być najwyżej {g}"
         for k, g in granice.items() if w[k]["srednia"] - 3 * w[k]["blad"] > g
@@ -137,6 +159,7 @@ def policz(
     procesy: int | None,
     postep: Callable[[int, int], None],
     zepsuta: bool = False,
+    wklad: bool = False,
 ) -> dict:
     """Runs `ile` sets, keeps each finished one in `plik` and picks up where it stopped."""
     gotowe = {}
@@ -153,7 +176,7 @@ def policz(
     with pula(procesy) as p, plik.open("a", encoding="utf-8") as f:
         if plik.stat().st_size and not plik.read_bytes().endswith(b"\n"):
             f.write("\n")  # an interrupted run left half a line
-        w_toku = {p.submit(zestaw, z, przewaga, z_kosztami, zepsuta): z for z in brak}
+        w_toku = {p.submit(zestaw, z, przewaga, z_kosztami, zepsuta, wklad): z for z in brak}
         for x in as_completed(w_toku):
             gotowe[w_toku[x]] = x.result()
             f.write(json.dumps({"kod": wersja(), "ziarno": w_toku[x], "wynik": x.result()}) + "\n")

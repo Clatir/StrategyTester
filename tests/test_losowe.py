@@ -151,17 +151,22 @@ def test_kontekst_ogranicza_losowe_wejscia(dane, przebieg, monkeypatch):
         assert maski[int(k)][m[i]].all() and len(np.unique(m[i])) > 100
 
 
-def test_strategia_zegarowa_jest_porownywana_z_innymi_godzinami():
-    """At the same hour of another week it would be compared with itself and land in the middle."""
+def zegarowy_swiat():
+    """Falls every day from 2:00 to 8:10 in New York; entries every working day at 2:00."""
     d = bladzenie(OD, 700, 5, krok=0.00005)
     lok = lokalny(d.t)
     m = (lok % 86400) // 60
-    dryf = np.cumsum(np.where((m >= 120) & (m < 490), -2e-6, 0.0))  # falls every day from 2:00 to 8:10
+    dryf = np.cumsum(np.where((m >= 120) & (m < 490), -2e-6, 0.0))
     d = type(d)(**{**d.__dict__, **{k: getattr(d, k) + dryf for k in "ohlc"}})
     robocze = np.unique(lok // 86400)
     robocze = robocze[(robocze + 3) % 7 < 5]
     we = z_lokalnego(robocze * 86400 + 120 * 60)
-    we = we[np.isin(we, d.t)]
+    return d, we[np.isin(we, d.t)]
+
+
+def test_strategia_zegarowa_jest_porownywana_z_innymi_godzinami():
+    """At the same hour of another week it would be compared with itself and land in the middle."""
+    d, we = zegarowy_swiat()
     wy = Wyjscia.stany(
         np.sort(np.r_[we, we + 370 * 60]), np.tile([False, True], len(we)), np.tile([False, True], len(we))
     )
@@ -182,3 +187,32 @@ def test_strategia_zegarowa_jest_porownywana_z_innymi_godzinami():
     ja = x.r.mean()
     assert 0.2 < (zwykle < ja).mean() < 0.8
     assert (inne < ja).mean() > 0.95
+
+
+def test_strategia_zegarowa_bez_godziny_wyjscia_tez():
+    d, we = zegarowy_swiat()
+    zl = Zlecenia.z_listy([
+        {"sygnal": int(t), "wazne_do": int(t) + 300, "kier": -1, "sl_typ": DYSTANS, "sl": 0.0015, "tp_typ": DYSTANS, "tp1": 0.0015}
+        for t in we
+    ])  # fmt: skip
+    k = Koszty()
+    tasma = Tasma.z(d)
+    x = symuluj(tasma, zl, k, Wyjscia.brak(), [])
+    dane = dict(od=OD, do=OD + 700 * 86400, ile=300, ziarno=3, zegar=True)
+    n = len(x)
+    los = losowe(tasma, x, np.ones(n), np.zeros(n, bool), k, Wyjscia.brak(), [], **dane)
+    assert n > 200 and (np.nanmean(los, axis=0) < x.r.mean()).mean() > 0.95
+    # Inside a context that always holds there are other minutes too, so its own trades must not stand in.
+    maski = {i: np.ones(len(d), bool) for i in (1, -1)}
+    los = losowe(tasma, x, np.ones(n), np.zeros(n, bool), k, Wyjscia.brak(), [], maski=maski, **dane)
+    assert not np.isclose(los, x.r[:, None]).all()
+
+
+def test_wspolna_godzina_nie_zalezy_od_pary():
+    """The clock change makes some days shorter, and a pair may have no trade on the longest of them."""
+    godz = 3600
+    wy = Wyjscia.stany(
+        np.array([0, 10, 48, 59]) * godz, np.array([False, True] * 2), np.array([False, True] * 2)
+    )
+    assert modul._ostatnia_minuta(wy) == modul.DOBA_DO - 11 * 60
+    assert modul._ostatnia_minuta(Wyjscia.brak()) == modul.DOBA_DO

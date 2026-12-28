@@ -90,16 +90,63 @@ def test_mozliwe_obsuniecie_na_prostych_przypadkach():
     assert st.mozliwe_obsuniecie(r, np.array([7, 7, 7]), 7, 7) == {"mediana": 2.0, "p95": 2.0}
     assert st.mozliwe_obsuniecie(np.ones(5), np.arange(5), 0, 4) == {"mediana": 0.0, "p95": 0.0}
     assert st.mozliwe_obsuniecie(-np.ones(5), np.arange(5), 0, 4) == {"mediana": 5.0, "p95": 5.0}
-    # Two years with a single losing week: some orders draw it twice or never.
-    w = st.mozliwe_obsuniecie(np.array([-1.0]), np.array([50]), 0, 103)
-    assert w["mediana"] == 1.0 and w["p95"] == 3.0
+    # Two years with a single losing week: no order of weeks makes the fall any deeper.
+    assert st.mozliwe_obsuniecie(np.array([-1.0]), np.array([50]), 0, 103) == {"mediana": 1.0, "p95": 1.0}
+
+
+def test_kiedy_przestac():
+    assert st.prog_przerwania(-np.ones(3), np.arange(3), 0, 2, tygodni=4) == 4.0
+    # The test had one bad week; the year ahead may have two of them in a row.
+    assert st.prog_przerwania(np.array([-1.0]), np.array([5]), 0, 9, tygodni=10) > 1.0
+
+
+def test_dlugosc_serii_jak_w_pakiecie_arch():
+    x = np.random.default_rng(0).standard_normal(418)
+    y = x.copy()
+    for i in range(1, 418):
+        y[i] = 0.4 * y[i - 1] + x[i]
+    assert st.dlugosc_serii(y) == pytest.approx(5.8124, abs=1e-4)
+    assert st.dlugosc_serii(x) == pytest.approx(1.0452, abs=1e-4)
+    assert st.dlugosc_serii(np.zeros(418)) == 1.0
+
+
+def test_przedzial_z_serii_tygodni():
+    """Chains of one week are the usual bootstrap; with a memory between weeks the interval has to widen."""
+    x = np.random.default_rng(0).standard_normal(418)
+    y = x.copy()
+    for i in range(1, 418):
+        y[i] = 0.4 * y[i - 1] + x[i]
+    t = np.arange(418)
+
+    def szer(n):
+        return n.do - n.od
+
+    zwykly = szer(st.bootstrap(y, t, 0, 417, probki=10_000))
+    assert szer(st.bootstrap_seriami(y, t, 0, 417, dlugosc=1)) == pytest.approx(zwykly, rel=0.05)
+    assert szer(st.bootstrap_seriami(y, t, 0, 417)) > 1.2 * zwykly
+
+
+def test_p_nie_zalezy_od_ziarna():
+    """With 10,000 samples the corrected p of this result went from below 5% to above it."""
+    g = np.random.default_rng(3)
+    r = g.standard_normal(418)
+    r += 0.153 - r.mean()
+    p = [27 * st.bootstrap(r, np.arange(418), 0, 417, ziarno=z).p for z in range(4)]
+    assert min(p) > 0.005 and max(p) - min(p) < 2 * st.blad_p(np.mean(p), 27) < 0.03
+    assert st.blad_p(27 * 0.00185, 27, 10_000) == pytest.approx(0.032, abs=0.001)
+
+
+def test_sciagniecie_do_pozostalych():
+    w = st.sciagnij(np.array([0.0, 0.1, 0.2, 0.5]), np.full(4, 0.1))
+    assert w == pytest.approx([0.0429, 0.1214, 0.2, 0.4357], abs=1e-4)
+    assert st.sciagnij(np.full(5, 0.1), np.full(5, 0.1)) == pytest.approx(np.full(5, 0.1))
 
 
 def test_mozliwe_obsuniecie_zgadza_sie_z_liczeniem_transakcja_po_transakcji():
     g = np.random.default_rng(4)
     tydzien = np.sort(g.integers(0, 30, 80))
     r = np.where(g.random(80) < 0.4, 1.7, -1.0)
-    los = np.random.default_rng(9).integers(0, 30, (400, 30))
+    los = np.random.default_rng(9).permuted(np.tile(np.arange(30), (400, 1)), axis=1)
     wprost = [st.obsuniecie(np.concatenate([r[tydzien == t] for t in x])) for x in los]
     w = st.mozliwe_obsuniecie(r, tydzien, 0, 29, ziarno=9, probki=400)
     assert (w["mediana"], w["p95"]) == pytest.approx(tuple(np.quantile(wprost, [0.5, 0.95])))

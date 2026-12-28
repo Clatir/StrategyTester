@@ -12,7 +12,7 @@ from tester.syntetyczne import swiece
 
 def zestaw(roznica=0.0, bije=False, werdykt=BRAK):
     x = {"nazwa": "a", "n": 200, "srednia": roznica, "przedzial": {"od": -0.1, "do": 0.1}, "p_holm": 0.5,
-         "losowe": {"lepsza_od": 99.0 if bije else 50.0, "srednia": 0.0}, "werdykt": werdykt, "dsr": 0.1}  # fmt: skip
+         "losowe": {"lepsza_od": 99.0 if bije else 50.0, "srednia": 0.0}, "werdykt": werdykt, "dsr": 0.1, "wklad": []}  # fmt: skip
     return [x, {**x, "nazwa": "b"}]
 
 
@@ -32,6 +32,23 @@ def test_werdykt_na_szumie_i_na_przewadze():
     dobre = [zestaw(0.0, werdykt=OBIECUJACA)] * 9 + [zestaw()]
     assert "za często" in uwagi(dobre)[0] and uwagi(dobre, przewaga=True) == []
     assert uwagi([zestaw()] * 10, przewaga=True) == ["dodana przewaga nie została znaleziona"]
+
+
+def test_kalibracja_bez_transakcji_niczego_nie_dowodzi():
+    pusto = [[{**x, "n": 5, "srednia": 9.0} for x in zestaw(9.0, bije=True)]] * 200
+    assert uwagi(pusto) == ["za mało transakcji, żeby cokolwiek sprawdzić"]
+
+
+def test_zbyt_czesta_ocena_wkladu_na_szumie():
+    def z(ile):
+        return [
+            [
+                {**x, "wklad": ["poprawia wynik"] * ile + ["bez wyraźnego wpływu"] * (40 - ile)}
+                for x in zestaw()
+            ]
+        ] * 9
+
+    assert uwagi(z(1)) == [] and "poprawia wynik" in uwagi(z(4))[0]
 
 
 def test_pary_z_jedna_waluta_sa_skorelowane():

@@ -1,5 +1,5 @@
 import { pobierz, wyslij, usun } from '../api.js';
-import { el, pole, wybor, wymien, ogloś, raz, bladPola, dialog } from '../dom.js';
+import { el, pole, wybor, wymien, ogloś, raz, bladPola, dialog, wWidoku } from '../dom.js';
 import { naLiczbe, doPola, wariantow, odmien, liczba } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne } from '../bledy.js';
@@ -19,6 +19,7 @@ const dobraGodzina = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 
 let usunieta = null; // the strategy deleted last, for „Cofnij”
 let zInnegoEkranu = null; // a definition sent here from a result
+const widokListy = { szukane: '', gora: 0 }; // choosing a strategy draws the screen again; the list has to stay as it was
 
 /** Opens a definition as a new strategy; nothing is stored until „Zapisz”. */
 export function otworzWEdytorze(definicja, skad) {
@@ -558,7 +559,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       el('div', { class: 'przyciski' }, wracam), blad,
       el('p', { class: 'cichy' }, strategie.length ? 'Wybierz strategię z listy albo ułóż nową.' : 'Nie ma już żadnej strategii. Ułóż nową albo wczytaj ją z pliku.')));
     rysujListe();
-    wracam.focus();
+    wracam.focus({ preventScroll: true });
+    document.getElementById('po-usunieciu').scrollIntoView({ block: 'nearest' }); // what was deleted, not the button alone
   }
 
   // --- the list
@@ -622,7 +624,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     rysujListe();
   }
 
-  const szukaj = el('input', { type: 'search', id: 'szukaj-strategii', autocomplete: 'off', placeholder: 'nazwa albo słowo z opisu', oninput: () => rysujListe() });
+  const szukaj = el('input', { type: 'search', id: 'szukaj-strategii', autocomplete: 'off', placeholder: 'nazwa albo słowo z opisu', value: widokListy.szukane, oninput: () => { widokListy.szukane = szukaj.value; rysujListe(); } });
   const poleSzukania = pole('Szukaj strategii', szukaj);
   const nicNiePasuje = el('p', { class: 'cichy', hidden: true }, 'Żadna strategia nie pasuje do wyszukiwania.');
   const poPrzywroceniu = el('p', { class: 'maly', role: 'status' });
@@ -661,13 +663,14 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   });
   pilnuj.observe(panel);
 
+  let kolumna;
   const nieMa = wybrana && wybrana !== 'nowa' && !strategie.some((s) => s.id === wybrana);
   wymien(miejsce,
     el('h1', { tabindex: -1 }, 'Strategie'),
     nieMa ? el('p', { class: 'uwaga', role: 'status' }, 'Nie ma już tej strategii na liście. Pokazuję inną.') : null,
     nieczytelne(zlePliki, { co: 'strategie', jeden: 'Nie wczytano 1 pliku strategii.', wiele: 'Nie wczytano plików strategii', uwaga: 'Pozostałe działają. Popraw plik albo wyjmij go z folderu.' }),
     el('div', { class: 'strategie' },
-      el('div', { class: 'blok lista-kolumna' },
+      kolumna = el('div', { class: 'blok lista-kolumna', onscroll: () => { if (kolumna.isConnected) widokListy.gora = kolumna.scrollTop; } },
         el('div', { class: 'przyciski' },
           el('a', { class: 'przycisk', href: '#/strategie/nowa', id: 'nowa' }, 'Nowa strategia'),
           el('button', { type: 'button', onclick: () => plik.click() }, 'Wczytaj z pliku'), plik),
@@ -687,6 +690,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     wczytajDo(!nieMa && wybrana ? wybrana : (strategie.find((s) => s.id === ost) || strategie[0])?.id);
     if (nieMa) ctx.zastap(id ? `#/strategie/${id}` : '#/strategie/nowa');
   }
+  kolumna.scrollTop = widokListy.gora;
+  wWidoku(kolumna, listaMiejsce.querySelector('.wybrana'));
 
   return {
     zapisz, cofnij,

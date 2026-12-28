@@ -362,6 +362,19 @@ def test_dzien_nietypowy_zgodny_z_definicja_na_losowych_cenach(losowe, tryb):
     assert (z.sl_typ == (CENA if tryb == "w_trakcie" else DYSTANS)).all()
 
 
+@pytest.mark.parametrize("piatek", ["2024-03-08", "2024-03-15", "2024-11-01"])
+def test_po_nietypowym_piatku_sygnal_jest_w_niedziele_wieczorem(piatek):
+    """Also over the weekends in which the clock changes in New York."""
+    koniec = czas.lokalny(np.array([z_ny(f"{piatek} 17:00")]))
+    od = int(czas.z_lokalnego(koniec - 19 * DOBA)[0])  # Sunday, 15 days of market before
+    zamkniecia = [1.1 + 0.001 * (d % 2) for d in range(14)] + [1.112]
+    pkt = [(0, 1.1), *((24 * d + g, c) for d, c in enumerate(zamkniecia) for g in (20, 24))]
+    m = szlak([*pkt, (361, 1.112), (364, 1.111), (383, 1.111)], od=od)
+    z = zdarzenia("dzien_nietypowy", m, tryb="po_dniu", n=5)
+    niedziela_19 = int(czas.z_lokalnego(koniec + 2 * DOBA + 2 * czas.GODZINA)[0])
+    assert z.znane.tolist() == [niedziela_19] and z.kier.tolist() == [-1]
+
+
 # --- luka_weekendowa -----------------------------------------------------------------------------
 
 PIATEK = z_ny("2024-01-05 09:00")

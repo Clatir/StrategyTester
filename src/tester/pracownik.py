@@ -87,7 +87,7 @@ def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) ->
     ile = jest.sum(axis=1)
     suma = np.where(jest, r, 0.0)
     return {
-        "suma": suma.sum(axis=0), "n": jest.sum(axis=0), "wejscie_t": x.wejscie_t,
+        "suma": suma.sum(axis=0), "kwadraty": (suma**2).sum(axis=0), "n": jest.sum(axis=0), "wejscie_t": x.wejscie_t,
         # What a trade like this one gives on average when only its moment is random.
         "srednie": np.divide(suma.sum(axis=1), ile, out=np.full(len(x), np.nan), where=ile > 0),
         "warunki": _warunki(s, plan, x.zlecenie) if p.rodzaj == "losowe" else None,
