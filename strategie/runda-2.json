@@ -1,0 +1,22 @@
+{
+  "opis": "Runda 2, zasady w docs/runda-2.md. Warianty są w plikach strategii.",
+  "od": "2009-09-25",
+  "do": "2021-01-08",
+  "pierwszy_rok_testu": 2013,
+  "pary": [
+    "EURUSD",
+    "AUDUSD",
+    "EURAUD",
+    "EURGBP",
+    "USDCHF"
+  ],
+  "losowe": 1000,
+  "ziarno": 20261227,
+  "strategie": [
+    "10.1-sila-obu-walut.json",
+    "10.2-wybicie-gdy-ciagna-obie-waluty.json",
+    "10.3-smt-i-zmiana-struktury.json",
+    "10.4-smt-na-kilka-dni.json"
+  ],
+  "wczesniej": 35
+}

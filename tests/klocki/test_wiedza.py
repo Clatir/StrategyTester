@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from pomoc import bladzenie
+from pomoc import bladzenie, z_sasiadami, zdarzenia
 from test_harmoniczne import OD
 
 from tester.klocki import REJESTR
@@ -33,13 +33,17 @@ WARIANTY = [
     ("donchian", {"kanal": 8, "kanal_wyjscia": 25}), ("korekta", {"poziomy": "nie", "min_rr": 0.5, "polowa": 33.3}), ("korekta", {"wejscie": "dotyk", "poziomy": "nie", "min_rr": 1}),
     ("korekta", {"uklad": "prosta", "poziomy": "nie", "min_rr": 0.5}), ("korekta", {"uklad": "prosta", "wejscie": "dotyk", "klaster": 30}),
     ("korekta", {"uklad": "zloty_srodek", "klaster": 40, "min_rr": 0.5}), ("korekta", {"uklad": "zloty_srodek", "klaster": 40, "wejscie": "dotyk", "min_rr": 1}),
+    ("sila_walut", {"krotki": 3, "sredni": 8, "dlugi": 20}), ("sila_walut", {"krotki": 3, "sredni": 8, "dlugi": 20, "zgodnosc": "wszystkie"}), ("smt", {"swing": 3, "kto": "ta"}),
     ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
 ]  # fmt: skip
 
 
 @pytest.fixture(scope="module")
 def dane():
-    return bladzenie(OD, 75, 21, krok=0.0002)
+    def pary(ziarno):
+        return lambda para, i=0: bladzenie(OD, 75, ziarno + i, para, krok=0.0002)
+
+    return z_sasiadami(pary(21)("EURUSD"), pary(22))
 
 
 @pytest.mark.parametrize(("klocek", "p"), WARIANTY, ids=lambda x: x if isinstance(x, str) else str(len(x)))
@@ -47,14 +51,14 @@ def test_kazde_zdarzenie_jest_znane_na_czas_i_nie_zmienia_sie(dane, klocek, p):
     k = REJESTR[klocek]
     p = k.ustawienia(p)
     s = zloz(dane, "H1")
-    pelne = k.zdarzenia(s, dane, p)
+    pelne = zdarzenia(k, s, dane, p)
     g = np.random.default_rng(1)
     # Every candle close, plus moments inside candles right around every event.
     chwile = set(s.znane[30:].tolist()) | {int(t) + d for t in pelne.znane for d in (-60, 0, 60)}
     chwile |= set(g.choice(dane.t, 100).tolist())
     for t in sorted(chwile):
         m = dane.do(t)
-        obciete = k.zdarzenia(s.pierwsze(int(np.searchsorted(s.znane, t, side="right"))), m, p)
+        obciete = zdarzenia(k, s.pierwsze(int(np.searchsorted(s.znane, t, side="right"))), m, p)
         assert not (obciete.znane > t).any()
         assert pelne.rowne_do(obciete, t), (klocek, t)
         if k.wyjscia:
@@ -69,5 +73,5 @@ def test_probka_ma_zdarzenia_kazdego_klocka(dane):
     ile = {}
     for klocek, p in WARIANTY:
         k = REJESTR[klocek]
-        ile[klocek] = max(ile.get(klocek, 0), len(k.zdarzenia(s, dane, k.ustawienia(p))))
+        ile[klocek] = max(ile.get(klocek, 0), len(zdarzenia(k, s, dane, k.ustawienia(p))))
     assert min(ile.values()) >= 5, ile

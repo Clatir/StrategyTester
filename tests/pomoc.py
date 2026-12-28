@@ -1,10 +1,13 @@
 """Synthetic M1 for engine tests. Prices are made up on purpose."""
 
+from dataclasses import replace
+
 import numpy as np
 
 from tester import czas
 from tester.dane.zrodlo import SwieceSurowe
-from tester.swiece import DaneM1, oczysc
+from tester.klocki.pary import KOSZYK
+from tester.swiece import DaneM1, oczysc, zloz
 
 
 def m1_z_cen(od: int, ceny: list[tuple[float, float, float, float]], para="EURUSD", minuty=None) -> DaneM1:
@@ -13,6 +16,16 @@ def m1_z_cen(od: int, ceny: list[tuple[float, float, float, float]], para="EURUS
     k = np.arange(len(o)) if minuty is None else np.array(minuty)
     t = od + 60 * k
     return oczysc(para, SwieceSurowe(t, o, h, l, c), int(t[-1]) + 60, prawdziwe=False)
+
+
+def z_sasiadami(m1: DaneM1, dla) -> DaneM1:
+    """`m1` with the other pairs of the basket next to it; `dla(pair, number)` makes their candles."""
+    return replace(m1, obok=tuple(dla(p, i) for i, p in enumerate(KOSZYK) if p != m1.para))
+
+
+def zdarzenia(k, s, m1: DaneM1, p: dict):
+    """Events of any block, also of those that need other pairs."""
+    return k.zdarzenia(s, m1, p, *(({x.para: zloz(x, s.interwal) for x in m1.obok},) if k.obok else ()))
 
 
 def plasko(cena: float, ile: int) -> list[tuple[float, float, float, float]]:

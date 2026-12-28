@@ -128,7 +128,7 @@ def _po_swiecach(s: Swiece, i: np.ndarray, ile: int) -> np.ndarray:
     return czas.dodaj_minuty_rynku(s.znane[i], ile * INTERWALY[s.interwal] // 60)
 
 
-def _z_dosc_dalekim_sl(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, p: dict) -> Zdarzenia:
+def z_dosc_dalekim_sl(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, p: dict) -> Zdarzenia:
     """Drops events with a stop closer than `min_sl` pips to the expected entry, and counts them."""
     # Events are sorted when they are made, so `cena` has to come in the same order.
     odleglosc = z.kier * (cena - z.sl)
@@ -369,7 +369,7 @@ def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         punkty={"poziom": (t_poziomu, poziom), "ekstremum": (t_ekstremum, ekstremum), "powrót": (t_powrotu, powrot)},
         pominiete={"obie strony naraz": obie},
     )  # fmt: skip
-    return _z_dosc_dalekim_sl(w, w.pkt_c[:, 2], m1, p)
+    return z_dosc_dalekim_sl(w, w.pkt_c[:, 2], m1, p)
 
 
 # --- returns to a zone: gaps and blocks ---
@@ -430,7 +430,7 @@ def _powroty(
         punkty={**{n: (t[m], c[m]) for n, (t, c) in punkty.items()}, "powrót": (t_powrotu, cena)},
         pominiete={},
     )  # fmt: skip
-    return _z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
+    return z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
 
 
 def _luki(s: Swiece, x: _Czyste, korpus: float, wysokosc: float) -> tuple[np.ndarray, ...]:
@@ -604,7 +604,7 @@ def struktura(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         znane, k, strefa_od=np.minimum(blisko, daleko), strefa_do=np.maximum(blisko, daleko), niewazne=do[m],
         sl=start - k * BUFOR * x.a[b], tp_typ=R, tp1=2.0, limit=limit, punkty=punkty, pominiete=pominiete,
     )  # fmt: skip
-    w = _z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
+    w = z_dosc_dalekim_sl(w, w.pkt_c[:, -1], m1, p)
     return _z_celem(w, w.pkt_c[:, -1], m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
 
 

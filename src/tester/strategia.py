@@ -60,6 +60,13 @@ class Strategia:
         """Candle lengths used, in seconds."""
         return {INTERWALY[w.interwal] for w in (*self.kontekst, self.sygnal, *self.potwierdzenie)}
 
+    @property
+    def obok(self) -> tuple[str, ...]:
+        """Other pairs its blocks look at."""
+        return tuple(
+            sorted({p for w in (*self.kontekst, self.sygnal, *self.potwierdzenie) for p in w.klocek.obok})
+        )
+
     def slownik(self) -> dict:
         """Full definition with every setting written out, so defaults can change without changing it."""
 
@@ -313,12 +320,14 @@ class Rynek:
         self.m1 = m1
         self._swiece: dict[str, Swiece] = {}
         self._zdarzenia: dict[tuple, Zdarzenia] = {}
+        self._obok = {x.para: Rynek(x) for x in m1.obok}
 
     def do(self, chwila: int) -> Rynek:
         """The market as known at `chwila`. Ready candles are cut, not built again."""
         r = Rynek(self.m1.do(chwila))
-        for i, s in self._swiece.items():
-            r._swiece[i] = s.pierwsze(int(np.searchsorted(s.znane, chwila, side="right")))
+        for caly, uciety in ((self, r), *((x, r._obok[p]) for p, x in self._obok.items())):
+            for i, s in caly._swiece.items():
+                uciety._swiece[i] = s.pierwsze(int(np.searchsorted(s.znane, chwila, side="right")))
         return r
 
     def swiece(self, interwal: str) -> Swiece:
@@ -329,8 +338,16 @@ class Rynek:
     def zdarzenia(self, w: Warunek) -> Zdarzenia:
         klucz = (w.klocek.id, w.interwal, repr(sorted(w.ustawienia.items())))
         if klucz not in self._zdarzenia:
-            self._zdarzenia[klucz] = w.klocek.zdarzenia(self.swiece(w.interwal), self.m1, w.ustawienia)
+            obok = ({p: self._z_obok(p).swiece(w.interwal) for p in w.klocek.obok if p != self.m1.para},)
+            self._zdarzenia[klucz] = w.klocek.zdarzenia(
+                self.swiece(w.interwal), self.m1, w.ustawienia, *(obok if w.klocek.obok else ())
+            )
         return self._zdarzenia[klucz]
+
+    def _z_obok(self, para: str) -> Rynek:
+        if para not in self._obok:
+            raise ValueError(f"Ta strategia porównuje pary, a brakuje cen {para}.")
+        return self._obok[para]
 
 
 @njit(cache=True)

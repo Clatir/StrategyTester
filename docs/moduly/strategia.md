@@ -15,6 +15,12 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
 7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu. TP „kontekst” znaczy: bez TP, pozycja kończy się, gdy przestaje trwać którykolwiek kontekst w jej kierunku (strefa kontekstu się tu nie liczy).
 8. **Trzymanie** (`trzymanie`: dni, weekend) jest w pliku tylko wtedy, gdy różni się od domyślnego (5 dni, zamknięcie w piątek). Tak samo ustawienie klocka z `dodany=True`: gdy ma wartość domyślną, znika z pełnej definicji. Dzięki temu odciski dawnych strategii się nie zmieniły.
 
+## Ceny innych par
+Klocek, który porównuje pary, ma w rejestrze `obok` z listą par. Świece sąsiadów niesie `DaneM1.obok`, a dokłada je `obok.z_obok(zrodlo, strategie)`, i to tylko wtedy, gdy którakolwiek strategia ich potrzebuje. Dzięki temu wyniki pozostałych strategii i ich odciski się nie zmieniły.
+- `DaneM1.do()` ucina także sąsiadów, więc strażnik przyszłości widzi ucięte wszystkie pary naraz.
+- Odcisk danych obejmuje sąsiadów. Bez tego zmiana cen partnera zostawiłaby stary wynik częściowy.
+- Zlecenia i koszty dotyczą tylko handlowanej pary. Brak cen którejś z pozostałych zatrzymuje test z komunikatem, które pary pobrać.
+
 ## Strażnik przyszłości
 Przed każdym wynikiem strategia jest budowana jeszcze raz na danych uciętych w wielu chwilach: po 24 z każdego źródła (zlecenia, poznanie i unieważnienie zdarzeń, zmiany wyjść, losowe minuty) i po 48 kolejnych zamknięć świec każdego użytego interwału (dla H4 i D także co godzinę), żeby złapać sygnały kasowane wstecz. Wszystko, co miało być wtedy znane, musi wyjść identycznie, inaczej `CzytaPrzyszlosc` i nie ma wyniku. Dla zleceń na poziomie minuta dotknięcia jest zastępowana trzema sztucznymi (wraca nad poziom, zamyka się za nim, przebija go o 2%): zlecenie musi istnieć w każdej.
 

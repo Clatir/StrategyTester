@@ -255,7 +255,9 @@ class Liczenie:
             for i, q in enumerate(proby):
                 if q and self.licznik:
                     self.licznik.zakoncz(
-                        q, blad or _krotko([w["wyniki"][i] for w in (dawne | wynik).values()])
+                        # Pairs come back in any order, and a sum of floats depends on it.
+                        q,
+                        blad or _krotko([w["wyniki"][i] for _, w in sorted((dawne | wynik).items())]),
                     )
 
     def _zapisz(self, rodzaj: str, strategia: str, p: Praca):

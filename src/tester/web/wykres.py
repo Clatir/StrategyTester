@@ -12,6 +12,7 @@ from .. import czas, sciezki
 from ..bledy import BladUzytkownika
 from ..dane.dostep import wczytaj as wczytaj_m1
 from ..dane.magazyn import BrakDanych, Magazyn
+from ..obok import z_obok
 from ..sejf import SEJF_OD
 from ..silnik import Wyjscia
 from ..strategia import Rynek, wczytaj, zbuduj
@@ -96,8 +97,9 @@ def _przesuniety(x: dict, interwal: str, przed: int, po: int, probny: bool) -> S
 
 @lru_cache(32)
 def _wyjscia(definicja: str, para: str, od: int, do: int, probny: bool) -> Wyjscia:
-    m1 = testy.zrodlo(od, do, probny=probny)(para).do(do)
-    return zbuduj(wczytaj(json.loads(definicja)), Rynek(m1)).wyjscia
+    d = json.loads(definicja)
+    m1 = z_obok(testy.zrodlo(od, do, probny=probny), [d])(para).do(do)
+    return zbuduj(wczytaj(d), Rynek(m1)).wyjscia
 
 
 def _kroczacy(w: dict, s: dict, x: dict, probny: bool) -> list[list]:

@@ -19,6 +19,7 @@ import numpy as np
 
 from . import czas, ocena, protokol, sciezki
 from .badanie import PRZERWA, Badana, Liczenie, Ustawienia, okna_lat, rozwin, zbadaj
+from .obok import z_obok
 from .przebieg import Zakres
 from .rownolegle import pula
 from .silnik import Koszty
@@ -83,9 +84,8 @@ def zestaw(
         u, koszty=Koszty() if z_kosztami else Koszty.zero(), ile_losowych=ile_losowych, ziarno=ziarno,
         wklad=wklad, straznik=False, przerwa=z.od - z.do if zepsuta else PRZERWA,
     )  # fmt: skip
-    w = zbadaj(
-        lista, u, Liczenie(u, Syntetyczne(ziarno, przewaga, z.od, z.do), licznik=None, dane="syntetyczne")
-    )
+    zrodlo = z_obok(Syntetyczne(ziarno, przewaga, z.od, z.do), (w for b in lista for w in b.warianty))
+    w = zbadaj(lista, u, Liczenie(u, zrodlo, licznik=None, dane="syntetyczne"))
     pola = ("nazwa", "n", "srednia", "przedzial", "p_holm", "losowe", "werdykt", "dsr")
     return [{**{k: x[k] for k in pola}, "wklad": [y["ocena"] for y in x["wklad"]]} for x in w["strategie"]]
 

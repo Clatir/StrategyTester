@@ -1,7 +1,7 @@
 'use strict';
 // The way through the whole program: build a strategy, test it, read the result and the trades.
 const { isDeepStrictEqual } = require('node:util');
-const { TEST_MS, warunek, nowaStrona, zrzut, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
+const { TEST_MS, warunek, nowaStrona, zrzut, gotowe, fokusNa, zaklocaj, ustawKrotkiTest } = require('./wspolne.cjs');
 
 const NAZWA = '5.1 od zera';
 
@@ -71,10 +71,43 @@ async function dlugieTrzymanie(strona, { adres, api }) {
   warunek(po.definicja.uzasadnienie === 'Inne zdanie.' && isDeepStrictEqual({ ...po.definicja, uzasadnienie: '' }, { ...wzor.definicja, uzasadnienie: '' }), 'zapis zmienia tylko to, co zmieniono');
 }
 
+/** One pair is traded and another one is read: the test, the versions that played and the chart. */
+async function porownaniePar(strona, { adres }) {
+  await strona.goto(`${adres}/#/test/10.3-smt-i-zmiana-struktury`);
+  await strona.locator('#start:enabled').waitFor();
+  await ustawKrotkiTest(strona, ['EURUSD']);
+  await przetestuj(strona);
+  await strona.locator('.wirtualna tbody td button').first().waitFor();
+  warunek(true, 'strategia, która porównuje pary, ma transakcje także przy jednej zaznaczonej parze');
+  warunek(await strona.locator('#grajace').count() === 0, 'gdy grała sama wersja podstawowa, wynik nie mówi o innych');
+  // Two years are too short for the choice of a version, so the answer gets one that was chosen.
+  const id = strona.url().split('/').at(-2);
+  const koniec = await zaklocaj(strona, 'GET', `/api/wyniki/${id}`, async (droga) => {
+    const w = await (await droga.fetch()).json();
+    const [o] = w.strategie[0].okna;
+    w.strategie[0].okna = [{ ...o, n: 30 }, { ...o, wariant: 1, opis: 'cel od 3R', n: 50 }, { ...o, wariant: 1, opis: 'cel od 3R', n: 52 }];
+    await droga.fulfill({ json: w });
+  });
+  await strona.reload();
+  await strona.locator('summary', { hasText: 'Zasady tej strategii' }).click();
+  warunek(isDeepStrictEqual(await strona.locator('#grajace li').allTextContents(), [
+    'wersja ze zmianą: cel od 3R (okna: 2 z 3, transakcje: 102)', 'wersja podstawowa (okna: 1 z 3, transakcje: 30)',
+  ]), 'wynik mówi, które wersje grały w teście');
+  await koniec();
+  await zrzut(strona, 'wynik-10.3', true);
+  await strona.locator('.wirtualna tbody td button').first().click();
+  const okno = strona.locator('dialog');
+  await okno.locator('svg path').first().waitFor();
+  await okno.locator('svg text', { hasText: 'wyjście' }).first().waitFor();
+  await zrzut(strona, 'transakcja-10.3');
+  await strona.keyboard.press('Escape');
+}
+
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const { adres, api } = serwer;
   const strona = await nowaStrona(przegladarka);
   await dlugieTrzymanie(strona, serwer);
+  await porownaniePar(strona, serwer);
   const id = await zbudujStrategie(strona, serwer);
   await strona.click('#przetestuj');
   await gotowe(strona, `**/#/test/${id}`);

@@ -112,7 +112,14 @@ def id_z_nazwy(nazwa: str) -> str:
 
 
 def _pliki(folder: Path) -> dict[str, Path]:
-    return {p.stem: p for p in sorted(folder.glob("*.json"))}
+    # 10.1 comes after 9.8, not before 5.1.
+    kolejno = sorted(
+        folder.glob("*.json"),
+        key=lambda p: [
+            (not x.isdigit(), int(x) if x.isdigit() else x) for x in re.split(r"(\d+)", p.stem) if x
+        ],
+    )
+    return {p.stem: p for p in kolejno}
 
 
 def _gdzie(id_: object, folder: Path) -> Path:

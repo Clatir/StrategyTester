@@ -73,7 +73,11 @@ def skrot_danych(d: DaneM1) -> str:
     h = hashlib.blake2b(digest_size=8)
     for p in fields(d):
         v = getattr(d, p.name)
-        h.update(v.tobytes() if isinstance(v, np.ndarray) else repr(v).encode())
+        if p.name == "obok":
+            # Nothing is added without other pairs, so fingerprints of older results stay the same.
+            h.update("".join(skrot_danych(x) for x in v).encode())
+        else:
+            h.update(v.tobytes() if isinstance(v, np.ndarray) else repr(v).encode())
     return h.hexdigest()
 
 

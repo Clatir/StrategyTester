@@ -230,10 +230,11 @@ def test_trend_i_przeciecie(losowe):
 
 
 def test_plaskie_ceny_nie_daja_sygnalow():
-    from pomoc import m1_z_cen
+    from pomoc import m1_z_cen, z_sasiadami, zdarzenia
 
-    m1 = m1_z_cen(godzina(OD, 0), plasko(1.1, 60 * 90))
+    ceny = plasko(1.1, 60 * 90)
+    m1 = z_sasiadami(m1_z_cen(godzina(OD, 0), ceny), lambda para, _: m1_z_cen(godzina(OD, 0), ceny, para))
     # A day of the calendar is what it is whatever the price does.
-    assert {k.id for k in REJESTR.values() if len(k.zdarzenia(zloz(m1, "H1"), m1, k.ustawienia()))} == {
+    assert {k.id for k in REJESTR.values() if len(zdarzenia(k, zloz(m1, "H1"), m1, k.ustawienia()))} == {
         "dzien"
     }

@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "nazwa": "10.1 Siła obu walut przez tygodnie",
+  "uzasadnienie": "Kierunek pary jest pewniejszy, gdy jedna waluta zyskuje do wszystkich pozostałych, a druga do wszystkich traci. Taki ruch ma trwać tygodnie.",
+  "kontekst": [
+    {
+      "klocek": "sila_walut",
+      "interwal": "D",
+      "ustawienia": {
+        "krotki": 21,
+        "sredni": 63,
+        "dlugi": 252,
+        "zgodnosc": "wiekszosc"
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "tydzien",
+    "interwal": "H4",
+    "ustawienia": {
+      "dzien": "0",
+      "godzina": 5,
+      "sl_atr": 8
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "kontekst"
+  },
+  "trzymanie": {
+    "dni": 60,
+    "weekend": true
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.zgodnosc": "sredni"
+    },
+    {
+      "kontekst.0.ustawienia.zgodnosc": "dlugi"
+    }
+  ]
+}

@@ -42,6 +42,8 @@ Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych
 ## Liczby obok werdyktu
 `seriami` (przedział, p i p po poprawce przy losowaniu serii tygodni, `dlugosc` serii), `na_granicy` (inne losowanie mogłoby zmienić werdykt i nic innego nie stoi na przeszkodzie), `sciagniete`, `wykrywalna`, `prog_przerwania` (spadek w ciągu roku liczony od początku roku), `szansa_w_sejfie`. Żadna nie zmienia werdyktu (T36, T46, T50, T51).
 
+Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane rok po roku. Dlatego pod opisem jest zdanie, które wersje dały wynik. „Kiedy przestać” jest tylko przy strategii z przewagą.
+
 ## Pułapki
 - Moneta z T42 rozstrzyga przed potwierdzeniami. Po nich wiedziałaby, która strona zostanie potwierdzona.
 - Gdy strategia zegarowa trzyma pozycję przez większość doby, losowe godziny pochodzą z całej doby. W wąskim pasku losowe strategie byłyby jej kopiami.

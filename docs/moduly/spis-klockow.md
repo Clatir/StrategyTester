@@ -64,7 +64,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 
 **Kierunek ostatnich miesięcy** (`momentum`; kontekst)
 - Warunek: większość zmian ceny z 21, 63 i 252 świec jest w stronę transakcji.
-- Ustawienia: Krótkie okno: 21 świec; Średnie okno: 63 świec; Długie okno: 252 świec; Które okna decydują: większość z trzech.
+- Ustawienia: Krótkie okno: 21 świec; Średnie okno: 63 świec; Długie okno: 252 świec; Które okna decydują: więcej okien za niż przeciw.
 
 **Siła trendu (ADX)** (`sila_trendu`; kontekst)
 - Warunek: ADX(14) jest wyższy niż 25 i trend idzie w stronę transakcji (+DI nad −DI, dla short odwrotnie).
@@ -151,6 +151,17 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 - Warunek: 3 zamknięcia z rzędu w dół (dla short w górę).
 - SL: 2 × ATR(14) od wejścia. TP: brak, wychodzę, gdy świeca zamknie się po drugiej stronie SMA 5.
 - Ustawienia: Kierunek: przeciw serii; Zamknięcia z rzędu: 3; Wyjście: średnia z ilu świec: 5 świec; SL: ile razy ATR(14) od wejścia: 2.
+
+## Porównanie par
+
+**Siła obu walut** (`sila_walut`; kontekst)
+- Warunek: pierwsza waluta pary zyskuje do reszty koszyka (EUR, USD, AUD, CHF, GBP), a druga traci; z okien 21, 63 i 252 świec więcej musi być za niż przeciw.
+- Ustawienia: Krótkie okno: 21 świec; Średnie okno: 63 świec; Długie okno: 252 świec; Które okna decydują: więcej okien za niż przeciw.
+
+**Dywergencja między parami (SMT)** (`smt`; kontekst, sygnał)
+- Warunek: jedna z par robi niższy dołek niż poprzedni (najdalej 60 świec wcześniej), a druga, zwykle idąca razem z nią, nie.
+- SL: 2 pipsy za dalszym z dwóch swingów. TP: 2R.
+- Ustawienia: Swing: 5 świec; Najdalej do poprzedniego swingu: 60 świec; Która para robi nowy szczyt lub dołek: dowolna z dwóch; Jak długo działa jako kontekst: 24 świec; Najbliższy dozwolony SL: 10 pipsów.
 
 ## Powrót do średniej
 

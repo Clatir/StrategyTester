@@ -126,12 +126,11 @@ KROCEJ = {"ile": 4, "gesto": 8}  # for versions made only of blocks that passed 
 
 def _bez_wiedzy(p: Protokol, para: str, definicje: list[dict], ile_kontroli: dict[str, int]) -> None:
     """The check that `przebieg.policz_pare` does before each result, without the result."""
-    from . import protokol
     from .przyszlosc import sprawdz
     from .strategia import Rynek, budowniczy, wczytaj, zbuduj
 
     u = p.ustawienia
-    m1 = protokol.Prawdziwe(sciezki.dane(), u.zakres.od, u.zakres.do)(para).do(u.zakres.do)
+    m1 = p.ceny()(para).do(u.zakres.do)
     rynek = Rynek(m1)
     for d in definicje:
         s = wczytaj(d, ablacja=True)
@@ -169,7 +168,7 @@ def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
     from . import protokol
     from .wersja import wersja_metody
 
-    ceny = protokol.Prawdziwe(sciezki.dane(), p.ustawienia.zakres.od, p.ustawienia.zakres.do)
+    ceny = p.ceny()
     zapis = json.loads(plik.read_text(encoding="utf-8")) if plik.exists() else {}
     if zapis.get("metoda") != wersja_metody():
         zapis = {"metoda": wersja_metody(), "pary": {}}
@@ -203,13 +202,12 @@ def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
 
 def _sprawdzone(p: Protokol, plik: Path) -> bool:
     """Did the guard already pass everything here, with this very method and on these very candles?"""
-    from . import protokol
     from .wersja import wersja_metody
 
     if not plik.exists():
         return False
     zapis = json.loads(plik.read_text(encoding="utf-8"))
-    ceny = protokol.Prawdziwe(sciezki.dane(), p.ustawienia.zakres.od, p.ustawienia.zakres.do)
+    ceny = p.ceny()
     wszystkie = set().union(*_do_sprawdzenia(p))
     return zapis["metoda"] == wersja_metody() and all(
         (x := zapis["pary"].get(para))

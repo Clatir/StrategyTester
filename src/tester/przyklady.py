@@ -174,7 +174,8 @@ def narysuj(
     for para in pary:
         m1 = _dane(para)
         s = zloz(m1, interwal)
-        z = k.zdarzenia(s, m1, p)
+        obok = ({x: zloz(_dane(x), interwal) for x in k.obok if x != para},) if k.obok else ()
+        z = k.zdarzenia(s, m1, p, *obok)
         wszystkie[para] = (s, z)
         we[para] = m1.o[
             np.minimum(np.searchsorted(m1.t, z.znane), len(m1) - 1)

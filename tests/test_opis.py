@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from pomoc import bladzenie
+from pomoc import bladzenie, z_sasiadami
 
 from tester import sciezki
 from tester.czas import z_ny
@@ -16,7 +16,8 @@ SYGNALY = [k for k in REJESTR.values() if "sygnal" in k.role]
 
 @pytest.fixture(scope="module")
 def rynek():
-    return Rynek(bladzenie(z_ny("2020-01-05 17:00"), 60, 4))
+    od = z_ny("2020-01-05 17:00")
+    return Rynek(z_sasiadami(bladzenie(od, 60, 4), lambda para, i: bladzenie(od, 60, 5 + i, para)))
 
 
 def definicja(klocek, tp, **ustawienia):

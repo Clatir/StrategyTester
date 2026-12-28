@@ -132,7 +132,9 @@ def test_skompilowany_kod_bierze_stale_tylko_ze_sledzonych_plikow():
                 zrodlo = (w.module or "").split(".")[-1]
                 plik = next((q for q in wersja.FOLDER.rglob(f"{zrodlo}.py")), None) if zrodlo else None
                 ok = plik and (plik.name == "stale.py" or "njit" in plik.read_text(encoding="utf-8"))
-                uzyte = {n.name for n in w.names if n.name.isupper()} - {"INTERWALY", "REJESTR", "DO_PIATKU"}
+                # Names of settings and lists that no compiled function reads.
+                inne = {"INTERWALY", "REJESTR", "DO_PIATKU", "OKNA_ZMIAN"}
+                uzyte = {n.name for n in w.names if n.name.isupper()} - inne
                 assert ok or not uzyte, (p.name, uzyte)
 
 

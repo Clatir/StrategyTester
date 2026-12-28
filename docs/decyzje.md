@@ -157,3 +157,9 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T63** (28.12.2026) Kandydatów z rund sprawdzamy na USDJPY, USDCAD i złocie, w latach 2013–2020. | także GBPUSD | GBPUSD to iloraz EURUSD i EURGBP, które są w badaniu, więc potwierdzenie byłoby pozorne. | `docs/runda-1.md`.
 
 **T64** (28.12.2026) W 9.1–9.3 werdykt „Obiecująca” musi się obronić także z błędem średniej większym o 15%. | poprawka w kodzie | Kalibracja pokazała trochę za wąski przedział przy długim trzymaniu. Zasada zapisana przed wynikiem jest ostrzejsza i nie zmienia metody, więc kontrole zostają ważne. | `docs/runda-1.md`.
+
+**T65** (28.12.2026) Siła walut liczona jest z czterech par, które mamy (EURUSD, AUDUSD, USDCHF, EURGBP), a nie z gotowego indeksu dolara. | indeks DXY | Indeks to osobne dane o innych godzinach, a w połowie składa się z EURUSD. | `klocki/pary.py`.
+
+**T66** (28.12.2026) Partner do dywergencji (SMT) jest dla każdej pary jeden i stały. | wybierać parę o najwyższej korelacji | Wybór z danych byłby kolejnym ustawieniem dobranym do wyniku. | `klocki/pary.PARTNER`.
+
+**T67** (28.12.2026) Raport i ekran wyniku mówią, które wersje strategii grały w teście. | sam opis wersji podstawowej i tabela okien | W rundzie 1 opisana wersja prawie nigdy nie była tą, która dała wynik. Znalazła to niezależna kontrola. | `raport_badania._grajace`.

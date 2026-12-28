@@ -31,6 +31,7 @@ from .dane.jakosc import SKAZONE_DO
 from .dane.magazyn import BrakDanych, Magazyn
 from .historia import skrot
 from .licznik import BezLicznika, licznik_programu
+from .obok import ZObok, z_obok
 from .pracownik import Praca
 from .przebieg import Zakres, skrot_danych
 from .sejf import SEJF_OD, Przepustka, SejfZamkniety, sejf_programu, skrot_definicji
@@ -71,6 +72,11 @@ class Protokol:
     ustawienia: Ustawienia
     skrot: str
 
+    def ceny(self) -> Prawdziwe | ZObok:
+        """Real candles of the study, with other pairs next to them when a strategy compares pairs."""
+        z = self.ustawienia.zakres
+        return z_obok(Prawdziwe(sciezki.dane(), z.od, z.do), (w for b in self.badane for w in b.warianty))
+
     def pilnuj(self, dokument: Path) -> None:
         """No result before the rules are written down: the document names their fingerprint."""
         if not dokument.exists() or self.skrot not in dokument.read_text(encoding="utf-8"):
@@ -100,7 +106,7 @@ def wykonaj(
 ) -> dict:
     """`folder`: partial results, so that an interrupted study goes on from where it stopped."""
     u = p.ustawienia
-    zrodlo = Prawdziwe(sciezki.dane(), u.zakres.od, u.zakres.do)
+    zrodlo = p.ceny()
     licz = Liczenie(u, zrodlo, licznik=licznik_programu(), dane=DANE, pula=pula, folder=folder, postep=postep)
     w = zbadaj(p.badane, u, licz, proby=proby)
     for x in w["strategie"]:
@@ -173,8 +179,11 @@ def otworz_sejf(p: Protokol, wynik: dict, folder: Path, *, powtorka: bool = Fals
     przepustka = (s.powtorz if powtorka else s.otworz)(d)
     zakres = Zakres(p.ustawienia.zakres.pary, SEJF_OD, SEJF_DO)
     u = Ustawienia(zakres, ((SEJF_OD, SEJF_DO),), p.ustawienia.koszty, ziarno=p.ustawienia.ziarno)
-    zrodlo = Prawdziwe(
-        sciezki.dane(), SEJF_OD - ROZGRZEWKA, SEJF_DO, przepustka, skrot_definicji(next(iter(d.values())))
+    zrodlo = z_obok(
+        Prawdziwe(
+            sciezki.dane(), SEJF_OD - ROZGRZEWKA, SEJF_DO, przepustka, skrot_definicji(next(iter(d.values())))
+        ),
+        d.values(),
     )
     licz = Liczenie(
         u,

@@ -9,7 +9,7 @@ import numpy as np
 
 from ..silnik.stale import CENA, NIGDY
 from ..silnik.zlecenia import Wyjscia
-from ..swiece import DaneM1, Swiece
+from ..swiece import Swiece
 
 
 @dataclass(frozen=True)
@@ -131,7 +131,8 @@ class Klocek:
     nazwa: str
     role: tuple[str, ...]  # "kontekst", "sygnal", "potwierdzenie"
     parametry: tuple[Parametr, ...]
-    zdarzenia: Callable[[Swiece, DaneM1, dict], Zdarzenia]
+    # Blocks with `obok` get a fourth argument: candles of the same interval of these pairs.
+    zdarzenia: Callable[..., Zdarzenia]
     opis: Callable[[dict], str]  # plain-language phrase for the strategy description
     wyjscia: Callable[[Swiece, dict], Wyjscia] | None = None
     # As a confirmation judged at the signal: moment of confirmation per signal, -1 when it fails.
@@ -149,6 +150,7 @@ class Klocek:
     # they do not, a coin decides, because the engine would always open the long one first.
     obie_strony: bool = False
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
+    obok: tuple[str, ...] = ()  # other pairs the block looks at
     opis_sl: str | Callable[[dict], str] = ""  # a function when one sentence does not fit every setting
     opis_tp: str | Callable[[dict], str] = ""
 
