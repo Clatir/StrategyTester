@@ -118,16 +118,16 @@
       "faza": 4,
       "opis": "Na co najmniej 200 zestawach sztucznego szumu bez przewagi werdykt „Obiecująca” pojawia się najwyżej w 5% przypadków",
       "polecenie": "tester kalibracja --zestawy 200",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "Metoda 97232de52d66, dane syntetyczne. Szum bez kosztów, 200 zestawów po 7 strategii: zestawy z choć jedną „Obiecującą” 1,5%, średni wynik ponad losowe wejścia -0,0002 ± 0,0013R. Z kosztami, 200 zestawów: 0,0%. Kontrola kontroli: metoda, która przy wyborze wariantu widzi okno testu, została wykryta na 200 zestawach (ponad losowe 0,0185 ± 0,0014R)."
     },
     {
       "id": "4.2",
       "faza": 4,
       "opis": "Sztucznie dodaną wyraźną przewagę program znajduje",
       "polecenie": "tester kalibracja --przewaga",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "Metoda 97232de52d66, dane syntetyczne, 50 zestawów z dodaną przewagą: choć jedna „Obiecująca” w 100% zestawów. Przewagą są 15-dniowe trendy o sile 0,5 dziennej zmienności, więc znajdują ją strategie grające z ruchem: wybicie 100%, luka 98%, średnie 70%, pin bar 10%. Poziom, RSI i godzina dają 0%, bo grają przeciw ruchowi albo bez związku z nim. Słabszy trend (0,35) był znajdowany w ok. 60% zestawów, czyli tak małej przewagi to badanie nie wykrywa niezawodnie."
     },
     {
       "id": "5.1",

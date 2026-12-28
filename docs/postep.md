@@ -1,14 +1,15 @@
 # Postęp
 
 ## Teraz
-- **Fazy 0–3** zamknięte (PR #1–#4). **Faza 4** po trzech rundach przeglądu: wszystkie znaleziska poprawione, świeże oko nie znalazło błędu zmieniającego werdykt (T53), trwa pełna kalibracja na końcowym kodzie (200 + 200 + 200 + 50 + 40 zestawów).
+- **Fazy 0–4** zamknięte (PR #1–#5). Kalibracja na końcowym kodzie spełnia punkty 4.1 i 4.2.
+- **Faza 5:** strażnik przyszłości sprawdza wszystkie wersje na prawdziwych cenach, bez liczenia zysku (T55). Potem zamrożenie i wypchnięcie protokołu, badanie, `--odtworz`.
 - **D16:** wnioski z trzech wcześniejszych programów wdrożone, serwer i instalator przeszły dodatkowy przegląd.
 - **D17–D19:** przegląd w `docs/przeglad.md`. Lista badania jest zamknięta: 27 strategii, 160 wariantów. Strategie 8.1–8.8 są tylko w programie (T44).
 - Ryzyka: zmiana silnika, klocków, statystyki albo `dane/magazyn.py` unieważnia kalibrację i wyniki częściowe. Protokół musi być wypchnięty przed pierwszym wynikiem na prawdziwych cenach.
-- Potem: kalibracja na ostatecznym kodzie, protokół, badanie, instalator zbudowany lokalnie (D15), wydanie.
+- Potem: przegląd wyników świeżym okiem, instalator zbudowany lokalnie (D15), wydanie, raport końcowy.
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
 - Wyniki prywatne: folder z `TESTER_WYNIKI` (w tej sesji scratchpad `tester-strategii`).
-- Trwające obliczenia: pełna kalibracja na ostatecznym kodzie.
+- Trwające obliczenia: ostatni etap kalibracji (wkład klocków na szumie, 40 zestawów) i strażnik na prawdziwych cenach.
 - D14: co pół godziny stan prac w rozmowie, z szacowanym końcem etapu i całości.
 
 ## Czas: szacunek i wykonanie
@@ -18,7 +19,7 @@
 | 1. Dane | 0,5–1 h | 0,5 h |
 | 2. Silnik i test kontrolny | 1,5–2 h | 1,2 h |
 | 3. Klocki | 1,5–2 h | 1,2 h, razem z początkiem fazy 4 |
-| 4. Łączenie i statystyka | 1–1,5 h | |
+| 4. Łączenie i statystyka | 1–1,5 h | 4,8 h, razem z D16–D19 i większością fazy 6 |
 | 5. Badanie | 1–1,5 h | |
 | 6. Interfejs i wydanie | 1,5–2,5 h | |
 | 7. Przegląd końcowy | 1–1,5 h | |
