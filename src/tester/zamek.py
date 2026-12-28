@@ -23,6 +23,10 @@ class ZajetyPlik(Exception):
     pass
 
 
+class BezBlokad(ZajetyPlik):
+    """The folder cannot lock files at all, so waiting changes nothing."""
+
+
 if sys.platform == "win32":
     import msvcrt
 
@@ -50,7 +54,7 @@ def zamek(plik: Path, czekaj: float = CZEKAJ_S) -> Iterator[None]:
                 break
             except OSError as e:
                 if e.errno not in ZAJETY:
-                    raise ZajetyPlik(
+                    raise BezBlokad(
                         f"Nie da się bezpiecznie zapisać {plik.name}: folder {plik.parent} nie obsługuje blokowania "
                         f"plików ({e.strerror}). Wybierz folder na zwykłym dysku."
                     ) from e

@@ -14,7 +14,7 @@ from ..silnik.zlecenia import Wyjscia
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .kalendarz_dane import dni, minuta_fed, przesuniecie
-from .narzedzia import EPS, atr, odcinki
+from .narzedzia import EPS, ZA_BLISKO, atr, odcinki
 
 NURT = "Kalendarz i godziny"
 ATR_N = 20  # twenty H1 candles cover most of a day, so a quiet morning does not narrow the SL
@@ -53,7 +53,7 @@ PARY = {
 ZMIANY = (
     ("brak", "te same godziny przez cały okres"),
     ("fixing", "fixing w Londynie: do 13 lutego 2015 wejście 2 minuty wcześniej"),
-    ("ebc", "decyzje EBC: od 21 lipca 2022 wszystko 30 minut później"),
+    ("ebc", "decyzje EBC: od 21 lipca 2022 wejście 30 minut później, wyjście bez zmian"),
 )
 DNI_TYGODNIA = (
     ("0", "poniedziałek"), ("1", "wtorek"), ("2", "środa"), ("3", "czwartek"), ("4", "piątek"),
@@ -102,7 +102,7 @@ def _sygnaly(
     za_blisko = jest & (sl < p["min_sl"] * m1.pip - EPS)
     z = zdarzenia(
         t, kier, sl_typ=DYSTANS, sl=sl, punkty=punkty,
-        pominiete={**pominiete, "SL bliżej niż najmniejszy dozwolony": int(za_blisko.sum())},
+        pominiete={**pominiete, ZA_BLISKO: int(za_blisko.sum())},
     )  # fmt: skip
     return z.wybierz((z.kier != 0) & ~np.isnan(z.sl) & ~(z.sl < p["min_sl"] * m1.pip - EPS))
 

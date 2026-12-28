@@ -164,6 +164,10 @@ function pasek(s) {
       el('p', {}, 'Próba to każdy inny zestaw zasad, zakresu i wersji programu, który choć raz policzono. Im więcej prób, tym łatwiej o dobry wynik przez przypadek, dlatego werdykt bierze ich liczbę pod uwagę.'),
       el('p', {}, 'Licznika nie da się wyzerować.', s.probny ? ' Tryb próbny ma własny licznik.' : ''));
   }
+  if (s.blad_licznika) {
+    $('licznik').textContent = 'Licznik prób: błąd';
+    wymien($('licznik-opis'), el('p', {}, s.blad_licznika));
+  }
   $('wersja').textContent = `Wersja ${s.wersja}`;
   $('wersja').setAttribute('aria-label', `Wersja ${s.wersja}: pokaż, co nowego`);
   $('wersja-zasad').textContent = `zasady ${s.kod}`;
@@ -190,7 +194,7 @@ async function odpytaj() {
     pasek(s);
     pasekPracy(s.praca);
     tytulKarty();
-    komunikatProgramu('');
+    komunikatProgramu(s.blad_licznika);
     if (offline || bezStanu) {
       offline = false;
       if (ekran.blad || bezStanu) odNowa();

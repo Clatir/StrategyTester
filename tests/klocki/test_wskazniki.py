@@ -215,7 +215,7 @@ def test_za_bliski_sl_jest_pominiety_i_policzony():
     # SL 79.48 pips from the close.
     assert len(zdarzenia("supertrend", m1, **p, min_sl=79)) == 1
     z = zdarzenia("supertrend", m1, **p, min_sl=80)
-    assert len(z) == 0 and z.pominiete == {"SL za blisko": 1}
+    assert len(z) == 0 and z.pominiete == {"za bliski SL": 1}
 
 
 @pytest.mark.parametrize("kier", [1, -1])

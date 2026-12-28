@@ -218,6 +218,17 @@ def test_wspolna_godzina_nie_zalezy_od_pary():
     assert modul._ostatnia_minuta(Wyjscia.brak()) == modul.DOBA_DO
 
 
+@pytest.mark.parametrize("trzyma", [2, 6, 12, 16, 18, 21, 23])
+def test_losowe_wejscie_nie_trzyma_prawie_tych_samych_godzin(trzyma):
+    """Holding most of the day leaves few hours to draw from: the random ones would copy the strategy."""
+    t = np.array([0, trzyma]) * 3600
+    wy = Wyjscia.stany(t, np.array([False, True]), np.array([False, True]))
+    minut = trzyma * 60
+    wejscia = np.arange(modul.DOBA_OD, modul._ostatnia_minuta(wy))
+    wspolne = np.maximum(0, minut - np.abs(wejscia - np.median(wejscia))) / minut
+    assert wspolne.mean() < 0.9
+
+
 @pytest.mark.parametrize("godzin", [24, 1])
 def test_pierwsza_dozwolona_minuta(dane, godzin):
     """Against the definition itself: the first one after, and when there is none, the first of all."""

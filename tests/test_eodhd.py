@@ -47,6 +47,44 @@ def test_bez_klucza_nie_ma_naglowka_a_z_kluczem_jest(monkeypatch):
     assert z[0].headers["authorization"] == f"Bearer {KLUCZ}"
 
 
+@pytest.mark.parametrize(
+    ("blad", "tekst"),
+    [
+        (httpx.ConnectError("[Errno 11001] getaddrinfo failed"), "Sprawdź internet"),
+        (httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] self-signed certificate"), "antywirus"),
+        (httpx.ReadTimeout("timed out"), "nie odpowiedziało na czas"),
+        (httpx.RemoteProtocolError("peer closed connection"), "zerwało się"),
+    ],
+)
+def test_brak_polaczenia_jest_opisany_po_ludzku(blad, tekst):
+    def rzuc(_):
+        raise blad
+
+    k = KlientEODHD(transport=httpx.MockTransport(rzuc), czekaj=lambda s: None)
+    with pytest.raises(BladEODHD, match=tekst) as e:
+        k.pobierz("EURGBP", "M1", 0, 60)
+    assert str(blad) not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "dane", [[{"inne": 1}], ["x"], [SWIECA | {"open": "tekst"}], [SWIECA | {"timestamp": "x"}]]
+)
+def test_nieznana_odpowiedz_nie_jest_bledem_programu(dane):
+    k, _ = klient([httpx.Response(200, json=dane)])
+    with pytest.raises(BladEODHD, match="Nieoczekiwana odpowiedź"):
+        k.pobierz("EURGBP", "M1", 0, 2000)
+
+
+def test_sprawdzenie_klucza_nie_czeka_na_swoja_kolej():
+    czekania = []
+    k, zapisane = klient(
+        [httpx.Response(429, headers={"Retry-After": "40"})], czekaj=czekania.append, proby=1
+    )
+    with pytest.raises(LimitWywolan, match="za minutę"):
+        k.pobierz("EURGBP", "M1", 0, 60)
+    assert len(zapisane) == 1 and not czekania
+
+
 @pytest.mark.parametrize("kod", [401, 403, 404])
 def test_blad_nie_zdradza_klucza(kod):
     k, _ = klient([httpx.Response(kod, text=f"zly klucz {KLUCZ} api_token={KLUCZ}")], KLUCZ)

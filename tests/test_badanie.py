@@ -360,6 +360,7 @@ def test_pozniejsze_wejscie_i_najgorszy_sl(wynik, ustawienia):
         assert x["obsuniecie_mozliwe"]["p95"] > x["obsuniecie_mozliwe"]["mediana"] > 0
         assert x["ustawienia"]["ile"] == len(x["warianty"])
         assert x["prog_przerwania"] > 0 and x["seriami"]["od"] < x["srednia"] < x["seriami"]["do"]
+        assert x["seriami"]["p"] <= x["seriami"]["p_holm"] <= 1 and x["seriami"]["dlugosc"] >= 1
         assert x["sciagniete"] is None and x["na_granicy"] is False
     wpisy = [y for y in licz.licznik.wpisy() if y["typ"] == "start" and y["rodzaj"] == "opoznienie"]
     assert {y["opoznienie"] for y in wpisy} == {5, 15, 60}
@@ -430,13 +431,28 @@ def test_podzial_wedlug_sesji_dnia_powodu_i_wielkosci_sl():
     ]
 
 
+def test_na_granicy_tylko_gdy_poprawka_rozstrzyga():
+    dobry = niep(0.12, 0.03, 0.21, 0.001)
+    for p, percentyl, jest in (
+        (0.052, 99.0, True),
+        (0.048, 99.0, True),
+        (0.052, 50.0, False),
+        (0.2, 99.0, False),
+    ):
+        w = ocena.werdykt(300, dobry, p, percentyl, 0.05)
+        assert ocena.na_granicy(*w, p, 27) is jest, (p, percentyl)
+
+
 def test_szansa_potwierdzenia_w_sejfie():
-    x = ocena.szansa_w_sejfie(niep(0.12, 0.03, 0.21, 0.001), 270 / 900)
+    x = ocena.szansa_w_sejfie(niep(0.12, 0.03, 0.21, 0.001), 270 / 900, 900)
     assert (x["przewaga"], x["bez_przewagi"]) == (
         pytest.approx(0.717, abs=0.001),
         pytest.approx(0.354, abs=0.001),
     )
-    assert ocena.szansa_w_sejfie(niep(None, None, None, 1.0), 0.3) is None
+    assert ocena.szansa_w_sejfie(niep(None, None, None, 1.0), 0.3, 900) is None
+    # Thirty trades expected: in almost half of the cases there will be fewer, and then no answer.
+    rzadko = ocena.szansa_w_sejfie(niep(0.12, 0.03, 0.21, 0.001), 0.3, 100)
+    assert rzadko["przewaga"] == pytest.approx(0.717 * 0.524, abs=0.002)
 
 
 def test_wynik_na_tle_pozostalych():

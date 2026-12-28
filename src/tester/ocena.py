@@ -26,6 +26,9 @@ def _w_dol(x: float) -> str:
     return f"{math.floor(x * 10) / 10:g}".replace(".", ",")
 
 
+PRZEZ_HOLMA = "wynik nie przechodzi poprawki Holma na liczbę strategii"
+
+
 def werdykt(
     n: int, niep: st.Niepewnosc, p_holm: float, percentyl: float | None, srednia_x15: float | None
 ) -> tuple[str, list[str]]:
@@ -38,10 +41,16 @@ def werdykt(
     if percentyl is None or percentyl < PROG_LOSOWYCH:
         powody.append(f"lepsza tylko od {_w_dol(percentyl or 0)}% losowych strategii, a potrzeba 95%")
     if p_holm > st.ALFA:
-        powody.append("wynik nie przechodzi poprawki Holma na liczbę strategii")
+        powody.append(PRZEZ_HOLMA)
     if srednia_x15 is None or srednia_x15 <= 0:
         powody.append("traci przy kosztach większych o połowę")
     return (BRAK, powody) if powody else (OBIECUJACA, [])
+
+
+def na_granicy(werdykt: str, powody: list[str], p_holm: float, rodzina: int) -> bool:
+    """Could other samples of weeks alone have changed the verdict? Not when something else stands in the way."""
+    tylko_holm = werdykt == OBIECUJACA or powody == [PRZEZ_HOLMA]
+    return tylko_holm and abs(p_holm - st.ALFA) < st.blad_p(p_holm, rodzina)
 
 
 def werdykt_z_sejfu(n: int, srednia: float | None, niep_z_testu: st.Niepewnosc) -> tuple[str, list[str]]:
@@ -182,21 +191,25 @@ def sciagniete(niep: list[st.Niepewnosc], n: list[int]) -> list[float | None]:
     return w
 
 
-def szansa_w_sejfie(niep: st.Niepewnosc, czesc: float) -> dict | None:
+def _co_najmniej(k: int, srednio: float) -> float:
+    """Chance of at least `k` trades when `srednio` are expected (Poisson)."""
+    return 1 - sum(math.exp(i * math.log(srednio) - srednio - math.lgamma(i + 1)) for i in range(k))
+
+
+def szansa_w_sejfie(niep: st.Niepewnosc, czesc: float, n: int) -> dict | None:
     """Chance that the vault confirms: with the mean of the test unchanged, and with no edge at all.
 
-    `czesc`: length of the vault as part of the test. To be read before the vault is opened, since it
-    says how much its answer will be worth.
+    `czesc`: length of the vault as part of the test, `n`: trades of the test. To be read before the
+    vault is opened, since it says how much its answer will be worth.
     """
     b = blad(niep)
     if not b or niep.srednia is None or niep.od is None or niep.do is None:
         return None
-    n, w_sejfie = NormalDist(), b / math.sqrt(czesc)
-
+    norm, w_sejfie, dosc = NormalDist(), b / math.sqrt(czesc), _co_najmniej(PROG_SEJFU, n * czesc)
     dol, gora = max(0.0, niep.od), niep.do
 
     def szansa(prawda: float) -> float:
-        return max(0.0, n.cdf((gora - prawda) / w_sejfie) - n.cdf((dol - prawda) / w_sejfie))
+        return dosc * max(0.0, norm.cdf((gora - prawda) / w_sejfie) - norm.cdf((dol - prawda) / w_sejfie))
 
     return {"przewaga": szansa(niep.srednia), "bez_przewagi": szansa(0.0)}
 

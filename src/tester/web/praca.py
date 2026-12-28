@@ -33,7 +33,7 @@ class Praca:
         self._stop = threading.Event()
         self._pula: Executor | None = None
         self._stan: dict = {"stan": "brak"}
-        self._watek: threading.Thread | None = None
+        self.watek: threading.Thread | None = None
         self._start = self._ostatni = 0.0  # monotonic, so a corrected clock does not spoil the estimate
 
     @property
@@ -66,8 +66,8 @@ class Praca:
                 "mozna_przerwac": mozna_przerwac,
             }  # fmt: skip
             self._start = self._ostatni = time.monotonic()
-        self._watek = threading.Thread(target=self._wykonaj, args=(f,), daemon=True)
-        self._watek.start()
+        self.watek = threading.Thread(target=self._wykonaj, args=(f,), daemon=True)
+        self.watek.start()
 
     def _wykonaj(self, f: Callable[[Praca], str | None]) -> None:
         wynik: dict
@@ -115,6 +115,6 @@ class Praca:
 
     def zakoncz(self) -> None:
         self._stop.set()
-        if self._watek:
-            self._watek.join(5)
+        if self.watek:
+            self.watek.join(5)
         self._zwolnij()

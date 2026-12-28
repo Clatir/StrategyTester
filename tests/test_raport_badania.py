@@ -1,3 +1,4 @@
+import pytest
 from program import maly_wynik
 
 from tester import ocena, raport_badania
@@ -30,6 +31,26 @@ def test_brak_transakcji_nie_psuje_raportu():
         "werdykt": ocena.ZA_MALO,
     }  # fmt: skip
     assert "–" in raport_badania.html(w)
+
+
+@pytest.mark.parametrize(
+    ("holm", "holm_seriami", "dlugosc", "mowi", "serie"),
+    [
+        (0.02, 0.27, 6.0, True, True),
+        (0.02, 0.27, 1.0, True, False),  # nothing shows that weeks remember each other
+        (0.02, 0.03, 6.0, False, False),
+        (0.30, 0.60, 6.0, False, False),  # there was nothing to weaken
+    ],
+)
+def test_ostrzezenie_gdy_losowanie_seriami_zmienia_wniosek(holm, holm_seriami, dlugosc, mowi, serie):
+    """The interval alone hid it: it stayed above zero while p no longer passed the correction."""
+    w = maly_wynik((20, 0.001))
+    w["strategie"][0] |= {
+        "p_holm": holm, "przedzial": {"srednia": 0.1, "od": 0.04, "do": 0.16, "p": 0.001},
+        "seriami": {"srednia": 0.1, "od": 0.01, "do": 0.19, "p": 0.01, "p_holm": holm_seriami, "dlugosc": dlugosc},
+    }  # fmt: skip
+    h = raport_badania.html(w)
+    assert ("Traktuj go ostrożniej" in h, "chodzą tu seriami" in h) == (mowi, serie)
 
 
 def test_zero_nie_ma_znaku():

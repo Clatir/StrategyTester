@@ -8,10 +8,24 @@ import numpy as np
 
 from .. import czas
 from ..swiece import DaneM1
+from .stale import BLOK
 
 ROLLOVER_OD, ROLLOVER_DO = 16 * 60 + 45, 18 * 60
 PIATEK_KONIEC = 16 * 60
 LUKA_MIN, PO_LUCE_MIN = 30, 60
+
+
+def _bloki(
+    d: DaneM1, rollover: np.ndarray, doba: np.ndarray, luka: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Calm: no gap, no new FX day and one spread, so only the price could end a position there."""
+    n = len(d) // BLOK
+
+    def po(x: np.ndarray) -> np.ndarray:
+        return x[: n * BLOK].reshape(n, BLOK)
+
+    zmiana = luka | (np.diff(doba, prepend=doba[:1]) != 0) | (np.diff(rollover, prepend=rollover[:1]) != 0)
+    return po(np.maximum(d.o, d.h)).max(1), po(np.minimum(d.o, d.l)).min(1), ~po(zmiana).any(1)
 
 
 @dataclass(frozen=True)
@@ -23,6 +37,8 @@ class Tasma:
     piatek: np.ndarray  # UTC time of Friday 16:00 NY of this FX week
     luka: np.ndarray  # a gap ends at this candle
     wejscie: np.ndarray  # entries allowed, before the strategy's own hours
+    # Highest and lowest price of every BLOK minutes, and is the block calm.
+    bloki: tuple[np.ndarray, np.ndarray, np.ndarray]
 
     @staticmethod
     def z(d: DaneM1) -> Tasma:
@@ -40,7 +56,7 @@ class Tasma:
             i = np.searchsorted(poz, np.arange(len(d)), side="right") - 1
             ostatnia[i >= 0] = d.t[poz[i[i >= 0]]]
         wejscie = ~rollover & (d.t < piatek) & ~d.zakaz & (d.t - ostatnia >= PO_LUCE_MIN * 60)
-        return Tasma(d, minuta, rollover, doba, piatek, luka, wejscie)
+        return Tasma(d, minuta, rollover, doba, piatek, luka, wejscie, _bloki(d, rollover, doba, luka))
 
     def dozwolone(self, godziny: list[tuple[int, int]]) -> np.ndarray:
         """Minutes in which this strategy may enter. Empty list: the whole day."""

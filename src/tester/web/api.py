@@ -14,6 +14,7 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import Body, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -29,8 +30,8 @@ from ..przebieg import Zakres
 from ..sejf import SejfZamkniety
 from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
-from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, wczytaj
-from ..wersja import wersja_kodu
+from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, po_polsku, wczytaj
+from ..wersja import wersja_kodu, wersja_metody
 from . import bledy, dane, nowosci, pamiec, strategie, system, testy, wykres, wyniki
 from .praca import Praca, Zajete
 
@@ -57,6 +58,27 @@ def _blad(e: BaseException, status: int | None = None) -> JSONResponse:
     return JSONResponse({"blad": bledy.po_ludzku(e), "pole": getattr(e, "pole", None)}, status)
 
 
+def _powod_bez_sejfu(w: dict) -> str | None:
+    if "badane" not in w or w.get("z_pliku"):
+        return "Ten wynik jest z pliku. Sejf otwiera się tylko dla testu policzonego w tym programie."
+    if "sejf" in w:
+        return "Dla tego wyniku sejf był już otwarty, a jego liczby są w tym wyniku."
+    # After an opening that was interrupted the same result has to be finished with what is there.
+    if w["metoda"] != wersja_metody() and not protokol.sejf_byl_otwarty(_protokol(w), w):
+        return "Ten wynik policzyła inna wersja programu. Uruchom test jeszcze raz, żeby otworzyć sejf."
+    return None
+
+
+def _protokol(w: dict) -> protokol.Protokol:
+    """The rules of a test ordered in the program, in the form of the study."""
+    badane = tuple(Badana(b["nazwa"], tuple(b["warianty"]), tuple(b["opisy"])) for b in w["badane"])
+    zakres, k = Zakres(tuple(w["zakres"]["pary"]), w["zakres"]["od"], w["zakres"]["do"]), w["koszty"]
+    koszty = Koszty(k["spread"], k["poslizg"], k["swap"], k["mnoznik_1700"], k["wykres"])
+    return protokol.Protokol(
+        badane, Ustawienia(zakres, ((zakres.od, zakres.do),), koszty, ziarno=w["ziarno"]), ""
+    )
+
+
 def utworz(
     *, probny: bool = False, praca: Praca | None = None, zamknij: Callable[[], None] | None = None
 ) -> FastAPI:
@@ -72,7 +94,7 @@ def utworz(
         # A page from the internet can send requests here too. It cannot fake the host name it was
         # loaded from, and it cannot add this header without a permission that is never given.
         host = (z.headers.get("host") or "").rsplit(":", 1)[0]
-        if host not in ("127.0.0.1", "localhost", "testserver"):
+        if host not in ("127.0.0.1", "localhost"):
             return JSONResponse({"blad": "Program działa tylko na tym komputerze.", "pole": None}, 403)
         if z.method != "GET" and z.headers.get("x-tester") != "1":
             return JSONResponse({"blad": "Odrzucono zapytanie spoza programu.", "pole": None}, 403)
@@ -80,8 +102,11 @@ def utworz(
         o = await dalej(z)
         o.headers["Cache-Control"] = "no-store"
         o.headers["Content-Security-Policy"] = (
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
+        # In a hidden frame of another page one click of the user would start a test here.
+        o.headers["X-Frame-Options"] = "DENY"
         o.headers["X-Content-Type-Options"] = "nosniff"
         return o
 
@@ -116,8 +141,13 @@ def utworz(
 
     @app.get("/api/stan")
     def stan() -> dict:
+        try:
+            licznik = testy.proby(probny)
+        except (*bledy.ZROZUMIALE, OSError) as e:
+            # The screens, the second start and the installer still have to know the mode and the running work.
+            licznik = {"proby": None, "przebiegi": None, "blad_licznika": bledy.po_ludzku(e)}
         return {
-            "wersja": __version__, "kod": wersja_kodu(), "probny": probny, "praca": praca.stan(), **testy.proby(probny),
+            "wersja": __version__, "kod": wersja_kodu(), "probny": probny, "praca": praca.stan(), **licznik,
         }  # fmt: skip
 
     @app.post("/api/praca/przerwij")
@@ -185,6 +215,7 @@ def utworz(
             "klocki": [
                 {
                     "id": k.id, "nurt": k.nurt, "nazwa": k.nazwa, "role": list(k.role),
+                    "opis": po_polsku(k.opis(k.ustawienia())),
                     "parametry": [
                         {
                             "klucz": p.klucz, "nazwa": p.nazwa, "domyslna": p.domyslna, "min": p.min, "maks": p.maks,
@@ -287,14 +318,16 @@ def utworz(
 
     @app.post("/api/wyniki/plik")
     async def wynik_z_pliku(z: Request) -> dict:
-        return {"id": wyniki.dodaj_z_pliku(await z.body(), probny=probny)}
+        tresc = await z.body()  # reading a large file takes seconds, and the other screens must not wait
+        return {"id": await run_in_threadpool(wyniki.dodaj_z_pliku, tresc, probny=probny)}
 
     @app.get("/api/wyniki/{id_}")
     def wynik(id_: str) -> dict:
         w = wyniki.wczytaj(id_)
+        powod = _powod_bez_sejfu(w)
         return {
             **{k: v for k, v in w.items() if k not in ("strategie", "badane")}, "id": id_,
-            "sejf_mozliwy": "badane" in w and "sejf" not in w,
+            "sejf_mozliwy": powod is None, "bez_sejfu": powod,
             "strategie": [{k: v for k, v in s.items() if k != "transakcje"} for s in w["strategie"]],
         }  # fmt: skip
 
@@ -345,26 +378,23 @@ def utworz(
     @app.post("/api/wyniki/{id_}/sejf")
     def sejf(id_: str) -> dict:
         w = wyniki.wczytaj(id_)
-        if probny or "badane" not in w or w["dane"] != protokol.DANE:
-            raise SejfZamkniety(
-                "Sejf jest tylko dla wyników policzonych w tym programie na prawdziwych cenach."
-            )
-        if "sejf" in w:
-            raise SejfZamkniety("Dla tego wyniku sejf był już otwarty, a jego liczby są w tym wyniku.")
-        badane = tuple(Badana(b["nazwa"], tuple(b["warianty"]), tuple(b["opisy"])) for b in w["badane"])
-        zakres = Zakres(tuple(w["zakres"]["pary"]), w["zakres"]["od"], w["zakres"]["do"])
-        k = w["koszty"]
-        koszty = Koszty(k["spread"], k["poslizg"], k["swap"], k["mnoznik_1700"], k["wykres"])
-        p = protokol.Protokol(
-            badane, Ustawienia(zakres, ((zakres.od, zakres.do),), koszty, ziarno=w["ziarno"]), ""
-        )
+        if probny or w["dane"] != protokol.DANE:
+            raise SejfZamkniety("W trybie próbnym nie ma sejfu.")
+        if powod := _powod_bez_sejfu(w):
+            raise SejfZamkniety(powod)
+        p = _protokol(w)
         if not protokol.obiecujace(p, w):
             raise SejfZamkniety("Sejf otwiera się tylko dla strategii z werdyktem „Obiecująca”.")
 
+        otwarty = protokol.sejf_byl_otwarty(p, w)
+
         def otworz(pr: Praca) -> str:
-            pr.postep("Otwieram sejf", 0.1)
-            if not protokol.sejf_byl_otwarty(p, w):
+            if not otwarty:
+                pr.postep("Sprawdzam, czy ceny są te same co w teście", 0.05)
+                z = p.ustawienia.zakres
+                protokol.pilnuj_swiec(z, w, testy.zrodlo(z.od, z.do, probny=False))
                 protokol.zamroz(p, w)
+            pr.postep("Otwieram sejf", 0.1)
             folder = sciezki.wyniki() / "czesciowe" / f"sejf-{id_}"
             return wyniki.zapisz(protokol.sejf_raz(p, w, folder), id_)
 

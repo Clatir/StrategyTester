@@ -38,7 +38,7 @@ export const MIARY = {
   },
   stop: {
     nazwa: 'Kiedy przestać', ile: (s) => s.prog_przerwania, pokaz: (s) => (Number.isFinite(s.prog_przerwania) ? `spadek ponad ${bezZnaku(s.prog_przerwania, 1)}` : BRAK),
-    opis: () => 'W ciągu roku tak duży spadek zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa.',
+    opis: () => 'Tak duży spadek w ciągu roku, liczony od początku tego roku, zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa.',
   },
   // never shown without the mean: on its own it says nothing about profit
   trafnosc: {

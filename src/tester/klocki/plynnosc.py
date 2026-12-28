@@ -19,7 +19,7 @@ from ..silnik.stale import NIGDY, R
 from ..swiece import INTERWALY, DaneM1, Swiece, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import BUFOR, EPS, atr, odmien, swingi
+from .narzedzia import BUFOR, EPS, ZA_BLISKO, atr, odmien, swingi
 
 NURT = "Płynność i struktura (ICT)"
 SPREAD_OD, SPREAD_DO = 1425, 60  # 16:45 and 18:00 in minutes after 17:00 New York
@@ -132,7 +132,7 @@ def _z_dosc_dalekim_sl(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, p: dict) -> Z
     # Events are sorted when they are made, so `cena` has to come in the same order.
     odleglosc = z.kier * (cena - z.sl)
     blisko = odleglosc < p["min_sl"] * m1.pip - EPS
-    z.pominiete["za bliski SL"] = int(blisko.sum())
+    z.pominiete[ZA_BLISKO] = int(blisko.sum())
     return z.wybierz(~np.isnan(z.sl) & ~blisko)
 
 

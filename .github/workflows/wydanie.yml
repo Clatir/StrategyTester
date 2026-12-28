@@ -60,6 +60,16 @@ jobs:
           uv run --frozen python wydanie/instalator.py
       - name: Instalacja, samosprawdzenie, aktualizacja w trakcie pracy i odinstalowanie
         run: uv run --frozen python wydanie/sprawdz_instalacje.py "$RUNNER_TEMP/próba instalacji" --plik dist/TesterStrategii.exe
+      # Before npm: a package from outside must not be able to change what will be released.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: program
+          path: |
+            dist/TesterStrategii-Instalator.exe
+            dist/TesterStrategii.exe
+            dist/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -77,15 +87,6 @@ jobs:
           path: ${{ runner.temp }}/zrzuty
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: program
-          path: |
-            dist/TesterStrategii-Instalator.exe
-            dist/TesterStrategii.exe
-            dist/SHA256.txt
-          if-no-files-found: error
-          retention-days: 14
 
   wydanie:
     needs: [kontrola, program]

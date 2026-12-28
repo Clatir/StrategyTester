@@ -6,8 +6,9 @@ import { panelPostepu, wstawPanel } from '../postep.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
 
 const NAJWYZSZY_KOSZT = 50;
-const ZLY_KOSZT = `Wpisz liczbę od 0 do ${NAJWYZSZY_KOSZT}, np. 1,2.`;
-const dobryKoszt = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= NAJWYZSZY_KOSZT;
+const NAJMNIEJSZY_SPREAD = 0.1;
+const zlyKoszt = (od) => `Wpisz liczbę od ${doPola(od)} do ${NAJWYZSZY_KOSZT}, np. 1,2.`;
+const dobryKoszt = (v, od) => typeof v === 'number' && Number.isFinite(v) && v >= od && v <= NAJWYZSZY_KOSZT;
 let moja = 0; // start time of the job that this screen has started; it outlives a visit to another screen
 let powtorka = '';
 
@@ -126,7 +127,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
 
   // --- fields
 
-  const kosztPole = (etykieta, id, droga, wartosc, domyslny, ustaw) => {
+  const kosztPole = (etykieta, id, droga, wartosc, domyslny, ustaw, od = 0) => {
     const uwaga = el('p', { class: 'pomoc' });
     const opisz = (v) => { uwaga.textContent = v === domyslny ? '' : `domyślnie ${doPola(domyslny)}`; };
     const i = el('input', {
@@ -136,16 +137,16 @@ export async function pokaz(miejsce, [wskazana], ctx) {
         ustaw(Number.isNaN(v) ? i.value : v);
         opisz(v);
         // while a number is being written the frame only goes away; it comes when the field is left
-        if (dobryKoszt(v)) bladPola(i, '');
-        else if (!i.value.trim()) bladPola(i, ZLY_KOSZT);
+        if (dobryKoszt(v, od)) bladPola(i, '');
+        else if (!i.value.trim()) bladPola(i, zlyKoszt(od));
         zmieniono();
       },
-      onchange: () => { bladPola(i, dobryKoszt(naLiczbe(i.value)) ? '' : ZLY_KOSZT); zmieniono(); },
+      onchange: () => { bladPola(i, dobryKoszt(naLiczbe(i.value), od) ? '' : zlyKoszt(od)); zmieniono(); },
     });
     opisz(wartosc);
     const p = pole(etykieta, i, el('span', { class: 'cichy' }, 'pips'));
     p.append(uwaga);
-    if (!dobryKoszt(wartosc)) bladPola(i, ZLY_KOSZT);
+    if (!dobryKoszt(wartosc, od)) bladPola(i, zlyKoszt(od));
     return p;
   };
   const kosztyMiejsce = el('div', {});
@@ -153,7 +154,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
     const k = w.koszty;
     const dk = domyslne.koszty;
     wymien(kosztyMiejsce,
-      el('div', { class: 'rzad od-gory' }, Object.keys(dk.spread).map((p) => kosztPole(`Spread ${p}`, `spread-${p}`, `koszty.spread.${p}`, k.spread[p], dk.spread[p], (x) => { k.spread[p] = x; }))),
+      el('div', { class: 'rzad od-gory' }, Object.keys(dk.spread).map((p) => kosztPole(`Spread ${p}`, `spread-${p}`, `koszty.spread.${p}`, k.spread[p], dk.spread[p], (x) => { k.spread[p] = x; }, NAJMNIEJSZY_SPREAD))),
       el('div', { class: 'rzad od-gory', style: 'margin-top:.6rem' },
         kosztPole('Poślizg', 'poslizg', 'koszty.poslizg', k.poslizg, dk.poslizg, (x) => { k.poslizg = x; }),
         kosztPole('Swap za noc', 'swap', 'koszty.swap', k.swap, dk.swap, (x) => { k.swap = x; })));

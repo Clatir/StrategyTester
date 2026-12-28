@@ -112,7 +112,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T42** (28.12.2026) Gdy sygnał pasuje w obie strony, a kontekst nie wskazuje kierunku, rozstrzyga rzut monetą zależny tylko od chwili sygnału. | zawsze long | Strategia 7.17 bez momentum kupowałaby w każdym tygodniu, więc wkład momentum byłby różnicą wobec „zawsze long”. | `Klocek.obie_strony`, `strategia._moneta`.
 
-**T43** (28.12.2026) Strategia 7.8 gra domyślnie 10% najmniejszych i 10% największych luk, a 5% i 15% są wariantami. | 5% | Przy 5% pięć par daje razem 126 zleceń w całym okresie, więc w latach testu zabrakłoby 100 transakcji. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.8-luka-weekendowa.json`.
+**T43** (28.12.2026) Strategia 7.8 gra domyślnie 10% najmniejszych i 10% największych luk, a 5% i 15% są wariantami. | 5% | Przy 5% zleceń jest tak mało, że w latach testu mogłoby zabraknąć 100 transakcji. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.8-luka-weekendowa.json`.
 
 **T44** (28.12.2026) Strategie 8.1–8.8 (MACD, Supertrend, Keltner, Ichimoku, Stochastic, SAR, RSI(2), seria świec) są w programie, ale nie w badaniu. | badać wszystkie | Każda strategia na liście podnosi próg dla pozostałych. Zasady tych ośmiu są bliskie strategiom, które już są na liście: trend, wybicie i powrót do średniej. | `strategie/badanie.json`, `docs/przeglad.md`.
 
@@ -122,4 +122,4 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T47** (28.12.2026) Reguła sejfu zostaje dosłownie ze zlecenia: wynik ma się zmieścić w przedziale z testu. | usunąć górną granicę | Według naszych symulacji ta reguła odrzuca 5–18% prawdziwych przewag tylko dlatego, że w sejfie zarobiły za dużo. To jednak zmiana zdania właściciela, więc raport podaje szansę potwierdzenia, a sama reguła czeka na jego decyzję. | `ocena.werdykt_z_sejfu`, `ocena.szansa_w_sejfie`.
 
-**T48** (28.12.2026) Strategia 7.3 gra domyślnie od 02:00 do 16:00 czasu nowojorskiego, a trzy okna „Silver Bullet” są wariantem. | same okna Silver Bullet | W tych trzech godzinach układ zdarza się 2–4 razy w roku na parę, więc groził werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.3-wymiatanie-struktura-luka.json`.
+**T48** (28.12.2026) Strategia 7.3 gra domyślnie od 02:00 do 16:00 czasu nowojorskiego, a trzy okna „Silver Bullet” są wariantem. | same okna Silver Bullet | W tych trzech godzinach układ zdarza się tak rzadko, że groził werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.3-wymiatanie-struktura-luka.json`.

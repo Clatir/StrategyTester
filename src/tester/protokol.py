@@ -26,6 +26,7 @@ from .badanie import (
     zbadaj,
 )
 from .dane import dostep
+from .dane.jakosc import SKAZONE_DO
 from .dane.magazyn import BrakDanych, Magazyn
 from .historia import skrot
 from .licznik import BezLicznika, licznik_programu
@@ -101,21 +102,30 @@ def wykonaj(
     w = zbadaj(p.badane, u, licz, proby=proby)
     for x in w["strategie"]:
         if x["werdykt"] == ocena.OBIECUJACA:
-            czesc = (SEJF_DO - SEJF_OD) / (u.okna[-1][1] - u.okna[0][0])
-            x["szansa_w_sejfie"] = ocena.szansa_w_sejfie(st.Niepewnosc(**x["przedzial"]), czesc)
+            # Entries in the vault start only after the months with contaminated prices.
+            czesc = (SEJF_DO - max(SEJF_OD, SKAZONE_DO)) / (u.okna[-1][1] - u.okna[0][0])
+            x["szansa_w_sejfie"] = ocena.szansa_w_sejfie(st.Niepewnosc(**x["przedzial"]), czesc, x["n"])
     return {**w, "protokol": p.skrot}
 
 
 def pilnuj_wyniku(p: Protokol, wynik: dict) -> None:
     """Only the result of these very rules, counted by this very code, may lead to the vault."""
-    if (wynik.get("protokol"), wynik["metoda"]) != (p.skrot, wersja_metody()):
-        raise SejfZamkniety(
-            "Ten wynik policzono innym protokołem albo inną wersją kodu. Policz badanie jeszcze raz."
-        )
+    if wynik.get("protokol") != p.skrot:
+        raise SejfZamkniety("Ten wynik policzono innym protokołem. Policz badanie jeszcze raz.")
+    pilnuj_metody(wynik)
     z = p.ustawienia.zakres
-    zrodlo = Prawdziwe(sciezki.dane(), z.od, z.do)
+    pilnuj_swiec(z, wynik, Prawdziwe(sciezki.dane(), z.od, z.do))
+
+
+def pilnuj_metody(wynik: dict) -> None:
+    if wynik["metoda"] != wersja_metody():
+        raise SejfZamkniety("Ten wynik policzyła inna wersja programu. Uruchom test jeszcze raz.")
+
+
+def pilnuj_swiec(z: Zakres, wynik: dict, zrodlo: Callable[[str], DaneM1]) -> None:
+    """`zrodlo`: the same range of candles, with the warm-up, as in the test."""
     if wynik["skroty_danych"] != {x: skrot_danych(zrodlo(x).do(z.do)) for x in z.pary}:
-        raise SejfZamkniety("Świece zmieniły się od czasu tego wyniku. Policz badanie jeszcze raz.")
+        raise SejfZamkniety("Ceny zmieniły się od czasu tego wyniku. Uruchom test jeszcze raz.")
 
 
 def obiecujace(p: Protokol, wynik: dict) -> dict[str, dict]:

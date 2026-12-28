@@ -171,6 +171,7 @@ class Magazyn:
         dni = maks_dni or zrodlo.maks_dni_m1
         zadania = [(p, z) for p in pary for z in self.braki(p, od, do, dni, interwal)]
         przed = {p: self.pokrycie(p, interwal) for p in pary}
+        puste: list[tuple[str, Zakres]] = []
         stop = threading.Event()
 
         def jedno(zad: tuple[str, Zakres]) -> bool | None:
@@ -191,6 +192,9 @@ class Magazyn:
                     raise BrakDanych(
                         f"{zrodlo.nazwa} nie oddało świec {para} od {_dzien(z.od)}. Spróbuj ponownie później."
                     )
+                if not len(s):
+                    puste.append((para, z))
+                    return False
                 self.zapisz(para, interwal, z, s)
             except BaseException:
                 stop.set()  # without it the other ranges would still be fetched before the user learns of it
@@ -203,7 +207,26 @@ class Magazyn:
                 nowe += bool(wynik)
                 if postep and wynik is not None:
                     postep(i + 1, len(zadania), zad[0])
-        return nowe
+        return nowe + self._zapisz_puste(zrodlo.nazwa, puste, interwal, przerwane=stop.is_set() or przerwij())
+
+    def _zapisz_puste(
+        self, dostawca: str, puste: list[tuple[str, Zakres]], interwal: str, *, przerwane: bool
+    ) -> int:
+        """An empty range is true only before the first candle of a pair. Anywhere else it is a fault."""
+        ile = 0
+        for para in sorted({p for p, _ in puste}):
+            pierwszy = next(
+                (z for z in self.pokrycie(para, interwal) if self._ma_swiece(para, interwal, z)), None
+            )
+            for z in sorted((z for p, z in puste if p == para), key=lambda z: z.od):
+                if pierwszy and z.do <= pierwszy.od:
+                    self.zapisz(para, interwal, z, SwieceSurowe.puste())
+                    ile += 1
+                elif not przerwane:
+                    raise BrakDanych(
+                        f"{dostawca} nie oddało świec {para} od {_dzien(z.od)}. Spróbuj ponownie później."
+                    )
+        return ile
 
 
 def _caly_dzien(t: np.ndarray, z: Zakres, cisza: int) -> int:

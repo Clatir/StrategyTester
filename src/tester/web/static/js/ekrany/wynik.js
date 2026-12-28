@@ -169,8 +169,9 @@ function ostrozniej(s) {
       ? `Najlepsze wyniki są zwykle po części szczęściem. Patrząc na wszystkie badane strategie, rozsądniej spodziewać się ${r(s.sciagniete, 2, 0)} niż ${r(s.srednia, 2, 0)}.`
       : `Po uwzględnieniu wyników pozostałych strategii: ${r(s.sciagniete, 2, 0)}.`);
   }
-  if (s.seriami && s.przedzial.od > 0 && (s.seriami.od ?? 0) <= 0) {
-    zdania.push(`Dobre i złe tygodnie chodzą tu seriami. Po uwzględnieniu tego przedział to ${przedzial(s.seriami.od, s.seriami.do)}, więc wynik przestaje być wyraźny.`);
+  if (s.seriami && s.p_holm <= 0.05 && s.seriami.p_holm > 0.05) {
+    const widac = s.seriami.dlugosc >= 2 ? 'Dobre i złe tygodnie chodzą tu seriami. ' : '';
+    zdania.push(`${widac}Gdy losować tygodnie całymi seriami, przedział to ${przedzial(s.seriami.od, s.seriami.do)}, a wynik nie przechodzi poprawki na liczbę strategii. Traktuj go ostrożniej.`);
   }
   return zdania.length ? el('div', { id: 'ostrozniej', class: 'z-gory' }, zdania.map((t) => el('p', {}, t))) : null;
 }
@@ -420,7 +421,7 @@ async function jeden(miejsce, id, nr, ctx) {
     if (s.werdykt !== 'Obiecująca') return el('p', { class: 'maly cichy', id: 'brak-sejfu' }, 'Sejf z ostatnimi trzema latami cen otwiera się tylko dla werdyktu „Obiecująca”.');
     const szansa = s.szansa_w_sejfie;
     const powod = w.dane === 'syntetyczne' ? 'Sejf jest tylko dla wyników na prawdziwych cenach. Tego wyniku nie da się w nim sprawdzić.'
-      : w.sejf ? 'Dla tego wyniku sejf był już otwarty.' : w.sejf_mozliwy ? '' : 'Sejf otwiera się tylko dla wyników policzonych w tym programie.';
+      : w.bez_sejfu || '';
     const guzik = powod ? null : el('button', {
       type: 'button', class: 'glowny', id: 'otworz-sejf',
       onclick: raz(async () => {

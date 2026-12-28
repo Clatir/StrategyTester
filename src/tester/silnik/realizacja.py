@@ -9,7 +9,7 @@ from numba import njit
 
 from .. import licznik, sejf
 from .koszty import Koszty
-from .stale import CENA, DYSTANS, R
+from .stale import BLOK, CENA, DYSTANS, R
 from .tasma import Tasma
 from .zlecenia import Wyjscia, Zlecenia
 
@@ -119,7 +119,7 @@ def _wejscie(
 @njit(cache=True)
 def _prowadz(
     i0, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, n,
-    k, cena, sl, tp1, tp2, udzial1, limit, moneta, maks_czas, w_znane, w_stan, w_sl,
+    k, cena, sl, tp1, tp2, udzial1, limit, moneta, maks_czas, w_znane, w_stan, w_sl, gora, dol, spokojny,
 ):  # fmt: skip
     """Follows one position to its end. Returns (minute or -1, price, reason, tp1 minute, r, costs, gap)."""
     reszta, wynik, i1 = 1.0, 0.0, -1
@@ -129,13 +129,28 @@ def _prowadz(
     if np.isnan(tp2):
         udzial1 = 1.0
     j = np.searchsorted(w_znane, t[i0], side="right") - 1
-    for i in range(i0, n):
+    koniec = min(piatek[i0], t[i0] + maks_czas)
+    i = i0 - 1
+    while i + 1 < n:
+        i += 1
         while j + 1 < len(w_znane) and w_znane[j + 1] <= t[i]:
             j += 1
         d_wy = -d_bid[i] if k > 0 else d_ask[i]
         stop, powod_sl = sl, SL
         if j >= 0 and k * (w_sl[j] - sl) > 0:
             stop, powod_sl = w_sl[j], SL_KROCZACY
+        b = i // BLOK
+        if i > i0 and i % BLOK == 0 and b < len(spokojny) and spokojny[b]:
+            ost, cel = i + BLOK - 1, tp1 if reszta == 1.0 else tp2
+            if (
+                t[ost] < koniec
+                and (j + 1 == len(w_znane) or w_znane[j + 1] > t[ost])
+                and not (j >= 0 and w_stan[j])
+                and not k * ((dol[b] if k > 0 else gora[b]) + d_wy - stop) <= EPS
+                and not k * ((gora[b] if k > 0 else dol[b]) + d_wy - cel) >= -EPS
+            ):
+                i = ost
+                continue
         otw = o[i] + d_wy
         cena_wy, powod = np.nan, -1
         if i > i0:
@@ -196,7 +211,7 @@ def _wejscia(m, t, o, h, l, d_bid, d_ask, wolno, posl, z_i, z_f, w_znane, w_long
 @njit(cache=True)
 def _pozycje(
     kolej, we, ceny, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap,
-    z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s,
+    z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s, gora, dol, spokojny,
 ):  # fmt: skip
     """One position at a time. Rows of the result follow the entry order."""
     calk, ulam = np.empty((len(kolej), 6), np.int64), np.empty((len(kolej), 5))
@@ -209,7 +224,7 @@ def _pozycje(
         w = _prowadz(
             we[a], t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
             k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], not np.isnan(z_f[0, a]), moneta[a], MAKS_CZAS,
-            w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s,
+            w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s, gora, dol, spokojny,
         )  # fmt: skip
         if w[0] < 0:
             otwarta, wolne_od = we[a], len(t)
@@ -261,7 +276,7 @@ def symuluj(
     moneta = np.zeros(m, bool) if konflikt == "strata" else np.random.default_rng(ziarno).random(m) < 0.5
     calk, ulam, zajete, otwarta = _pozycje(
         kolej, we, ceny, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek, tasma.luka, posl, swap,
-        z_i, z_f, moneta, *wspolne,
+        z_i, z_f, moneta, *wspolne, *tasma.bloki,
     )  # fmt: skip
     a, wyj, i1 = calk[:, 0], calk[:, 1], calk[:, 3]
     cena, sl, tp1, tp2 = ceny[a].T

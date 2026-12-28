@@ -16,7 +16,7 @@ from ..silnik.stale import CENA, DYSTANS
 from ..silnik.zlecenia import Wyjscia
 from ..swiece import DaneM1, Swiece, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import EPS, MIEJSCA, atr, odcinki, odmien, sma
+from .narzedzia import EPS, MIEJSCA, ZA_BLISKO, atr, odcinki, odmien, sma
 
 NURT = "Zmienność"
 # Minutes of the FX day, which starts at 17:00.
@@ -272,13 +272,10 @@ def od_otwarcia(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     return _bez_bliskich(z, x[e], p, m1)
 
 
-BLISKI_SL = "SL bliżej niż najmniejszy dozwolony"
-
-
 def _bez_bliskich(z: Zdarzenia, odleglosc: np.ndarray, p: dict, m1: DaneM1) -> Zdarzenia:
     """`z` must come sorted, one event at a time, so that distances keep their places."""
     ok = odleglosc >= p["min_sl"] * m1.pip - EPS
-    z.pominiete[BLISKI_SL] = int((~ok).sum())
+    z.pominiete[ZA_BLISKO] = int((~ok).sum())
     return z.wybierz(ok)
 
 

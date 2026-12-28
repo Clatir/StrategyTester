@@ -161,6 +161,9 @@ def _bez(sciezka):
         (lambda w: w["strategie"][0].update(obsuniecie_mozliwe={"mediana": 1.0}), "obsuniecie_mozliwe.p95"),
         (lambda w: w["strategie"][0].update(pozniej=[{"minuty": 1}]), "pozniej[0].n"),
         (lambda w: w["strategie"][0]["przedzial"].update(p=None), "przedzial.p"),
+        (lambda w: w["strategie"][0]["transakcje"][0].update(para="=HYPERLINK(1)"), "nie zna"),
+        (lambda w: w["strategie"][0]["transakcje"][0].update(powod="inny"), "nie zna"),
+        (lambda w: w["strategie"][0]["transakcje"][0]["warunki"].clear(), "nie zna"),
     ],
 )
 def test_niepelny_wynik_jest_odrzucony_z_powodem(k, zmien, czego):
@@ -169,6 +172,14 @@ def test_niepelny_wynik_jest_odrzucony_z_powodem(k, zmien, czego):
     o = k.post("/api/wyniki/plik", content=json.dumps(w))
     assert o.status_code == 422 and czego in o.json()["blad"], o.text
     assert k.get("/api/wyniki").json() == {"wyniki": [], "nieczytelne": []} and wyniki.rodzina(DANE) == {}
+
+
+@pytest.mark.parametrize("pole", ["suma", "nowe_pole"])
+def test_nieskonczona_liczba_w_pliku_jest_odrzucona(k, pole):
+    w = maly_wynik((20, 0.01))
+    w["strategie"][0][pole] = 123456.5
+    o = k.post("/api/wyniki/plik", content=json.dumps(w).replace("123456.5", "1e999"))
+    assert o.status_code == 422 and "nie jest pełny plik" in o.json()["blad"]
 
 
 def test_wczytany_wynik_z_notatnika_nie_dubluje_sie(k):

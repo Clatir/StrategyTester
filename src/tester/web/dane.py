@@ -85,7 +85,7 @@ def sprawdz_i_zapisz_klucz(podany: object) -> None:
         raise ZleDane("To nie wygląda na klucz EODHD. Skopiuj go jeszcze raz ze swojego konta.", "klucz")
     sroda = int(zegar.teraz()) // 86400 * 86400
     sroda -= ((sroda // 86400 + 1) % 7 or 7) * 86400  # last Wednesday that has ended
-    KlientEODHD(k, _limit()).pobierz("EURGBP", "M1", sroda, sroda + 86400)
+    KlientEODHD(k, _limit(), proby=1, limit_s=20).pobierz("EURGBP", "M1", sroda, sroda + 86400)
     klucz.zapisz(k)
 
 

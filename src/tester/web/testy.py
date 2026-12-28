@@ -34,7 +34,7 @@ PROBNE_CENY = Syntetyczne(7, True, czas.z_utc(PROBNE_OD), czas.z_utc(PROBNE_DO))
 LATA_NAUKI = 3
 MIN_DNI = 180
 MAKS_STRATEGII = 40  # all the shipped ones fit in one test
-MAKS_KOSZT = 50
+MIN_SPREAD, MAKS_KOSZT = 0.1, 50
 CZESCIOWE_DNI = 14  # an interrupted test can be taken up again for so long
 
 
@@ -85,10 +85,11 @@ def _slownik(x: object, co: str) -> dict:
     return x
 
 
-def _pipsy(x: object, nazwa: str, pole: str) -> float:
+def _pipsy(x: object, nazwa: str, pole: str, od: float = 0) -> float:
     # Not a number and infinity fail the comparison too.
-    if not isinstance(x, int | float) or isinstance(x, bool) or not 0 <= x <= MAKS_KOSZT:
-        raise ZlyTest(f"{nazwa}: wpisz liczbę pipsów od 0 do {MAKS_KOSZT}, na przykład 1,2.", pole)
+    if not isinstance(x, int | float) or isinstance(x, bool) or not od <= x <= MAKS_KOSZT:
+        zakres = f"od {od} do {MAKS_KOSZT}".replace(".", ",")
+        raise ZlyTest(f"{nazwa}: wpisz liczbę pipsów {zakres}, na przykład 1,2.", pole)
     return float(x)
 
 
@@ -98,7 +99,11 @@ def _koszty(x: object) -> Koszty:
     for p in spread:
         if p not in SPREADY:
             raise ZlyTest(f"Nieznana para w kosztach: {str(p)[:20]}.", "pary")
-    moj = {p: _pipsy(spread.get(p, v), f"Spread {p}", f"koszty.spread.{p}") for p, v in SPREADY.items()}
+    # A verdict without costs would mean nothing, and it would open the vault.
+    moj = {
+        p: _pipsy(spread.get(p, v), f"Spread {p}", f"koszty.spread.{p}", MIN_SPREAD)
+        for p, v in SPREADY.items()
+    }
     zwykle = Koszty()
     return Koszty(
         moj,

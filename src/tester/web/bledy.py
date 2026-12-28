@@ -30,7 +30,7 @@ def po_ludzku(e: BaseException) -> str:
     if isinstance(e, ZROZUMIALE):
         return zamaskuj(e)
     if isinstance(e, MemoryError | BrokenProcessPool):
-        return "Zabrakło pamięci albo system zatrzymał liczenie. Zamknij inne programy i uruchom test jeszcze raz: ruszy od policzonych par."
+        return "Zabrakło pamięci albo system zatrzymał liczenie. Zamknij inne programy i spróbuj jeszcze raz: gotowe części nie liczą się od nowa."
     if isinstance(e, OSError) and e.errno in _Z_DYSKU:
         return _Z_DYSKU[e.errno].format(plik=f" {e.filename}" if e.filename else "")
     return OGOLNY

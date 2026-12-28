@@ -39,6 +39,11 @@ def _dpapi(dane: bytes, szyfruj: bool) -> bytes:
         getattr(ctypes, "windll").kernel32.LocalFree(wy.p)  # noqa: B009
 
 
+def szyfrowanie_dziala() -> bool:
+    """For the self-test on the user's system, without touching the stored key."""
+    return sys.platform != "win32" or _dpapi(_dpapi(b"proba", True), False) == b"proba"
+
+
 def odczytaj() -> str | None:
     plik = _plik()
     if not plik.exists():

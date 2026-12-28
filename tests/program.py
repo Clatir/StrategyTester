@@ -18,7 +18,12 @@ PROSTA = {
 
 
 def klient(probny=False, **k) -> TestClient:
-    return TestClient(utworz(probny=probny, **k), headers={"X-Tester": "1"}, raise_server_exceptions=False)
+    return TestClient(
+        utworz(probny=probny, **k),
+        "http://127.0.0.1",
+        headers={"X-Tester": "1"},
+        raise_server_exceptions=False,
+    )
 
 
 def czekaj(k, sekundy=400):  # a busy machine counts slowly

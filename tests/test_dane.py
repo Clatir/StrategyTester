@@ -264,17 +264,35 @@ def test_przeglad_nie_uznaje_za_sprawdzone_tego_czego_nie_ma(tmp_path, monkeypat
     assert m._lista_dni()["EURUSD"]["do"] == 5 * DZIEN
 
 
-def test_pusta_odpowiedz_po_pierwszych_swiecach_jest_bledem(tmp_path):
-    class Puste(Zrodlo):
-        def pobierz(self, para, interwal, od, do):
-            return SwieceSurowe.puste()
+class Dziurawe(Zrodlo):
+    """No candles in the given ranges, numbered from zero."""
 
+    def __init__(self, *puste):
+        super().__init__()
+        self.puste = puste
+
+    def pobierz(self, para, interwal, od, do):
+        s = super().pobierz(para, interwal, od, do)
+        return SwieceSurowe.puste() if od // (120 * DZIEN) in self.puste else s
+
+
+def test_pusta_odpowiedz_po_pierwszych_swiecach_jest_bledem(tmp_path):
     m = Magazyn(tmp_path)
-    m.pobierz_braki(Puste(), ["EURUSD"], 0, 10 * DZIEN)  # before the first candle: normal
-    m.pobierz_braki(Zrodlo(), ["EURUSD"], 0, 20 * DZIEN)
+    m.pobierz_braki(Dziurawe(0), ["EURUSD"], 0, 240 * DZIEN)  # before the first candle: normal
+    assert m.pokrycie("EURUSD")[0].od == 0
     with pytest.raises(BrakDanych):
-        m.pobierz_braki(Puste(), ["EURUSD"], 0, 30 * DZIEN)
-    assert m.pokrycie("EURUSD")[-1].do == 20 * DZIEN
+        m.pobierz_braki(Dziurawe(2), ["EURUSD"], 0, 360 * DZIEN)
+    assert m.pokrycie("EURUSD")[-1].do == 240 * DZIEN
+
+
+@pytest.mark.parametrize("puste", [(2,), (0, 2), (0, 1, 2, 3)])
+def test_dziura_w_pierwszym_pobieraniu_nie_zostaje_na_zawsze(tmp_path, puste):
+    m = Magazyn(tmp_path)
+    with pytest.raises(BrakDanych, match="nie oddało świec EURUSD"):
+        m.pobierz_braki(Dziurawe(*puste), ["EURUSD"], 0, 480 * DZIEN)
+    assert m.pobierz_braki(Zrodlo(), ["EURUSD"], 0, 480 * DZIEN) >= 1
+    s = m.czytaj_surowe("EURUSD", "M1", 120 * DZIEN, 480 * DZIEN)
+    assert np.diff(s.t).max() == 6 * 3600 and not list(m.braki("EURUSD", 0, 480 * DZIEN, 120))
 
 
 def _pelny_magazyn(tmp_path, od, do):

@@ -1,5 +1,7 @@
 """One set of folders has one running program: starting twice, updating, closing, sleeping."""
 
+import contextlib
+import errno
 import json
 import os
 import subprocess
@@ -13,7 +15,9 @@ import pytest
 from program import ustaw_foldery
 
 from tester import cli, pliki, sciezki
+from tester.historia import HistoriaNaruszona
 from tester.web import start, system
+from tester.zamek import zamek
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +36,7 @@ def okna(monkeypatch):
     monkeypatch.setattr(system, "komunikat", w["komunikaty"].append)
     # Both programs are threads of this very process, which of course does not end.
     monkeypatch.setattr(system, "czekaj_na_koniec", lambda *_: True)
+    monkeypatch.setattr(start, "_wyjdz", lambda _: None)
     return w
 
 
@@ -211,6 +216,71 @@ def test_zamknij_czeka_na_koniec_procesu(tmp_path):
         p.kill()
 
 
+CICHY_SERWER = """
+import socket, sys
+from tester.dane import eodhd
+from tester.web import start
+g = socket.socket()
+g.bind(("127.0.0.1", 0))
+g.listen()
+eodhd.ADRES = f"http://127.0.0.1:{g.getsockname()[1]}/"
+sys.exit(start.uruchom(port=0, probny=False, przegladarka=False, procesy=1))
+"""
+
+
+@pytest.mark.parametrize("co", ["klucz", "dane/pobierz"])
+def test_zapytanie_bez_odpowiedzi_nie_trzyma_zamknietego_programu(tmp_path, monkeypatch, co):
+    """EODHD is silent. The lock must not be free while the old process can still write."""
+    for x in ("WYNIKI", "DANE", "STRATEGIE"):
+        monkeypatch.setenv(f"TESTER_{x}", str(tmp_path / x.lower()))
+    for x in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(x, raising=False)
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    p = subprocess.Popen([sys.executable, "-c", CICHY_SERWER])
+    try:
+        port = _poczekaj(lambda: (x := start._dzialajacy()) and start._stan(x[0]) and x[0])
+        z = dict(json={"klucz": "abcdefgh12345678"}, headers={"X-Tester": "1"}, trust_env=False)
+
+        def zapytaj():
+            with contextlib.suppress(httpx.HTTPError):
+                httpx.post(f"http://127.0.0.1:{port}/api/{co}", timeout=120, **z)
+
+        threading.Thread(target=zapytaj, daemon=True).start()
+        time.sleep(2)
+        httpx.post(f"http://127.0.0.1:{port}/api/zamknij", **z)
+        assert p.wait(40) == 0
+        with zamek(sciezki.dane() / "program", 0):
+            pass
+    finally:
+        p.kill()
+
+
+@pytest.mark.parametrize(
+    "blad", [HistoriaNaruszona("Licznik prób jest uszkodzony."), PermissionError(13, "zajęty", "x")]
+)
+def test_program_z_uszkodzonym_licznikiem_da_sie_znalezc_i_zamknac(okna, monkeypatch, blad):
+    """Without it the second click waited a minute and the installer refused to update."""
+
+    def rzuc(_):
+        raise blad
+
+    monkeypatch.setattr("tester.web.testy.proby", rzuc)
+    p, t = Uruchomiony(), time.monotonic()
+    assert start.uruchom(port=0, probny=True, przegladarka=True) == 0 and len(okna["karty"]) == 1
+    assert start.zamknij(60) == 0 and time.monotonic() - t < 60
+    p.w.join(60)
+
+
+def test_folder_bez_blokad_ma_swoj_komunikat(okna, monkeypatch):
+    def rzuc(*_):
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    monkeypatch.setattr("tester.zamek._sprobuj", rzuc)
+    t = time.monotonic()
+    assert start.uruchom(port=0, probny=True, przegladarka=True) == 1 and time.monotonic() - t < 20
+    assert "nie obsługuje blokowania" in okna["komunikaty"][0]
+
+
 def test_polski_tekst_w_przekierowanym_wyjsciu(tmp_path):
     """Windows gives a redirected output an old code page. The built program starts from this very file."""
     k = subprocess.run(
@@ -255,7 +325,7 @@ def test_komputer_nie_zasypia_w_trakcie_liczenia(monkeypatch):
     p = Praca(1)
     for f in (lambda _: None, lambda _: 1 / 0):
         p.zacznij("test", "x", f)
-        p._watek.join(5)
+        p.watek.join(5)
     assert [t for t, _ in slady] == [True, False, True, False]
     assert slady[0][1] == slady[1][1] and slady[2][1] == slady[3][1], (
         "Windows liczy to osobno dla każdego wątku"

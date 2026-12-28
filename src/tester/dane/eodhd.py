@@ -11,6 +11,8 @@ import datetime as dt
 import email.utils
 import logging
 import os
+import ssl
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -99,15 +101,22 @@ class KlientEODHD:
         licznik: LicznikWywolan | None = None,
         transport: httpx.BaseTransport | None = None,
         czekaj: Callable[[float], None] = time.sleep,
+        proby: int = PROBY,
+        limit_s: float = 60,
     ) -> None:
         self._klucz = (klucz or os.environ.get("EODHD_API_TOKEN") or "").strip() or None
         naglowki = {"User-Agent": "tester-strategii", "Accept": "application/json"}
         if self._klucz:
             naglowki["Authorization"] = f"Bearer {self._klucz}"
         # trust_env=True (default) makes httpx use HTTPS_PROXY, which adds the key in the cloud.
-        self._http = httpx.Client(headers=naglowki, timeout=120, transport=transport)
+        self._http = httpx.Client(
+            headers=naglowki,
+            timeout=httpx.Timeout(limit_s, connect=15),
+            transport=transport,
+            verify=_zaufane(),
+        )
         self._licznik = licznik
-        self._czekaj = czekaj
+        self._czekaj, self._proby = czekaj, proby
 
     def __repr__(self) -> str:
         return f"KlientEODHD(klucz={'ustawiony' if self._klucz else 'z sieci'})"
@@ -126,20 +135,25 @@ class KlientEODHD:
         if do - od > MAKS_DNI[interwal] * 86400:
             raise ValueError(f"Zakres dłuższy niż {MAKS_DNI[interwal]} dni dla {interwal}")
         dane = self._zapytaj(self.adres(para, interwal, od, do))
-        wiersze = [
-            (w["timestamp"], w["open"], w["high"], w["low"], w["close"])
-            for w in dane
-            if None not in (w["open"], w["high"], w["low"], w["close"]) and od <= w["timestamp"] < do
-        ]
-        if not wiersze:
-            return SwieceSurowe.puste()
-        t, o, h, l, c = zip(*wiersze, strict=True)
-        return SwieceSurowe(np.array(t, np.int64), *(np.array(x, np.float64) for x in (o, h, l, c)))
+        try:
+            wiersze = [
+                (w["timestamp"], w["open"], w["high"], w["low"], w["close"])
+                for w in dane
+                if None not in (w["open"], w["high"], w["low"], w["close"]) and od <= w["timestamp"] < do
+            ]
+            if not wiersze:
+                return SwieceSurowe.puste()
+            t, o, h, l, c = zip(*wiersze, strict=True)
+            return SwieceSurowe(np.array(t, np.int64), *(np.array(x, np.float64) for x in (o, h, l, c)))
+        except (KeyError, TypeError, ValueError):
+            raise BladEODHD(
+                f"Nieoczekiwana odpowiedź EODHD: {zamaskuj(dane[:1], self._klucz)[:200]}"
+            ) from None
 
     def _zapytaj(self, adres: str) -> list[dict]:
         opis = ""
         czekanie = 0.0
-        for proba in range(PROBY):
+        for proba in range(self._proby):
             if czekanie:
                 self._czekaj(czekanie)
             if self._licznik:
@@ -152,8 +166,8 @@ class KlientEODHD:
                     f"{zamaskuj(e, self._klucz)}"
                 ) from None
             except httpx.HTTPError as e:
-                opis = zamaskuj(e, self._klucz) or type(e).__name__
-                log.warning("Próba %d nieudana: %s", proba + 1, opis)
+                log.warning("Próba %d nieudana: %s", proba + 1, zamaskuj(e, self._klucz) or type(e).__name__)
+                opis = _polaczenie(e)
                 czekanie = 2.0**proba
                 continue
             if odp.status_code == 200:
@@ -178,11 +192,36 @@ class KlientEODHD:
                     raise LimitWywolan(
                         f"EODHD każe odczekać {czekanie / 60:.0f} min. Spróbuj ponownie później."
                     )
+                if self._proby == 1:
+                    raise LimitWywolan("EODHD przyjmuje teraz za dużo zapytań. Spróbuj ponownie za minutę.")
             elif odp.status_code >= 500:
                 czekanie = 2.0**proba
             else:
                 break
+        if opis.endswith("."):
+            raise BladEODHD(opis)
         raise BladEODHD(f"EODHD nie odpowiedziało poprawnie. Ostatni błąd: {opis}")
+
+
+def _zaufane() -> ssl.SSLContext:
+    """On Windows also the certificates of the system: an antivirus that reads HTTPS adds its own there."""
+    x = httpx.create_ssl_context()
+    if sys.platform == "win32":
+        x.load_default_certs()
+    return x
+
+
+def _polaczenie(e: httpx.HTTPError) -> str:
+    if "CERTIFICATE" in str(e).upper():
+        return (
+            "Komputer nie ufa połączeniu z eodhd.com. Zwykle to skutek antywirusa albo sieci, która podgląda "
+            "ruch. Wyłącz skanowanie HTTPS dla tego programu albo użyj innej sieci."
+        )
+    if isinstance(e, httpx.ConnectError | httpx.ConnectTimeout):
+        return "Nie ma połączenia z eodhd.com. Sprawdź internet i spróbuj jeszcze raz."
+    if isinstance(e, httpx.TimeoutException):
+        return "EODHD nie odpowiedziało na czas. Spróbuj ponownie za kilka minut."
+    return "Połączenie z eodhd.com zerwało się. Spróbuj jeszcze raz."
 
 
 def _sekundy(wartosc: str | None, domyslnie: float) -> float:

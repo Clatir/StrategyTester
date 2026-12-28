@@ -67,6 +67,7 @@ def _pierwsza_od(cel, t, godz, wolno, godzin):
 def _policz(
     minuty, k, sl, tp1, tp2, udzial, limit, maks,
     t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, w_znane, w_long, w_short, w_sl_l, w_sl_s,
+    gora, dol, spokojny,
 ):  # fmt: skip
     """`minuty`: entry minute, trades x repeats. Returns results in R; NaN when data ended first."""
     r = np.full(minuty.shape, np.nan)
@@ -79,6 +80,7 @@ def _policz(
                 i, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
                 k[a], cena, cena - k[a] * sl[a], cena + k[a] * tp1[a], cena + k[a] * tp2[a], udzial[a], limit[a],
                 False, maks[a], w_znane, w_long if k[a] > 0 else w_short, w_sl_l if k[a] > 0 else w_sl_s,
+                gora, dol, spokojny,
             )  # fmt: skip
             if w[0] >= 0:
                 r[a, b] = (w[4] - w[7]) / sl[a]
@@ -116,8 +118,9 @@ def _ostatnia_minuta(wy: Wyjscia) -> int:
         j = np.searchsorted(otwarcia, wy.znane[~stan])
         jest = j < len(otwarcia)
         najdluzej = max(najdluzej, int((otwarcia[j[jest]] - wy.znane[~stan][jest]).max(initial=0)))
-    ostatnia = DOBA_DO - najdluzej // 60
-    return ostatnia if najdluzej and ostatnia > DOBA_OD else DOBA_DO
+    ostatnia, minut = DOBA_DO - najdluzej // 60, najdluzej // 60
+    # With little room to move, every random strategy would hold almost the same hours as the real one.
+    return ostatnia if minut and ostatnia - DOBA_OD > minut / 2 else DOBA_DO
 
 
 def _inna_godzina(cel: np.ndarray, ostatnia: int, ziarno: int) -> np.ndarray:
@@ -219,5 +222,5 @@ def losowe(
         minuty, x.kier.astype(np.int64), x.kier * (x.wejscie - x.sl), x.kier * (x.tp1 - x.wejscie),
         x.kier * (x.tp2 - x.wejscie), udzial1, limit, maks, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek,
         tasma.luka, koszty.poslizg * d.pip, koszty.swap * d.pip, wyjscia.znane, wyjscia.long, wyjscia.short,
-        wyjscia.sl_long, wyjscia.sl_short,
+        wyjscia.sl_long, wyjscia.sl_short, *tasma.bloki,
     )  # fmt: skip

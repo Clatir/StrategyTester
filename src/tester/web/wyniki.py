@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import math
 import re
 import secrets
 from dataclasses import dataclass
@@ -19,6 +20,8 @@ from .. import ocena, pliki, sciezki, strategia, zegar
 from ..bledy import BladUzytkownika
 from ..historia import Historia, HistoriaNaruszona, skrot
 from ..sejf import skrot_definicji
+from ..silnik.koszty import SPREADY
+from ..silnik.realizacja import POWODY
 
 log = logging.getLogger(__name__)
 BADANIE = "badanie"  # result of `tester badanie`, or of its file opened in the program
@@ -277,7 +280,8 @@ def _brakuje(x: object, wzor: object, gdzie: str = "") -> str | None:
             return gdzie
         dalej = [(y, wzor[0], f"{gdzie}[{i}]") for i, y in enumerate(x)]
     else:
-        return None if isinstance(x, wzor) and not isinstance(x, bool) else gdzie  # type: ignore[arg-type]
+        dobre = isinstance(x, wzor) and not isinstance(x, bool)  # type: ignore[arg-type]
+        return None if dobre and (not isinstance(x, float) or math.isfinite(x)) else gdzie
     return next((z for d in dalej if (z := _brakuje(*d))), None)
 
 
@@ -301,6 +305,13 @@ def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
     for s in w["strategie"]:
         if len(s["transakcje"]) != s["n"]:
             raise ZlyWynik(f"{nie} Lista transakcji strategii „{s['nazwa']}” jest ucięta.")
+        for t in s["transakcje"]:
+            if (
+                t["para"] not in SPREADY
+                or t["powod"] not in POWODY
+                or not any(x["rola"] == "sygnal" for x in t["warunki"])
+            ):
+                raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” ma transakcję, której ten program nie zna.")
         try:
             strategia.wczytaj(s["definicja"])
         except ValueError as e:
@@ -316,4 +327,7 @@ def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
     for x in lista():
         if x["tresc"] == skrot_tresci:
             return x["id"]
-    return zapisz(w)
+    try:
+        return zapisz({**w, "z_pliku": True})
+    except ValueError as e:  # infinity in a part that the screens do not show
+        raise ZlyWynik(f"{nie} Jest w nim liczba, której nie da się zapisać.") from e

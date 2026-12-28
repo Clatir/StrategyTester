@@ -14,7 +14,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 **Formacja harmoniczna** (`harmoniczne`; sygnał)
 - Warunek: dotknięcie strefy D formacji Gartley, Bat, Butterfly, Crab (tolerancja 3 p.p.).
 - SL: za X (Gartley, Bat) albo za strefą D (Butterfly, Crab). TP: połowa na 38,2% i połowa na 61,8% ruchu od A do D.
-- Ustawienia: Formacje: Gartley, Bat, Butterfly, Crab; Tolerancja proporcji: 3 punkty proc.; Swing: 5 świec; Najdłuższa formacja: 200 świec.
+- Ustawienia: Formacje: Gartley, Bat, Butterfly, Crab; Tolerancja proporcji: 3 p.p.; Swing: 5 świec; Najdłuższa formacja: 200 świec.
 
 ## Kalendarz i godziny
 
@@ -82,7 +82,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 
 **Supertrend zmienia kierunek** (`supertrend`; sygnał, potwierdzenie)
 - Warunek: świeca zamyka się nad linią Supertrend(10, 3) i zmienia jej kierunek na wzrostowy (dla short odwrotnie).
-- SL: na linii Supertrend, potem idzie za nią. TP: brak, wychodzę, gdy wskaźnik zmieni kierunek.
+- SL: na linii Supertrend. TP: brak, SL idzie za wskaźnikiem, a gdy wskaźnik zmieni kierunek, wychodzę.
 - Ustawienia: Okres ATR: 10 świec; Odległość linii: ile razy ATR: 3; Najmniejszy SL: 10 pipsów.
 
 **Kierunek Supertrend** (`supertrend_kierunek`; kontekst)
@@ -115,7 +115,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 
 **Parabolic SAR zmienia stronę** (`sar`; sygnał, potwierdzenie)
 - Warunek: punkty Parabolic SAR(0,02, 0,2) przechodzą pod cenę (dla short nad nią).
-- SL: na punkcie SAR, potem idzie za nim. TP: brak, wychodzę, gdy wskaźnik zmieni kierunek.
+- SL: na punkcie SAR. TP: brak, SL idzie za wskaźnikiem, a gdy wskaźnik zmieni kierunek, wychodzę.
 - Ustawienia: Krok przyspieszenia: 0,02; Największe przyspieszenie: 0,2; Najmniejszy SL: 10 pipsów.
 
 **Kolor świec Heikin-Ashi** (`heikin`; kontekst)

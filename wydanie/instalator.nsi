@@ -31,7 +31,7 @@ VIAddVersionKey /LANG=1045 "LegalCopyright" ""
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "Program zostanie usunięty. Pobrane ceny, wyniki, strategie i licznik prób zostają w folderze $LOCALAPPDATA\TesterStrategii."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Program zostanie usunięty. Pobrane ceny, wyniki, strategie, licznik prób i zaszyfrowany klucz EODHD zostają w folderze $LOCALAPPDATA\TesterStrategii. Klucz usuniesz wcześniej w programie, na ekranie Dane."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Polish"

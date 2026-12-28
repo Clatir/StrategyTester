@@ -16,7 +16,7 @@ from ..silnik.stale import DYSTANS, NIGDY
 from ..silnik.zlecenia import Wyjscia
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import BUFOR, EPS, MIEJSCA, atr, odcinki, odmien, pierwsze_zamkniecie_za, rsi, sma
+from .narzedzia import BUFOR, EPS, MIEJSCA, ZA_BLISKO, atr, odcinki, odmien, pierwsze_zamkniecie_za, rsi, sma
 from .trend import _przeciecia as przeciecia
 from .wybicia import _kanal as najdalej
 
@@ -239,7 +239,7 @@ def _z_poziomem(
     dosc = (odleglosc >= min_sl * s.pip - EPS) & (odleglosc > EPS)
     z = zdarzenia(
         s.znane[i], k, strefa_od=s.l[i], strefa_do=s.h[i], niewazne=niewazne, sl=sl, punkty=punkty,
-        pominiete={"SL za blisko": int((jest & ~dosc).sum())},
+        pominiete={ZA_BLISKO: int((jest & ~dosc).sum())},
     )  # fmt: skip
     return z.wybierz(jest & dosc)
 
@@ -572,7 +572,8 @@ def _opis_serii(p: dict) -> str:
 
 SYGNAL = ("sygnal", "potwierdzenie")
 OPIS_SL_ATR = "{sl_atr:g} × ATR(14) od wejścia"
-OPIS_TP_LINII = "brak, wychodzę, gdy wskaźnik zmieni kierunek"
+# The stop follows the line only while the block decides about the exit, so it belongs to this sentence.
+OPIS_TP_LINII = "brak, SL idzie za wskaźnikiem, a gdy wskaźnik zmieni kierunek, wychodzę"
 SREDNIA_WYJSCIA = Parametr(
     "srednia", "Wyjście: średnia z ilu świec", 5, 2, 200, jednostka="świec",
     podpowiedz="Większa wartość dłużej trzyma pozycję.",
@@ -597,7 +598,7 @@ zarejestruj(Klocek(
 zarejestruj(Klocek(
     "supertrend", NURT, "Supertrend zmienia kierunek", SYGNAL, (*SUPERTREND, MIN_SL), supertrend,
     lambda p: f"świeca zamyka się nad linią Supertrend({p['okres']}, {p['razy']:g}) i zmienia jej kierunek na wzrostowy (dla short odwrotnie)",
-    supertrend_wyjscia, opis_sl="na linii Supertrend, potem idzie za nią", opis_tp=OPIS_TP_LINII,
+    supertrend_wyjscia, opis_sl="na linii Supertrend", opis_tp=OPIS_TP_LINII,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "supertrend_kierunek", NURT, "Kierunek Supertrend", ("kontekst",), SUPERTREND, supertrend_kierunek,
@@ -660,7 +661,7 @@ zarejestruj(Klocek(
         MIN_SL,
     ), sar,
     lambda p: f"punkty Parabolic SAR({p['krok']:g}, {p['maks']:g}) przechodzą pod cenę (dla short nad nią)",
-    sar_wyjscia, sprawdz=_krok_sar, opis_sl="na punkcie SAR, potem idzie za nim", opis_tp=OPIS_TP_LINII,
+    sar_wyjscia, sprawdz=_krok_sar, opis_sl="na punkcie SAR", opis_tp=OPIS_TP_LINII,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "heikin", NURT, "Kolor świec Heikin-Ashi", ("kontekst",),

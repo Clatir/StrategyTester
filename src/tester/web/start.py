@@ -21,10 +21,10 @@ from pathlib import Path
 import httpx
 import uvicorn
 
-from .. import __version__, pliki, sciezki
+from .. import __version__, klucz, pliki, sciezki
 from ..dane.maskowanie import FiltrKlucza
 from ..wersja import wersja_kodu
-from ..zamek import ZajetyPlik, zamek
+from ..zamek import BezBlokad, ZajetyPlik, zamek
 from . import system
 from .api import utworz
 from .bledy import po_ludzku
@@ -34,6 +34,7 @@ log = logging.getLogger(__name__)
 PORT = 8765
 BEZCZYNNY = 120  # minutes; a browser may put a card in the background to sleep, so its silence says little
 ADRES = "127.0.0.1"
+_wyjdz = os._exit
 KONIEC_S = 15.0  # for the other copy to finish
 START_S = 60.0  # the first start of a fresh installation is checked by the antivirus
 
@@ -153,6 +154,9 @@ def uruchom(*, port: int, probny: bool, przegladarka: bool, procesy: int | None 
             try:
                 with zamek(sciezki.dane() / "program", 0):
                     return _prowadz(port, probny, przegladarka, procesy)
+            except BezBlokad as e:
+                powiedz(str(e))
+                return 1
             except ZajetyPlik:
                 if time.monotonic() > koniec:
                     powiedz(
@@ -204,6 +208,7 @@ def _zajety(stan: dict, probny: bool) -> str:
 
 
 def _prowadz(port: int, probny: bool, przegladarka: bool, procesy: int | None) -> int:
+    przed = threading.enumerate()
     p = Program(port=port, probny=probny, procesy=procesy)
     pliki.zapisz_json(_plik(), {"port": p.port, "pid": os.getpid()})
     print(f"Tester strategii {__version__}: {p.adres}", flush=True)
@@ -211,7 +216,22 @@ def _prowadz(port: int, probny: bool, przegladarka: bool, procesy: int | None) -
         threading.Thread(target=_otworz_strone, args=(p,), daemon=True).start()
         p.zamknij_gdy_nieuzywany(BEZCZYNNY)
     p.dzialaj()
+    if _czeka_na_siec(p, przed):
+        # A request to EODHD can hang for a minute. Without the lock it would write next to a new copy
+        # of the program; every write is whole or none, so ending here breaks nothing.
+        log.info("Kończę mimo niedokończonego zapytania.")
+        logging.shutdown()
+        _wyjdz(0)
     return 0
+
+
+def _czeka_na_siec(p: Program, przed: list[threading.Thread]) -> bool:
+    """Threads that would keep the process alive, after a moment for those that are only finishing."""
+    koniec = time.monotonic() + 2
+    moje = [w for w in threading.enumerate() if w is p.praca.watek or not (w.daemon or w in przed)]
+    for w in moje:
+        w.join(max(0.0, koniec - time.monotonic()))
+    return any(w.is_alive() for w in moje)
 
 
 def _otworz_strone(p: Program) -> None:
@@ -267,6 +287,7 @@ def sprawdz(plik: Path | None) -> int:
         with httpx.Client(base_url=p.adres, headers={"X-Tester": "1"}, timeout=60, trust_env=False) as k:
             _czekaj(lambda: _stan(p.port), 30, "serwer nie wstał")
             assert "<html" in k.get("/").text
+            assert klucz.szyfrowanie_dziala(), "Windows nie szyfruje klucza"
             for adres, typ in (("/js/main.js", "text/javascript"), ("/styl.css", "text/css")):
                 assert k.get(adres).headers["content-type"].startswith(typ), adres
             s = next(x for x in k.get("/api/strategie").json() if x["definicja"]["nazwa"].startswith("5.2"))

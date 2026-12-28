@@ -51,7 +51,11 @@ def k():
 def test_obca_strona_nie_steruje_programem(k):
     assert k.get("/api/stan").status_code == 200
     assert k.get("/api/stan", headers={"Host": "zla-strona.pl"}).status_code == 403
-    obca = TestClient(k.app)
+    assert k.get("/api/stan", headers={"Host": "testserver"}).status_code == 403
+    for adres in ("/", "/api/stan"):  # a click in a hidden frame of another page comes from our own page
+        o = k.get(adres).headers
+        assert o["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in o["content-security-policy"]
+    obca = TestClient(k.app, "http://127.0.0.1")
     for metoda, adres in (
         ("POST", "/api/zamknij"),
         ("POST", "/api/klucz"),
@@ -64,6 +68,17 @@ def test_obca_strona_nie_steruje_programem(k):
         "/api/klucz", headers={"Origin": "http://zla-strona.pl", "Access-Control-Request-Method": "POST"}
     )
     assert "access-control-allow-origin" not in o.headers
+
+
+def test_uszkodzony_licznik_nie_zabiera_calego_programu(tmp_path, monkeypatch):
+    ustaw_foldery(monkeypatch, tmp_path)
+    k = klient(probny=True)
+    assert k.get("/api/stan").json()["proby"] == 0
+    (sciezki.wyniki() / "probne").mkdir(parents=True)
+    (sciezki.wyniki() / "probne" / "licznik_prob.jsonl").write_text("to nie jest wpis\n")
+    s = k.get("/api/stan")
+    assert s.status_code == 200 and (s.json()["wersja"], s.json()["proby"]) == (__version__, None)
+    assert s.json()["blad_licznika"] and s.json()["praca"]["stan"] == "brak"
 
 
 # --- strategies
@@ -196,6 +211,7 @@ def test_ekran_danych_sklada_sie_z_czesci(k, monkeypatch):
         ({"do": 20150101}, "pusta", "do"),
         ({"od": "2015-01-01", "do": "2017-01-01", "warianty": True}, "lat", "do"),
         ({"koszty": {"spread": {"EURUSD": -1}}}, "Spread EURUSD", "koszty.spread.EURUSD"),
+        ({"koszty": {"spread": {"EURUSD": 0}}}, "od 0,1 do 50", "koszty.spread.EURUSD"),
         ({"koszty": {"spread": {"EURUSD": "1,2"}}}, "liczbę", "koszty.spread.EURUSD"),
         ({"koszty": {"spread": {"EURUSD": None}}}, "liczbę", "koszty.spread.EURUSD"),
         ({"koszty": {"spread": {"XAUUSD": 1}}}, "XAUUSD", "pary"),
@@ -487,6 +503,11 @@ def test_wynik_z_pliku_wraca_taki_sam_i_nie_otwiera_sejfu(policzone):
     del w["badane"]
     w["strategie"][0]["nazwa"] = "z innego komputera"
     nowy = k.post("/api/wyniki/plik", content=json.dumps(w)).json()["id"]
+    x = k.get(f"/api/wyniki/{nowy}").json()
+    assert x["sejf_mozliwy"] is False and "z pliku" in x["bez_sejfu"]
+    w = json.loads(tresc)
+    w["strategie"][0].update(nazwa="z poprawionym werdyktem", werdykt=ocena.OBIECUJACA)
+    nowy = k.post("/api/wyniki/plik", content=json.dumps(w)).json()["id"]
     assert k.get(f"/api/wyniki/{nowy}").json()["sejf_mozliwy"] is False
     for zly in (b"", b"{}", b"[1]", b'{"strategie": []}', b"\xff\xfe"):
         o = k.post("/api/wyniki/plik", content=zly)
@@ -586,6 +607,15 @@ def test_sejf_w_programie_otwiera_sie_raz_i_oddaje_wynik_mimo_awarii(tmp_path, m
 
     w = json.loads(json.dumps(wyniki.wczytaj(id_)))
     w["strategie"][0].update(werdykt=ocena.OBIECUJACA, powody=[])
+    wyniki.zapisz({**w, "metoda": "stara"}, id_)
+    x = k.get(f"/api/wyniki/{id_}").json()
+    assert not x["sejf_mozliwy"] and "inna wersja" in x["bez_sejfu"]
+    assert k.post(f"/api/wyniki/{id_}/sejf").status_code == 422
+    wyniki.zapisz({**w, "skroty_danych": w["skroty_danych"] | {"EURUSD": "inne"}}, id_)
+    k.post(f"/api/wyniki/{id_}/sejf")
+    s = czekaj(k)
+    assert s["stan"] == "blad" and "Ceny zmieniły się" in s["komunikat"]
+    assert not list(sejf_programu().historia.wpisy()), "nic nie zostało zamrożone ani otwarte"
     wyniki.zapisz(w, id_)
     with monkeypatch.context() as m:
         zapisz = pliki.zapisz_bajty

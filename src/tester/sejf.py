@@ -82,7 +82,9 @@ class Sejf:
     def zamroz(self, nazwa: str, definicja: dict) -> str:
         with self.historia.zamek():
             if self.otwarcia(nazwa):
-                raise SejfZamkniety(f"Strategia „{nazwa}” miała już otwarty sejf. Nie można jej zmienić.")
+                raise SejfZamkniety(
+                    f"Strategia „{nazwa}” miała już otwarty sejf, a otwiera się go raz. Pozostałe strategie z tego wyniku przetestuj bez niej."
+                )
             skrot = skrot_definicji(definicja)
             if not self.zamrozona(nazwa, definicja):
                 self._dopisz(typ="zamrozenie", nazwa=nazwa, skrot_zasad=skrot, definicja=definicja)

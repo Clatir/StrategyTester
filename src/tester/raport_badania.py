@@ -9,8 +9,11 @@ from html import escape
 import numpy as np
 
 from . import ocena
+from . import statystyka as st
 from .czas import tekst_ny
 from .klocki import REJESTR
+
+SERIE_WIDOCZNE = 2.0  # weeks; in noise without memory the estimate is almost always shorter
 
 STYL = """
 :root { color-scheme: light dark; --tlo: light-dark(#f4f5f7,#121518); --panel: light-dark(#fff,#1a1e22);
@@ -173,16 +176,17 @@ def _strategia(s: dict) -> str:
         )
     if s.get("prog_przerwania"):
         zdania.append(
-            f"Kiedy przestać: w ciągu roku spadek większy niż {_u(s['prog_przerwania'])}R zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa."
+            f"Kiedy przestać: spadek większy niż {_u(s['prog_przerwania'])}R w ciągu roku, liczony od początku tego roku, zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa."
         )
     if s.get("sciagniete") is not None:
         zdania.append(
             f"Najlepsze wyniki są zwykle po części szczęściem. Patrząc na wszystkie badane strategie, rozsądniej spodziewać się {r(s['sciagniete'])} niż {r(s['srednia'])}."
             if s["srednia"] > s["sciagniete"] else f"Po uwzględnieniu wyników pozostałych strategii: {r(s['sciagniete'])}."
         )  # fmt: skip
-    if (y := s.get("seriami")) and (p["od"] or 0) > 0 >= (y["od"] or 0):
+    if (y := s.get("seriami")) and s["p_holm"] <= st.ALFA < y["p_holm"]:
         zdania.append(
-            f"Dobre i złe tygodnie chodzą tu seriami. Po uwzględnieniu tego przedział to {_przedzial(y)}, więc wynik przestaje być wyraźny."
+            ("Dobre i złe tygodnie chodzą tu seriami. " if y["dlugosc"] >= SERIE_WIDOCZNE else "")
+            + f"Gdy losować tygodnie całymi seriami, przedział to {_przedzial(y)}, a wynik nie przechodzi poprawki na liczbę strategii. Traktuj go ostrożniej."
         )
     if s.get("na_granicy"):
         zdania.append(

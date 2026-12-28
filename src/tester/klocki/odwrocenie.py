@@ -10,7 +10,7 @@ from ..silnik.stale import CENA, DYSTANS, NIGDY, R
 from ..silnik.zlecenia import Wyjscia
 from ..swiece import INTERWALY, DaneM1, Swiece, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import BUFOR, EPS, MIEJSCA, _wilder, atr, odcinki, pierwsze_zamkniecie_za, sma
+from .narzedzia import BUFOR, EPS, MIEJSCA, ZA_BLISKO, _wilder, atr, odcinki, pierwsze_zamkniecie_za, sma
 from .wybicia import _kanal
 
 NURT = "Powrót do średniej"
@@ -459,7 +459,7 @@ def cofniecie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         niewazne=pierwsze_zamkniecie_za(s.c, s.znane, np.searchsorted(s.znane, znane), dno, k),
         sl=sl, tp_typ=np.where(daleko, CENA, R), tp1=np.where(daleko, cel, p["tp_r"]),
         punkty={"szczyt": (s.t[szczyt], cel), "cofnięcie": (s.t[i], dno), "wejście": (kiedy, poziom)},
-        pominiete={"za bliski SL": ile} if ile else None,
+        pominiete={ZA_BLISKO: ile} if ile else None,
     )  # fmt: skip
 
 

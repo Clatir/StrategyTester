@@ -12,7 +12,7 @@ from numba import njit
 
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
-from .klocki.narzedzia import atr, odmien
+from .klocki.narzedzia import ZA_BLISKO, atr, odmien
 from .silnik import Wyjscia, Zlecenia
 from .silnik.stale import DYSTANS, R
 from .swiece import INTERWALY, DaneM1, Swiece, zloz
@@ -241,10 +241,17 @@ def opisz(s: Strategia) -> str:
     sl = k.opis_poziomu("sl", p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
     tp = k.opis_poziomu("tp", p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
     zdania.append(f"SL: {sl}. TP: {tp}.")
+    if p.get("min_sl"):
+        zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")
     zdania.append("W piątek o 16:00 czasu nowojorskiego zamykam pozycję.")
     if not (k.zegar and k.zegar(p)):  # a strategy that is only an hour has one direction, chosen in advance
         zdania.append("Dla short wszystko działa odwrotnie.")
-    return re.sub(r"(\d)\.(\d)", r"\1,\2", " ".join(zdania))
+    return po_polsku(" ".join(zdania))
+
+
+def po_polsku(tekst: str) -> str:
+    """Decimal commas instead of points."""
+    return re.sub(r"(\d)\.(\d)", r"\1,\2", tekst)
 
 
 @dataclass(frozen=True)
@@ -367,7 +374,8 @@ def _moneta(t: np.ndarray) -> np.ndarray:
 def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
     """Joins the blocks: context at the signal, then confirmations, then one order per signal."""
     syg = rynek.zdarzenia(s.sygnal)
-    lejek = {"sygnały": len(syg)}
+    za_blisko = syg.pominiete.get(ZA_BLISKO, 0)
+    lejek = {**({ZA_BLISKO: za_blisko} if za_blisko else {}), "sygnały": len(syg)}
     dotyk = syg.znane - 60  # start of the minute in which a level was touched
     z_poziomu = ~np.isnan(syg.limit) & (not s.potwierdzenie)
     # A waiting order must rest on what was known before the touch.
@@ -392,6 +400,19 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
         )
         ok &= nr_k[:, i] >= 0
     lejek["bez kontekstu"] = int((~ok).sum())
+    sl_typ, sl = syg.sl_typ, syg.sl
+    if s.sl["typ"] == "atr":
+        sw = rynek.swiece(s.sygnal.interwal)
+        a = np.r_[np.nan, atr(sw.h, sw.l, sw.c, 14)]
+        sl_typ = np.full(len(syg), DYSTANS)
+        sl = s.sl["razy"] * a[np.searchsorted(sw.znane, kiedy, side="right")]
+    ok &= ~np.isnan(sl)
+    if s.sygnal.klocek.obie_strony:
+        # Before the confirmations: which of them will come is not known yet when the coin is tossed.
+        moneta = _moneta(syg.znane)
+        zbedne = ok & np.isin(syg.znane, np.intersect1d(syg.znane[ok & (syg.kier > 0)], syg.znane[ok & (syg.kier < 0)])) & (syg.kier != moneta)  # fmt: skip
+        lejek["druga strona tej samej chwili"] = int(zbedne.sum())
+        ok &= ~zbedne
     ile, interwal = s.waznosc
     wazne_do = czas.dodaj_minuty_rynku(syg.znane, ile * INTERWALY[interwal] // 60)
     gotowe, niewazne = kiedy.copy(), syg.niewazne.copy()
@@ -413,18 +434,6 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
                 niewazne = np.where(jest, np.minimum(niewazne, p.niewazne[nr_p[:, i]]), niewazne)
         lejek["bez potwierdzenia"] = lejek.get("bez potwierdzenia", 0) + int((ok & ~jest).sum())
         ok &= jest
-    sl_typ, sl = syg.sl_typ, syg.sl
-    if s.sl["typ"] == "atr":
-        sw = rynek.swiece(s.sygnal.interwal)
-        a = np.r_[np.nan, atr(sw.h, sw.l, sw.c, 14)]
-        sl_typ = np.full(len(syg), DYSTANS)
-        sl = s.sl["razy"] * a[np.searchsorted(sw.znane, kiedy, side="right")]
-    ok &= ~np.isnan(sl)
-    if s.sygnal.klocek.obie_strony:
-        moneta = _moneta(syg.znane)
-        zbedne = ok & np.isin(syg.znane, np.intersect1d(syg.znane[ok & (syg.kier > 0)], syg.znane[ok & (syg.kier < 0)])) & (syg.kier != moneta)  # fmt: skip
-        lejek["druga strona tej samej chwili"] = int(zbedne.sum())
-        ok &= ~zbedne
     tp_typ, tp1, tp2, udzial1 = syg.tp_typ, syg.tp1, syg.tp2, syg.udzial1
     wyjscia = Wyjscia.brak()
     if s.tp["typ"] == "r":

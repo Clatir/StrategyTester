@@ -75,8 +75,8 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             w = d[rola][int(nr)] if nr else d[rola]
             klocek = REJESTR[w["klocek"]]
             p = next(x for x in klocek.parametry if x.klucz == klucz)
-            liczba = dict(p.opcje).get(v, v) if isinstance(v, str) else f"{v:g}".replace(".", ",")
-            tekst = f"{p.nazwa[0].lower() if p.nazwa[1:2].islower() else p.nazwa[0]}{p.nazwa[1:]} {liczba} {p.jednostka}"
+            liczba = f"„{dict(p.opcje).get(v, v)}”" if isinstance(v, str) else f"{v:g}".replace(".", ",")
+            tekst = f"{p.nazwa[0].lower() if p.nazwa[1:2].islower() else p.nazwa[0]}{p.nazwa[1:]} {liczba}{'' if p.jednostka.startswith('%') else ' '}{p.jednostka}"
             czesci.setdefault(f"{klocek.nazwa} {w['interwal']}: ", []).append(tekst.strip())
         elif sciezka == "godziny":
             czesci[f"godziny {' i '.join('–'.join(o) for o in v)}" if v else "cała doba"] = []
@@ -84,7 +84,7 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
             jak = "× ATR(14)" if sciezka == "sl" else "R"
-            czesci[f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal" else f"{sciezka.upper()} {v['razy']:g} {jak}"] = []  # fmt: skip
+            czesci[f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal" else f"{sciezka.upper()} {v['razy']:g} {jak}".replace(".", ",")] = []  # fmt: skip
         else:
             czesci[f"{sciezka} {v}"] = []
     return "; ".join(k + ", ".join(v) for k, v in czesci.items())
@@ -391,6 +391,10 @@ def zbadaj(
         f"{s}, wcześniej" if s in moje_p else s: p for s, p in (inne_p or {}).items() if moje_p.get(s) != p
     }
     holm = st.holm(dawne | moje_p)
+    p_seriami = {
+        s: x["seriami"]["p"] if moje_p[s] < 1 else 1.0 for s, x in zip(skroty, strategie, strict=True)
+    }
+    seriami = st.holm(dawne | p_seriami)
     for s, x in zip(skroty, strategie, strict=True):
         x["p_holm"] = holm[s]
         x["werdykt"], x["powody"] = ocena.werdykt(
@@ -401,7 +405,8 @@ def zbadaj(
             x["koszty"]["razy_1_5"],
         )
         x["wykrywalna"] = ocena.wykrywalna(st.Niepewnosc(**x["przedzial"]), len(holm))
-        x["na_granicy"] = abs(x["p_holm"] - st.ALFA) < st.blad_p(x["p_holm"], len(holm))
+        x["na_granicy"] = ocena.na_granicy(x["werdykt"], x["powody"], x["p_holm"], len(holm))
+        x["seriami"]["p_holm"] = seriami[s]
     sciagniete = ocena.sciagniete(
         [st.Niepewnosc(**x["przedzial"]) for x in strategie], [x["n"] for x in strategie]
     )
@@ -465,7 +470,7 @@ def _strategia(
         "trafne": float((r > 0).mean()) if len(r) else None, "obsuniecie": st.obsuniecie(r),
         "sharpe_tyg": st.sharpe(tygodniowe), "dsr": st.dsr(tygodniowe, np.array(sharpe), proby),
         "obsuniecie_mozliwe": st.mozliwe_obsuniecie(r, t, *tyg, ziarno=u.ziarno),
-        "seriami": _liczby(st.bootstrap_seriami(r, t, *tyg, ziarno=u.ziarno)),
+        "seriami": _seriami(r, t, tyg, u.ziarno),
         "prog_przerwania": st.prog_przerwania(r, t, *tyg, ziarno=u.ziarno),
         "losowe": _losowe(r, [w for v in uzyte for w in dod[i, "losowe", v].values()], tylko_godzina(b.warianty[0])),
         "koszty": {"razy_1_5": _srednia(sklejone(lambda v: ("stres", v))), "srednio_w_r": _koszt(x),
@@ -579,6 +584,12 @@ def _wklad(b: Badana, i: int, u: Ustawienia, x: dict, t: np.ndarray, tyg: tuple,
             }
         )  # fmt: skip
     return w
+
+
+def _seriami(r: np.ndarray, t: np.ndarray, tyg: tuple[int, int], ziarno: int) -> dict:
+    """Does the result stand when weeks are drawn in runs? `dlugosc`: how long the runs seem to be."""
+    dlugosc = st.dlugosc_serii(st.tygodniowe(r, t, *tyg)) if len(r) else 1.0
+    return {**_liczby(st.bootstrap_seriami(r, t, *tyg, ziarno=ziarno)), "dlugosc": dlugosc}
 
 
 def _okno(t: dict, x: dict, od: int, do: int, przerwa: int) -> dict:

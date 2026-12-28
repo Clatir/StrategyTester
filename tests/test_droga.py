@@ -264,6 +264,20 @@ def test_strategia_z_godziny_nie_obiecuje_odwrotnego_kierunku():
     assert "Dla short wszystko działa odwrotnie." in opisz(wczytaj(d))
 
 
+def test_moneta_nie_zna_przyszlego_potwierdzenia():
+    """With one side confirmed and the other not, the winner of the coin changed after the fact."""
+    d = json.loads((STRATEGIE / "7.17-momentum-tygodniowe.json").read_text(encoding="utf-8"))
+    d |= {
+        "potwierdzenie": [{"klocek": "pin_bar", "interwal": "H1", "ustawienia": {}}],
+        "waznosc": {"swiece": 48, "interwal": "H1"},
+    }
+    m1 = bladzenie(z_ny("2015-01-04 17:00"), 900, 5, krok=0.0002, w_minucie=4)
+    x = policz_pare(
+        wczytaj(bez_klocka(d, "kontekst", 0), ablacja=True), m1, Koszty(), straznik=True
+    ).transakcje
+    assert len(x) > 20
+
+
 def test_moneta_zastepuje_kontekst_ktory_wybieral_kierunek():
     """Without the context both directions are left at the same moment and the engine always took the long one."""
     d = json.loads((STRATEGIE / "7.17-momentum-tygodniowe.json").read_text(encoding="utf-8"))

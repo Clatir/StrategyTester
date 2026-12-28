@@ -217,7 +217,7 @@ zarejestruj(Klocek(
     "harmoniczne", "Harmoniczne", "Formacja harmoniczna", ("sygnal",),
     (
         Parametr("formacje", "Formacje", ["Gartley", "Bat", "Butterfly", "Crab"], opcje=tuple((n, n) for n in NAZWY)),
-        Parametr("tolerancja", "Tolerancja proporcji", 3.0, 0.5, 10, 0.5, jednostka="punkty proc."),
+        Parametr("tolerancja", "Tolerancja proporcji", 3.0, 0.5, 10, 0.5, jednostka="p.p."),
         SWING,
         Parametr("maks_swiec", "Najdłuższa formacja", 200, 20, 1000, 10, jednostka="świec"),
     ),
