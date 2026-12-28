@@ -179,6 +179,14 @@ def test_zamkniecie_instaluje_raz(github, uruchomione, tmp_path):
     assert y.zamykam(uruchom=True) and "/URUCHOM" in uruchomione[-1][0]
 
 
+def test_plik_podmieniony_po_pobraniu_nie_rusza(github, uruchomione):
+    x = a.Aktualizacja()
+    x.sprawdz()
+    (plik,) = _folder().glob("*.exe")
+    plik.write_bytes(b"MZ" + b"cos innego")
+    assert not x.zamykam(uruchom=True) and not uruchomione
+
+
 def test_wylaczone_aktualizacje_niczego_nie_robia(github, uruchomione, monkeypatch):
     monkeypatch.setattr(a, "PO_STARCIE_S", 0.0)
     x = a.Aktualizacja()

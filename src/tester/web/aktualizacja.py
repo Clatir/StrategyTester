@@ -203,7 +203,7 @@ class Aktualizacja:
                 x = pliki.czytaj_slownik(folder / "stan.json")
                 plik = folder / f"TesterStrategii-Instalator-{x['wersja']}.exe"
                 nowa, ta = liczby(x["wersja"]), liczby(__version__)
-                if nowa and ta and nowa > ta and hashlib.sha256(plik.read_bytes()).hexdigest() == x["suma"]:
+                if nowa and ta and nowa > ta and _sha256(plik) == x["suma"]:
                     self._plik, self._wersja, self._nieudana = plik, x["wersja"], bool(x["proba"])
                     self._faza = "gotowa"
             zostaje = {self._plik, folder / "stan.json"} if self._plik else set()
@@ -233,7 +233,12 @@ class Aktualizacja:
             return False
         try:
             stan = _folder() / "stan.json"
-            pliki.zapisz_json(stan, {**pliki.czytaj_slownik(stan), "proba": True})
+            x = pliki.czytaj_slownik(stan)
+            # It may have waited for days in a folder that every program of this user can write to.
+            if _sha256(self._plik) != x.get("suma"):
+                log.warning("Pobrany instalator zmienił się na dysku, więc go nie uruchamiam")
+                return False
+            pliki.zapisz_json(stan, {**x, "proba": True})
             _uruchom(f'"{self._plik}" /S{" /URUCHOM" if uruchom else ""} /D={folder}', _folder())
         except (OSError, BladUzytkownika):
             log.exception("Instalator nie ruszył")
@@ -244,6 +249,11 @@ class Aktualizacja:
 
 def _folder() -> Path:
     return sciezki.dane() / "aktualizacja"
+
+
+def _sha256(plik: Path) -> str:
+    with plik.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 @contextlib.contextmanager
