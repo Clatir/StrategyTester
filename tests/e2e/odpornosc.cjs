@@ -414,6 +414,9 @@ async function wyglad(strona, { adres }) {
   warunek(ciemne === await tlo() && ciemne === 'rgb(18, 21, 24)', 'wybrany ciemny wygląd zostaje po odświeżeniu');
   await strona.selectOption('#motyw', '');
   warunek(await tlo() === 'rgb(244, 245, 247)', '„jak w systemie” wraca do wyglądu systemu');
+  await Promise.all([strona.waitForResponse((o) => o.url().endsWith('/api/ustawienia') && o.request().method() === 'PUT'), strona.reload()]);
+  await strona.locator('#dane-probne').waitFor();
+  warunek(await tlo() === 'rgb(244, 245, 247)', 'powrót do wyglądu systemu też zostaje po odświeżeniu');
   await strona.keyboard.press('Escape');
   await strona.locator('h1').click();
   await strona.keyboard.press('?');

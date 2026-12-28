@@ -59,8 +59,10 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
       }
     }
   }
+  const tla = [];
   for (const schemat of ['light', 'dark']) {
     await strona.emulateMedia({ colorScheme: schemat });
+    tla.push(await strona.evaluate(() => getComputedStyle(document.body).backgroundColor));
     const c = await kolory(strona);
     const slabe = [
       ...TEKSTY.flatMap((t) => NA_TLACH.map((n) => [t, n, 4.5])), ...LINIE.map((l) => [l, '--panel', 3]), ...LINIE.slice(0, 3).map((l) => [l, '--zaznaczenie', 3]),
@@ -68,6 +70,8 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
     ].map(([a, b, prog]) => [a, b, prog, kontrast(c[a], c[b])]).filter(([, , prog, x]) => x < prog);
     warunek(!slabe.length, `kontrast tekstów i linii wykresu, wygląd ${schemat === 'light' ? 'jasny' : 'ciemny'}${slabe.map((x) => ` ${x[0]} na ${x[1]}: ${x[3].toFixed(2)}`).join(';')}`);
   }
+  // A theme left chosen by an earlier case would make both views the same.
+  warunek(tla[0] !== tla[1], `jasny i ciemny wygląd sprawdzone osobno (${tla.join(', ')})`);
 
   await strona.goto(`${adres}/#/dane`);
   await strona.locator('#dane-probne').waitFor();
