@@ -2,7 +2,7 @@
 
 **1. Zainstaluj.** Pobierz `TesterStrategii-Instalator.exe` z zakładki [Releases](https://github.com/Clatir/StrategyTester/releases) i kliknij dwa razy. Nie potrzebujesz praw administratora. Nowszą wersję instalujesz tak samo, a ceny, wyniki i strategie zostają. Windows może ostrzec przed nieznanym programem: „Więcej informacji”, potem „Uruchom mimo to”. Po starcie otwiera się karta przeglądarki. Program działa tylko na Twoim komputerze.
 
-**2. Pobierz ceny.** Ekran **Dane**: wklej klucz EODHD i kliknij „Zapisz i sprawdź”, potem „Pobierz braki”. Pięć par od 2009 roku to kilka minut i ok. 1400 z 20 000 dziennych wywołań. Klucz zostaje na tym komputerze.
+**2. Pobierz ceny.** Ekran **Dane**: wklej klucz EODHD i kliknij „Zapisz i sprawdź”, potem „Pobierz braki”. Pięć par od 2009 roku to kilka minut i ok. 1400 z 20 000 dziennych wywołań. Klucz zostaje na tym komputerze. Stopy procentowe i raporty COT pobiera osobny przycisk, bez klucza. Potrzebują ich tylko strategie 11.1–11.4 i klocki „Dane spoza wykresu”.
 
 **3. Wybierz albo ułóż strategię.** Ekran **Strategie**: są gotowe: klasyczne, ICT, godzinowe i popularne wskaźniki. Własna składa się z kontekstu (kiedy wolno grać), jednego sygnału i potwierdzeń. Wybierasz też godziny i dni tygodnia, w których wolno wejść. Pod edytorem widać zdanie, które opisuje całość. Jeśli brzmi inaczej, niż myślisz o tej strategii, popraw warunki.
 

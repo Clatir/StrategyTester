@@ -1,5 +1,11 @@
 # Zmiany
 
+## 1.2.0 (2026-12-28)
+- Strategia może czytać dane spoza wykresu: dwuletnie stopy procentowe pięciu walut i raporty COT o pozycjach dużych graczy. Pobierasz je na ekranie „Dane”, bez klucza.
+- Nowe klocki: zmiana różnicy stóp, wyższa stopa, kurs, który nie nadąża za stopami, i skrajne pozycje z COT. Każda liczba działa dopiero od chwili, w której była opublikowana.
+- Cztery nowe strategie, od 11.1 do 11.4.
+- Wariant może zmieniać także to, jak długo trzymać pozycję.
+
 ## 1.1.0 (2026-12-28)
 - Obok godzin wejścia można wybrać dni tygodnia, w strategii i w wariancie.
 - Pozycję można trzymać przez weekend, do 60 dni, a po pierwszej części zysku przenieść SL na cenę wejścia.
