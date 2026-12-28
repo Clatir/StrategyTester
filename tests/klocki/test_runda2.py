@@ -59,7 +59,7 @@ def test_sila_walut_jak_w_drugiej_wersji(swiece, iv, zgodnosc):
 @pytest.mark.parametrize("iv", ["M15", "H1", "H4"])
 def test_smt_jak_w_drugiej_wersji(swiece, iv, kto, aktywne, swing, okno):
     z = policz("smt", swiece, iv, kto=kto, aktywne=aktywne, swing=swing, okno=okno, min_sl=0)
-    drugie = smt(swiece[0], swiece[2][iv], okno, kto, aktywne, swing)
+    drugie = smt(swiece[0], swiece[2][iv], swiece[1], okno, kto, aktywne, swing)
     assert len(z) >= 5
     pierwsze = sorted(
         zip(

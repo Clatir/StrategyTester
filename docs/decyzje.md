@@ -163,3 +163,5 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T66** (28.12.2026) Partner do dywergencji (SMT) jest dla każdej pary jeden i stały. | wybierać parę o najwyższej korelacji | Wybór z danych byłby kolejnym ustawieniem dobranym do wyniku. | `klocki/pary.PARTNER`.
 
 **T67** (28.12.2026) Raport i ekran wyniku mówią, które wersje strategii grały w teście. | sam opis wersji podstawowej i tabela okien | W rundzie 1 opisana wersja prawie nigdy nie była tą, która dała wynik. Znalazła to niezależna kontrola. | `raport_badania._grajace`.
+
+**T68** (28.12.2026) Dywergencja między parami pomija szczyty i dołki z 16:45–18:00 NY. | zwykłe szczyty i dołki świec | Szeroki spread obniża wtedy bid na wszystkich parach naraz i na parach idących odwrotnie robił fałszywe sygnały long. Znalazł to niezależny przegląd zasad, przed pierwszym wynikiem. | `klocki/pary.smt`.

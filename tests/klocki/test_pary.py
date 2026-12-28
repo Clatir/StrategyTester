@@ -4,14 +4,14 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from pomoc import bladzenie
+from pomoc import bladzenie, zdarzenia
 
 from tester import czas
 from tester.klocki import REJESTR
 from tester.klocki.pary import KOSZYK, PARTNER
 from tester.obok import z_obok
 from tester.strategia import Rynek, wczytaj, zbuduj
-from tester.swiece import Swiece, zloz
+from tester.swiece import DaneM1, Swiece, zloz
 
 OD = czas.z_ny("2024-01-08 17:00")
 
@@ -87,14 +87,22 @@ def test_bez_cen_sasiada_nie_ma_kierunku():
     assert len(k.zdarzenia(swiece("EURUSD", [1.1, 1.2]), None, p, {**obok, "AUDUSD": pusty})) == 0
 
 
-def smt(para: str, wlasne: tuple, partner: tuple, **p):
-    k = REJESTR["smt"]
-    c, h, l = wlasne
-    s = swiece(para, c, h, l)
-    b, _ = PARTNER[para]
-    c2, h2, l2 = partner
-    m1 = bladzenie(OD, 1, 3, para)
-    return s, k.zdarzenia(s, m1, k.ustawienia({"swing": 3, **p}), {b: swiece(b, c2, h2, l2)})
+def minuty(para: str, od: int, ceny: tuple, kiedy: int) -> DaneM1:
+    """Two candles of M1 in every hour. The one at minute `kiedy` makes the high and the low, the other is flat."""
+    c, h, l = (np.repeat(np.array(x, float), 2) for x in ceny)
+    t = np.repeat(od + 3600 * np.arange(len(c) // 2), 2)
+    t[1::2] += 50 * 60
+    plaska = np.arange(len(c)) % 2 == (kiedy == 0)
+    h, l = np.where(plaska, c, h), np.where(plaska, c, l)
+    return DaneM1(para, t, c, h, l, c, od + 1800 * len(c), False, np.zeros(len(c), bool))
+
+
+def smt(para: str, wlasne: tuple, partner: tuple, od="2024-01-08 19:00", kiedy=(0, 0), **p):
+    k, od = REJESTR["smt"], czas.z_ny(od)
+    m1 = minuty(para, od, wlasne, kiedy[0])
+    m1 = replace(m1, obok=(minuty(PARTNER[para][0], od, partner, kiedy[1]),))
+    s = zloz(m1, "H1")
+    return s, zdarzenia(k, s, m1, k.ustawienia({"swing": 3, **p}))
 
 
 #            0     1     2     3     4     5     6
@@ -140,6 +148,26 @@ def test_partner_odwrotny_porownuje_szczyt_z_dolkiem():
     assert not (z.kier == -1).any()  # lower low of USDCHF confirms the higher high of EURUSD
     _, z = smt("EURUSD", plaskie(SZCZYT), odwrotnie(OSOBNO))
     assert (z.kier == -1).sum() == 1
+
+
+@pytest.mark.parametrize("falszywy", [0, 1], ids=["na_swojej_parze", "na_partnerze"])
+def test_dolek_z_minut_szerokiego_spreadu_nie_tworzy_dywergencji(falszywy):
+    """At 16:50 New York the bid falls away from the middle, which no trade on the other pair confirms."""
+
+    def ceny(poziom, dolek):
+        c = poziom + np.array([0.0, -0.01, 0.0, 0.01, 0.0, -0.005, 0.0])
+        l = c - 0.001
+        l[5] -= dolek
+        return c, c + 0.001, l
+
+    pary = [ceny(0.7, 0), ceny(1.1, 0)]
+    pary[falszywy] = ceny((0.7, 1.1)[falszywy], 0.02)
+    kiedy = [0, 0]
+    kiedy[falszywy] = 50
+    _, z = smt("AUDUSD", *pary, "2024-01-08 19:00", kiedy)
+    assert (z.kier == 1).sum() == 1  # the same low at midnight is real
+    _, z = smt("AUDUSD", *pary, "2024-01-09 11:00", kiedy)
+    assert not (z.kier == 1).any()
 
 
 @pytest.fixture(scope="module")

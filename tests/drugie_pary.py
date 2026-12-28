@@ -4,9 +4,13 @@ It exists to expose mistakes in the first version, so it imports nothing from `t
 """
 
 from bisect import bisect_left, bisect_right
+from datetime import datetime
+from functools import cache
 from itertools import pairwise
 from math import log
+from zoneinfo import ZoneInfo
 
+NY = ZoneInfo("America/New_York")
 TOLERANCE = 1e-9
 SL_PIPS = 2
 
@@ -133,6 +137,26 @@ def sila_walut(para, swiece, okna, zgodnosc):
 # --- divergence between pairs ---
 
 
+@cache
+def _wide_spread(minute):
+    clock = datetime.fromtimestamp(minute, NY)
+    return (16, 45) <= (clock.hour, clock.minute) < (18, 0)
+
+
+def _clean(s, minutes, prices):
+    """Highest price of every candle without the minutes 16:45-18:00 New York; None when no other is left."""
+    best = [None] * len(s.t)
+    candle = 0
+    for minute, price in zip(minutes, prices, strict=True):
+        while candle < len(s.t) and s.znane[candle] <= minute:
+            candle += 1
+        if candle == len(s.t):
+            break
+        if minute >= s.t[candle] and not _wide_spread(minute):
+            best[candle] = price if best[candle] is None else max(best[candle], price)
+    return best
+
+
 def _swing_highs(x, half):
     return [
         i
@@ -143,8 +167,8 @@ def _swing_highs(x, half):
 
 def _highest_between(t, znane, x, start, end):
     """Highest price of the candles inside [start, end], None when there are none."""
-    a, b = bisect_left(t, start), bisect_right(znane, end)
-    return max(x[a:b]) if a < b else None
+    inside = [v for v in x[bisect_left(t, start) : bisect_right(znane, end)] if v is not None]
+    return max(inside, default=None)
 
 
 def _expiry(s, close, far, confirmed, aktywne):
@@ -157,27 +181,35 @@ def _expiry(s, close, far, confirmed, aktywne):
     return None
 
 
-def _one_side(para, swiece, okno, kto, aktywne, swing, side):
+def _one_side(para, swiece, minuty, okno, kto, aktywne, swing, side):
     """Short (side -1) in the words of the document; long is the same on prices turned upside down."""
     partner, same = PARTNERS[para]
     s, q = swiece[para], swiece[partner]
-    own = [float(v) for v in s.h] if side == -1 else [-float(v) for v in s.l]
+
+    def highs(p, up):
+        m = minuty[p]
+        return _clean(swiece[p], m.t.tolist(), m.h.tolist() if up else [-v for v in m.l.tolist()])
+
+    own = highs(para, side == -1)
     close = [-side * float(v) for v in s.c]
     # A partner that moves the opposite way answers a high with a low, so its prices are turned over.
-    looks_up = side * same == -1
-    other = [float(v) for v in q.h] if looks_up else [-float(v) for v in q.l]
+    other = highs(partner, side * same == -1)
     half = swing // 2
+    # A candle made only of skipped minutes takes no part in a swing, but it still counts as time.
+    left = [i for i, v in enumerate(own) if v is not None]
 
     signals = []
-    peaks = _swing_highs(own, half)
-    for before, new in pairwise(peaks):
+    peaks = _swing_highs([own[i] for i in left], half)
+    for peak_before, peak_new in pairwise(peaks):
+        before, new = left[peak_before], left[peak_new]
         # Distance from peak to peak, `okno` itself still allowed; an older peak is not replaced.
         if new - before > okno:
             continue
         # The time runs without a break from the open of the first candle to the close of the last.
         # One partner candle in that time is enough; with none the peaks cannot be compared.
         partner_before, partner_new = (
-            _highest_between(q.t, q.znane, other, s.t[i - half], s.znane[i + half]) for i in (before, new)
+            _highest_between(q.t, q.znane, other, s.t[left[k - half]], s.znane[left[k + half]])
+            for k in (peak_before, peak_new)
         )
         if partner_before is None or partner_new is None:
             continue
@@ -186,7 +218,9 @@ def _one_side(para, swiece, okno, kto, aktywne, swing, side):
         if own_higher == partner_higher or (kto == TRADED_ONLY and not own_higher):
             continue
         far = max(own[new], own[before])
-        confirmed = new + half
+        confirmed = left[peak_new + half]
+        if _above(close[confirmed], far + SL_PIPS * _pip(para)):
+            continue  # price is beyond the stop before anyone could act on the signal
         signals.append((
             int(s.znane[confirmed]), side, _expiry(s, close, far, confirmed, aktywne),
             -side * (far + SL_PIPS * _pip(para)), -side * own[new], -side * own[before],
@@ -194,12 +228,14 @@ def _one_side(para, swiece, okno, kto, aktywne, swing, side):
     return signals
 
 
-def smt(para, swiece, okno, kto, aktywne, swing=5):
+def smt(para, swiece, minuty, okno, kto, aktywne, swing=5):
     """List of (known, direction, invalid from or None, SL, new swing, earlier swing)."""
     if kto not in (EITHER, TRADED_ONLY):
         raise ValueError(f"kto: {kto!r}, allowed: {(EITHER, TRADED_ONLY)}")
     if para not in PARTNERS:
         raise ValueError(f"{para}: no partner in the list")
     # A newer signal does not end an older one, also of the opposite direction.
-    signals = [x for side in (-1, 1) for x in _one_side(para, swiece, okno, kto, aktywne, swing, side)]
+    signals = [
+        x for side in (-1, 1) for x in _one_side(para, swiece, minuty, okno, kto, aktywne, swing, side)
+    ]
     return sorted(signals, key=lambda x: (x[0], x[1]))

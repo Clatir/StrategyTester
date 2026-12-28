@@ -95,12 +95,20 @@ def _czyste(s: Swiece, m1: DaneM1, spokojna: np.ndarray) -> _Czyste:
     return _Czyste(h, l, h_t, l_t, atr(s.h, s.l, s.c, 14))
 
 
-def _swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Swing highs (k = 1) or lows: the candle and the one whose close confirms it."""
+def bez_spreadu(s: Swiece, m1: DaneM1) -> _Czyste:
+    return _czyste(s, m1, _spokojne(_zegar(m1)[0]))
+
+
+def cale_swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Swing highs (k = 1) or lows: the first of the `n` candles, the extreme one and the last, which confirms it."""
     i = np.flatnonzero(x.jest)
     w = swingi(x.h[i], x.l[i], n)
     j = w[w[:, 1] == k, 0]
-    return i[j], i[j + n // 2]
+    return i[j - n // 2], i[j], i[j + n // 2]
+
+
+def _swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray]:
+    return cale_swingi(x, n, k)[1:]
 
 
 @njit(cache=True)
@@ -684,7 +692,7 @@ def _kierunek_dnia(h, l, c):
 
 
 def kierunek_dnia(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    x = _czyste(s, m1, _spokojne(_zegar(m1)[0]))
+    x = bez_spreadu(s, m1)
     stan = _kierunek_dnia(x.h, x.l, s.c)
     gora, dol = odcinki(stan > 0, s.znane), odcinki(stan < 0, s.znane)
     w = np.r_[gora, dol]

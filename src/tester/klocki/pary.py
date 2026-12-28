@@ -9,8 +9,8 @@ from ..silnik.stale import NIGDY, R
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .kalendarz import OKNA_ZMIAN, zgodne_okna
-from .narzedzia import EPS, odcinki, pierwsze_zamkniecie_za, swingi
-from .plynnosc import MIN_SL, SWING, z_dosc_dalekim_sl
+from .narzedzia import EPS, odcinki, pierwsze_zamkniecie_za
+from .plynnosc import MIN_SL, SWING, bez_spreadu, cale_swingi, z_dosc_dalekim_sl
 
 NURT = "Porównanie par"
 ZAPAS = 2  # pips between the farther swing and the stop
@@ -86,44 +86,44 @@ def _skrajne(x, a, b, strona):
     return w
 
 
-def _skrajne_partnera(s: Swiece, x: Swiece, i: np.ndarray, p: int, strona: int) -> np.ndarray:
-    """Highs (1) or lows (-1) of the partner over the candles that made the swing `i`; NaN when it has none."""
-    a = np.searchsorted(x.t, s.t[i - p])
-    b = np.searchsorted(x.znane, s.znane[i + p], side="right")
-    return _skrajne(x.h if strona > 0 else x.l, a, b, strona)
-
-
 def smt(s: Swiece, m1: DaneM1, p: dict, obok: dict[str, Swiece]) -> Zdarzenia:
-    partner, zgodnie = PARTNER.get(s.para, ("", 0))
-    pol = p["swing"] // 2
-    sw = swingi(s.h, s.l, p["swing"]) if partner else np.empty((0, 2), np.int64)
+    if s.para not in PARTNER:
+        return zdarzenia(np.empty(0, np.int64), np.empty(0, np.int64))
+    partner, zgodnie = PARTNER[s.para]
+    d = obok[partner]
+    # Around 17:00 the bid falls away from the middle in every pair. A pair that goes the opposite way shows no
+    # high to match such a low, so it would look like a divergence.
+    x, y = bez_spreadu(s, m1), bez_spreadu(d, next(q for q in m1.obok if q.para == partner))
     czesci = []
     for strona in (1, -1):  # highs give shorts, lows give longs
-        n = sw[sw[:, 1] == strona, 0]
-        j, i = n[:-1], n[1:]
-        blisko = i - j <= p["okno"]
-        j, i = j[blisko], i[blisko]
-        wlasne = s.h if strona > 0 else s.l
-        dalej = strona * (wlasne[i] - wlasne[j]) > EPS
-        if len(i):
-            q = zgodnie * strona
-            a, b = (_skrajne_partnera(s, obok[partner], k, pol, q) for k in (i, j))
-            jest = ~np.isnan(a) & ~np.isnan(b)
-            # EPS is for prices near one; a yen pair only makes the tie narrower, never a false extreme.
-            dalej_partner = q * (a - b) > EPS
-            m = jest & (dalej & ~dalej_partner if p["kto"] == "ta" else dalej != dalej_partner)
-            j, i = j[m], i[m]
-        czesci.append((i, j, np.full(len(i), -strona)))
-    i, j, kier = (np.concatenate(v) for v in zip(*czesci, strict=True))
-    nowy, dawny = (np.where(kier < 0, s.h[k], s.l[k]) for k in (i, j))
+        n = np.array(cale_swingi(x, p["swing"], strona))
+        j, i = n[:, :-1], n[:, 1:]
+        blisko = i[1] - j[1] <= p["okno"]
+        j, i = j[:, blisko], i[:, blisko]
+        wlasne, q = x.skraj(strona)[0], zgodnie * strona
+        dalej = strona * (wlasne[i[1]] - wlasne[j[1]]) > EPS
+        # Highs (1) or lows (-1) of the partner over the candles that made the swing; NaN when it has none.
+        a, b = (
+            _skrajne(y.skraj(q)[0], np.searchsorted(d.t, s.t[k[0]]), np.searchsorted(d.znane, s.znane[k[2]], side="right"), q)
+            for k in (i, j)
+        )  # fmt: skip
+        # EPS is for prices near one; a yen pair only makes the tie narrower, never a false extreme.
+        dalej_partner = q * (a - b) > EPS
+        m = (
+            ~np.isnan(a)
+            & ~np.isnan(b)
+            & (dalej & ~dalej_partner if p["kto"] == "ta" else dalej != dalej_partner)
+        )
+        czesci.append((i[1][m], i[2][m], j[1][m], np.full(m.sum(), -strona)))
+    i, potwierdza, j, kier = (np.concatenate(v) for v in zip(*czesci, strict=True))
+    nowy, dawny = (x.wybrany(k, -kier) for k in (i, j))
     skraj = np.where(kier < 0, np.maximum(nowy, dawny), np.minimum(nowy, dawny))
-    znane = s.znane[i + pol]
-    koniec = np.r_[s.znane, NIGDY][np.minimum(i + pol + p["aktywne"], len(s))]
+    koniec = np.r_[s.znane, NIGDY][np.minimum(potwierdza + p["aktywne"], len(s))]
     w = zdarzenia(
-        znane, kier, strefa_od=np.minimum(nowy, dawny), strefa_do=np.maximum(nowy, dawny),
-        niewazne=np.minimum(koniec, pierwsze_zamkniecie_za(s.c, s.znane, i + pol + 1, skraj, kier)),
+        s.znane[potwierdza], kier, strefa_od=np.minimum(nowy, dawny), strefa_do=np.maximum(nowy, dawny),
+        niewazne=np.minimum(koniec, pierwsze_zamkniecie_za(s.c, s.znane, potwierdza + 1, skraj, kier)),
         sl=skraj - kier * ZAPAS * s.pip, tp_typ=R, tp1=2.0,
-        punkty={"wcześniejszy swing": (s.t[j], dawny), "swing bez zgody drugiej pary": (s.t[i], nowy), "sygnał": (s.t[i + pol], s.c[i + pol])},
+        punkty={"wcześniejszy swing": (s.t[j], dawny), "swing bez zgody drugiej pary": (s.t[i], nowy), "sygnał": (s.t[potwierdza], s.c[potwierdza])},
     )  # fmt: skip
     return z_dosc_dalekim_sl(w, w.pkt_c[:, 2], m1, p)
 
