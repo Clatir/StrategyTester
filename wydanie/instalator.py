@@ -45,7 +45,8 @@ def zbuduj(program: Path, do: Path, nsis: str, wersja: str = __version__) -> Pat
     liczby = (re.findall(r"\d+", wersja) + ["0"] * 4)[:4]
     subprocess.run(
         [nsis, "-V2", "-WX", "-INPUTCHARSET", "UTF8", f"-DWERSJA={wersja}", f"-DWERSJA_PLIKU={'.'.join(liczby)}",
-         f"-DPLIKI={program.resolve()}{os.sep}*", f"-DWYNIK={wynik}", str(REPO / "wydanie" / "instalator.nsi")],
+         f"-DPLIKI={program.resolve()}{os.sep}*",
+         f"-DILE_PLIKOW={sum(p.is_file() for p in program.rglob('*'))}", f"-DWYNIK={wynik}", str(REPO / "wydanie" / "instalator.nsi")],
         check=True,
     )  # fmt: skip
     return wynik

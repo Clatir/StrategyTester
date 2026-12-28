@@ -3,6 +3,8 @@
 const http = require('node:http');
 const { warunek, nowaStrona, zrzut, uruchom, fokusNa } = require('./wspolne.cjs');
 
+const zapomnij = (api) => api('ustawienia', { schowana_aktualizacja: null }, 'PUT');
+
 module.exports = async ({ przegladarka }) => {
   const github = http.createServer((z, o) => { o.end(JSON.stringify({ tag_name: 'v99.0.0', assets: [] })); });
   await new Promise((t) => { github.listen(0, '127.0.0.1', t); });
@@ -70,6 +72,13 @@ module.exports = async ({ przegladarka }) => {
   warunek(true, 'w trakcie liczenia program mówi, dlaczego nie instaluje');
   await strona.keyboard.press('Escape');
   odmowa = false;
+  await linia.getByLabel('Ukryj wiadomość o nowej wersji').click();
+  udaje.faza = 'instaluje';
+  await linia.locator('span', { hasText: 'Właśnie instaluje się wersja 99.1.0.' }).waitFor();
+  warunek(true, 'ukryta wiadomość o pobraniu nie ukrywa tej o instalacji');
+  await zapomnij(api);
+  udaje.faza = 'gotowa';
+  await strona.reload();
   await strona.click('#zainstaluj');
   await strona.locator('.koniec', { hasText: 'Instaluję wersję 99.1.0.' }).waitFor();
   warunek(await strona.locator('#pasek').isHidden(), 'po kliknięciu strona żegna się i mówi, co dalej');

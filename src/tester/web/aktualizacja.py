@@ -167,13 +167,14 @@ class Aktualizacja:
             if not _nowsza(wersja):
                 # Also when a newer one was waiting: a release that was withdrawn is not to be installed.
                 self._plik = None
-                _posprzataj()
+                if _zainstalowany():
+                    _posprzataj()
                 self._faza, self._wersja, self._nieudana = "aktualna", None, False
                 return
             if self._faza == "gotowa" and self._wersja == wersja:
                 return
             zapis = _zapis()
-            znikal = zapis.get("znikal", 0) if zapis.get("wersja") == wersja else 0
+            znikal = zapis.get("znikal", 0) if zapis.get("wersja") == wersja and _zainstalowany() else 0
             if not _zainstalowany() or znikal >= MAKS_ZNIKNIEC:
                 self._faza, self._wersja, self._nieudana = "nowa", wersja, znikal >= MAKS_ZNIKNIEC
                 return
@@ -214,6 +215,8 @@ class Aktualizacja:
 
     def wczytaj(self) -> None:
         """After a start: a version that still waits, or leftovers to remove."""
+        if not _zainstalowany():
+            return  # a single .exe on the same data: these files belong to the installed copy
         with self._zajete:
             x = _zapis()
             if not _nowsza(str(x.get("wersja"))):

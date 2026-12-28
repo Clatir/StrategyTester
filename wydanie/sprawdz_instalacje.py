@@ -9,6 +9,7 @@ import ctypes
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -156,7 +157,11 @@ def sprawdz(u: Uzytkownik) -> None:
 def sprawdz_przerwane(u: Uzytkownik) -> None:
     """Whatever stops the installer, the version from before is whole and starts."""
     slad = u.slad()
-    instalator = subprocess.Popen(f'"{INSTALATOR}" /S /AKTUALIZACJA /D={u.program}', env=u.env)
+
+    def zacznij() -> subprocess.Popen:
+        return subprocess.Popen(f'"{INSTALATOR}" /S /AKTUALIZACJA /D={u.program}', env=u.env)
+
+    instalator = zacznij()
     czekaj(lambda: any((u.program / "_nowa").rglob("*.dll")), 120, "rozpakowywanie")
     instalator.kill()
     instalator.wait(60)
@@ -165,6 +170,22 @@ def sprawdz_przerwane(u: Uzytkownik) -> None:
     u.api("zamknij", {})
     czekaj(lambda: not u.dziala(), 60, "zamknięcie")
     powiedz("Instalacja przerwana w połowie: stara wersja działa.")
+
+    # An antivirus program takes the new .exe away. It is unpacked first, so the installer is still busy.
+    shutil.rmtree(u.program / "_nowa")  # what the interrupted one has left
+    instalator, nowy = zacznij(), u.program / "_nowa" / NAZWA
+    czekaj(lambda: nowy.exists() and (nowy.unlink() or True), 60, "nowy plik")
+    assert instalator.wait(300) == 2, "niepełna nowa wersja nie zastępuje starej"
+    assert slad == u.slad() and not nowy.parent.exists(), "stara wersja jest nietknięta"
+    powiedz("Zabrany nowy plik: odmowa, stara wersja cała.")
+
+    # The user starts an installer by hand while another one works in the background.
+    pierwszy = zacznij()
+    czekaj(lambda: any((u.program / "_nowa").rglob("*")), 60, "pierwszy instalator")
+    assert u.instaluj() == 2, "drugi instalator naraz"
+    assert pierwszy.wait(300) == 0 and u.slad().keys() == slad.keys(), "pierwszy kończy swoje"
+    slad = u.slad()
+    powiedz("Dwa instalatory naraz: drugi odmawia, pierwszy kończy.")
 
     # Python opens files without the right to move them, exactly like an antivirus program that reads one.
     # The .exe is the second thing to be moved, so the first one has to come back.

@@ -49,6 +49,20 @@ def test_kazda_zmiana_nazwy_ma_droge_powrotu():
     assert "Abort" in powrot and powrot.index("Call przenies") < powrot.index("Abort")
 
 
+def test_brak_nowego_pliku_nie_uchodzi_za_przeniesiony():
+    """An antivirus program can take a file away between unpacking and the swap."""
+    s, funkcja = _sekcja(), _kod(NSI).split("Function przenies")[1].split("FunctionEnd")[0]
+    assert "IfFileExists" not in funkcja, "brak pliku to błąd"
+    podmiana = s.index('StrCpy $5 "_stara\\_internal"')
+    assert s.index("${ILE_PLIKOW}") < podmiana and s.index("--version") < podmiana
+
+
+def test_dwa_instalatory_nie_dziela_folderu():
+    kod = _kod(NSI)
+    for f in ("Function .onInit", "Function un.onInit"):
+        assert "!insertmacro JEDEN_NARAZ" in kod.split(f + "\n")[1].split("FunctionEnd")[0]
+
+
 def test_po_aktualizacji_z_programu_program_wraca():
     """Also after a failure, because the one who asked for the update has already closed."""
     kod = _kod(NSI)

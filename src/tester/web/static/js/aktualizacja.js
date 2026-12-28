@@ -39,7 +39,7 @@ export function linia(miejsce, a, zainstaluj) {
       } }, '×')),
   ] : []));
 }
-const klucz = (a) => `${a.wersja}${a.nieudana ? ' nieudana' : ''}`;
+const klucz = (a) => `${a.wersja}${a.nieudana ? ' nieudana' : ''}${a.faza === 'instaluje' ? ' instaluje' : ''}`;
 
 /** The part of the window with the version number. It follows the program for as long as it is open. */
 export function sekcja(stan, zainstaluj) {

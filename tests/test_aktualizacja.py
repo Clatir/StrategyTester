@@ -168,6 +168,23 @@ def test_program_w_jednym_pliku_dostaje_tylko_link(github, monkeypatch, uruchomi
     assert not x.zamykam(uruchom=True) and not uruchomione
 
 
+def test_kopia_w_jednym_pliku_nie_rusza_wersji_pobranej_przez_zainstalowana(github, monkeypatch, uruchomione):
+    """Both use the same data, but only one of them has something to replace."""
+    x = a.Aktualizacja()
+    x.sprawdz()
+    monkeypatch.setattr(a, "_zainstalowany", lambda: None)
+    y = a.Aktualizacja()
+    y.wczytaj()
+    assert y.stan()["faza"] == "brak"
+    y.sprawdz()
+    assert y.stan()["faza"] == "nowa" and not y.stan()["nieudana"]
+    with pytest.raises(a.BladAktualizacji):
+        y.zlec(uruchom=True)
+    github.wersja = f"v{a.__version__}"
+    y.sprawdz()
+    assert len(list(_folder().glob("*"))) == 2, "pliki należą do zainstalowanej kopii"
+
+
 def test_zamkniecie_instaluje_raz(github, uruchomione, tmp_path):
     x = a.Aktualizacja()
     x.sprawdz()
