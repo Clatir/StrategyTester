@@ -121,3 +121,54 @@ def test_zero_nie_ma_znaku():
         "−0,20R",
         "–",
     ]
+
+
+def test_raport_mowi_ktora_wersja_grala_w_tescie():
+    """The description shows the base version, while the test could have been played by another one."""
+    w = maly_wynik((20, 0.4))
+    okno = w["strategie"][0]["okna"][0]
+    w["strategie"][0]["okna"] = [okno | {"wariant": 1, "opis": "wejście inaczej", "n": 70}] * 2 + [
+        okno | {"wariant": 0, "opis": "bez zmian", "n": 9}
+    ]
+    h = raport_badania.html(w)
+    assert "wersja ze zmianą: wejście inaczej (okna: 2 z 3, transakcje: 140)" in h
+    assert "wersja z opisu (okna: 1 z 3, transakcje: 9)" in h
+    w["strategie"][0]["okna"] = [okno | {"wariant": 0, "opis": "bez zmian"}]
+    assert "W teście grała" not in raport_badania.html(w)
+
+
+def test_szczyt_i_dolek_krzywej_licza_wszystkie_transakcje():
+    w = maly_wynik((20, 0.4))
+    t = w["strategie"][0]["transakcje"][0]
+    r = [0.001] * 2000
+    r[1001:1003] = [5.0, -5.0]  # one trade up and back, between the points of the chart
+    w["strategie"][0]["transakcje"] = [t | {"r": x} for x in r]
+    assert "najwyżej +6,0R" in raport_badania.html(w)
+
+
+def test_kiedy_przestac_jest_tylko_przy_strategii_z_przewaga():
+    w = maly_wynik((20, 0.4))
+    w["strategie"][0] |= {"prog_przerwania": 12.0, "werdykt": ocena.BRAK}
+    assert "Kiedy przestać" not in raport_badania.html(w)
+    w["strategie"][0]["werdykt"] = ocena.OBIECUJACA
+    assert "Kiedy przestać" in raport_badania.html(w)
+
+
+def test_strata_bez_spreadu_nie_przeczy_wynikowi_bez_kosztow():
+    w = maly_wynik((20, 0.4))
+    w["strategie"][0]["koszty"] |= {"prog_spreadu": {"razy": 0.0, "wiecej": False}, "bez": 0.02}
+    assert "traci nawet bez spreadu, bo zostają poślizg i swap" in raport_badania.html(w)
+    w["strategie"][0]["koszty"]["bez"] = -0.02
+    assert "traci nawet bez spreadu." in raport_badania.html(w)
+
+
+def test_kolumna_gdzie_znika_gdy_jest_pusta():
+    w = maly_wynik((20, 0.4))
+    wklad = {
+        "rola": "sygnal", "klocek": "przeciecie", "interwal": "H1", "bez_srednia": 0.0, "bez_n": 90, "ocena": "bez wyraźnego wpływu",
+        "roznica": {"srednia": 0.1, "od": -0.1, "do": 0.3, "p": 0.2}, "losowo": True,
+    }  # fmt: skip
+    w["strategie"][0]["wklad"] = [wklad]
+    assert ">Gdzie<" not in raport_badania.html(w)
+    w["strategie"][0]["wklad"] = [wklad | {"ocena": "poprawia wynik"}]
+    assert ">Gdzie<" in raport_badania.html(w)

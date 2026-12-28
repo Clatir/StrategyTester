@@ -4,6 +4,8 @@
 
 Przed zamrożeniem przeszły dwie kontrole tej samej metody: strażnik przyszłości na prawdziwych cenach i kalibracja całej rundy na 100 zestawach sztucznych cen bez przewagi. Żadna strategia nie dostała na nich werdyktu „Obiecująca”.
 
+**Runda zamknięta 28.12.2026.** Wynik jest w folderze prywatnym i odtworzył się co do bitu. Niezależna kontrola policzyła własnym kodem wszystkie transakcje i nie znalazła błędu, który zmienia werdykt. Poprawiony raport powstał z tego samego zapisanego wyniku. Kod po tej rundzie ma inną metodę, więc badanie odtwarza się na commicie, w którym zamrożono zasady (`09742a9`).
+
 To osobne badanie. Pierwsze (27 strategii, `docs/protokol.md`) zostaje bez zmian i odtwarza się wydaniem 1.0.0. Wszystko, czego ten dokument nie zmienia, działa tak jak tam: dane, pary, koszty, okna testu, wybór wariantu, warunki werdyktu.
 
 ## Dlaczego te pomysły

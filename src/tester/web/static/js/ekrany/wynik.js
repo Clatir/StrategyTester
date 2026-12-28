@@ -152,7 +152,7 @@ function zdanieWerdyktu(s) {
 function miary(s, w) {
   const z = (k, klasa) => zMiary(MIARY[k], s, w, klasa);
   return [
-    el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), s.prog_przerwania ? z('stop') : null, z('losowe'), z('trafnosc', 'mniejsza'),
+    el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), s.prog_przerwania && ['Obiecująca', 'Potwierdzona w sejfie'].includes(s.werdykt) ? z('stop') : null, z('losowe'), z('trafnosc', 'mniejsza'),
       s.serie ? [z('straty', 'mniejsza'), z('czekanie', 'mniejsza'), z('tempo', 'mniejsza'), Number.isFinite(s.serie.naraz) ? z('naraz', 'mniejsza') : null] : null),
     ostrozniej(s),
     naProcenty(s),
@@ -315,10 +315,21 @@ function czegoNieWidac(s) {
   return el('p', { class: 'cichy', id: 'wykrywalna' }, `Test tej wielkości wykrywa zwykle przewagę od ${liczba(x, 2)} R na transakcję; mniejsza mogła pozostać niezauważona.`);
 }
 
+/** The rules above are always those of the base version, while other ones could have played the test. */
+function grajace(s) {
+  const okna = s.okna.filter((o) => o.n);
+  if (okna.every((o) => o.wariant === 0)) return null;
+  const wersje = new Map();
+  okna.forEach((o) => wersje.set(o.wariant, [...(wersje.get(o.wariant) ?? []), o]));
+  const lista = [...wersje].map(([v, x]) => ({ v, x, ile: x.reduce((a, o) => a + o.n, 0) })).sort((a, b) => b.ile - a.ile);
+  return el('div', { id: 'grajace' }, el('p', {}, 'To zasady wersji podstawowej. Na każdy okres program wybierał wersję najlepszą wcześniej. W teście grała:'),
+    el('ul', {}, lista.map(({ v, x, ile }) => el('li', {}, `${v === 0 ? 'wersja podstawowa' : `wersja ze zmianą: ${x[0].opis}`} (okna: ${x.length} z ${s.okna.length}, transakcje: ${liczba(ile)})`))));
+}
+
 function koszty(s) {
   const k = s.koszty;
   const prog = k.prog_spreadu;
-  const proguTekst = !prog ? '–' : prog.razy === 0 ? 'traci nawet bez spreadu' : prog.wiecej ? `zarabia jeszcze przy × ${liczba(prog.razy, 0, 1)}` : `× ${liczba(prog.razy, 0, 2)} założonego`;
+  const proguTekst = !prog ? '–' : prog.razy === 0 ? `traci nawet bez spreadu${k.bez > 0 ? ', bo zostają poślizg i swap' : ''}` : prog.wiecej ? `zarabia jeszcze przy × ${liczba(prog.razy, 0, 1)}` : `× ${liczba(prog.razy, 0, 2)} założonego`;
   const sr = k.srednio_w_r;
   return [
     el('dl', { class: 'miary bez-linii' },
@@ -471,7 +482,7 @@ async function jeden(miejsce, id, nr, ctx) {
         el('p', { class: 'cichy', id: 'ile' }, `${transakcji(s.n)} · ${prob(w.proby)} w liczniku w chwili testu · ${opisDanych(w.dane)}`),
         zmienioneZasady ? el('p', { class: 'maly', id: 'stare-zasady' }, 'Policzone wcześniejszą wersją zasad. Ten sam test w tej wersji może dać inne liczby.') : null,
         miary(s, w),
-        el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis))),
+        el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis), grajace(s))),
       el('div', { class: 'przyciski dalej' },
         el('button', { type: 'button', id: 'do-edytora', onclick: doEdytora }, 'Otwórz w edytorze'),
         el('button', { type: 'button', id: 'powtorz', disabled: !powtorka, 'aria-describedby': powtorka ? null : 'powod-powtorki', onclick: jeszczeRaz }, 'Powtórz z tymi ustawieniami'),
