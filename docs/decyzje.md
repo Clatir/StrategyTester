@@ -30,6 +30,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D24 | Kilka najpopularniejszych modeli ICT do testowania, w wydaniu po 1.2.1, żeby go nie opóźniać | wiadomość z 28.12.2026 |
 | D25 | Automatyczne testowanie wielu konfiguracji przy jak najmniejszej liczbie kliknięć | wiadomość z 28.12.2026 |
 | D26 | W tworzeniu programu wszystko, co może iść równolegle, idzie równolegle, bez żadnej utraty jakości | wiadomość z 28.12.2026 |
+| D27 | Praca do ok. 7:00–8:00 rano. Po 1.3.0 od razu 1.4.0: zarządzanie pozycją i symulator konta | wiadomość z 28.12.2026, zakres z propozycji, bez sprzeciwu |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
