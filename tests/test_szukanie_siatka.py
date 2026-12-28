@@ -66,7 +66,8 @@ def parametr(klocek, klucz):
     (parametr("pin_bar", "knot"), 66.66666666666667, [50, 95]),  # cut to the allowed range
     (parametr("sciesnienie", "swiece"), 1, [2]),
     (parametr("cofniecie", "kroczacy"), 0, [1, 2, 4]),
-    (parametr("okragle", "bufor"), 0, [0.5, 1, 2]),
+    (parametr("okragle", "bufor"), 0, [2.5, 5, 10]),  # around the usual 5
+    (parametr("ote", "odch"), 0.0, [0.25, 0.5, 1]),  # not 0.01, which changes nothing
     (parametr("struktura", "wejscie"), "luka", ["zamkniecie", "srodek"]),
     (parametr("pora", "wejscie_g"), 23, [21, 22, 0, 1]),
     (parametr("pora", "wejscie_m"), 0, [5, 15]),

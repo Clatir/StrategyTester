@@ -111,7 +111,10 @@ def wartosci(p: Parametr, v: Any) -> list:
     elif p.maks == MINUTA:
         w = [m for i in (-15, -5, 5, 15) if 0 <= (m := v + i) <= MINUTA]
     else:
-        w = [v * m for m in MNOZNIKI] if v else [p.min + k * p.krok for k in KROKI]
+        # Next to zero a tiny step would change nothing, so the usual value or a part of the range is tried.
+        drobny = isinstance(p.domyslna, float) and p.krok * 100 < p.maks
+        krok = float(p.domyslna) / 2 or (p.maks / 8 if drobny else p.krok)
+        w = [v * m for m in MNOZNIKI] if v else [p.min + k * krok for k in KROKI]
         w = [_na_kroku(p, x) for x in w]
     return [x for i, x in enumerate(w) if x != v and x not in w[:i]]
 
