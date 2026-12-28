@@ -233,5 +233,7 @@ def test_plaskie_ceny_nie_daja_sygnalow():
     from pomoc import m1_z_cen
 
     m1 = m1_z_cen(godzina(OD, 0), plasko(1.1, 60 * 90))
-    for k in REJESTR.values():
-        assert len(k.zdarzenia(zloz(m1, "H1"), m1, k.ustawienia())) == 0, k.id
+    # A day of the calendar is what it is whatever the price does.
+    assert {k.id for k in REJESTR.values() if len(k.zdarzenia(zloz(m1, "H1"), m1, k.ustawienia()))} == {
+        "dzien"
+    }
