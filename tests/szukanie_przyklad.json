@@ -1,0 +1,178 @@
+{
+ "format": 1,
+ "id": "20261228-przyklad",
+ "nazwa": "Donchian w trendzie",
+ "kiedy": 1798500000,
+ "dane": "syntetyczne",
+ "zlecenie": {
+  "strategie": [
+   "5.5-donchian"
+  ],
+  "szablon": "wszystko",
+  "osie": null,
+  "limit": {
+   "konfiguracje": 5,
+   "minuty": null
+  },
+  "pary": [
+   "EURUSD",
+   "AUDUSD"
+  ],
+  "pary_osobno": false,
+  "od": "2012-01-01",
+  "do": "2018-01-01",
+  "koszty": {},
+  "ziarno": 0,
+  "finalistow": 3
+ },
+ "lata": {
+  "przesiew": [
+   1325458800,
+   1419483600
+  ],
+  "sprawdzian": [
+   1420088400,
+   1514782800
+  ]
+ },
+ "podstawy": [
+  {
+   "id": "5.5-donchian",
+   "nazwa": "Donchian w trendzie"
+  }
+ ],
+ "planowano": 5,
+ "policzono": 5,
+ "werdykt": {
+  "naglowek": "Nic nie przeszło sprawdzianu.",
+  "notatka": null
+ },
+ "przypadek": {
+  "p": 0.34,
+  "na_100": 34
+ },
+ "finalisci": [
+  {
+   "nr": 1,
+   "opis": "TP 3 R",
+   "wynik_id": "x",
+   "wynik_nr": 0,
+   "przesiew": {
+    "n": 610,
+    "srednia": 0.09,
+    "dol": 0.01,
+    "gora": 0.17,
+    "trafnosc": 0.31
+   },
+   "sprawdzian": {
+    "n": 588,
+    "srednia": 0.01,
+    "dol": -0.07,
+    "gora": 0.09,
+    "trafnosc": 0.29
+   },
+   "werdykt": "Brak przewagi",
+   "sciagnieta": 0.02,
+   "sasiedzi": {
+    "na_plusie": 1,
+    "wszystkich": 2
+   },
+   "lata": {
+    "na_plusie": 2,
+    "wszystkich": 3
+   }
+  }
+ ],
+ "konfiguracje": {
+  "nr": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "podstawa": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "opis": [
+   "bez zmian",
+   "TP 3 R",
+   "SL 2 × ATR(14)",
+   "dni: bez poniedziałku",
+   "TP 1,5 R"
+  ],
+  "pary": [
+   [
+    "EURUSD",
+    "AUDUSD"
+   ],
+   [
+    "EURUSD",
+    "AUDUSD"
+   ],
+   [
+    "EURUSD",
+    "AUDUSD"
+   ],
+   [
+    "EURUSD",
+    "AUDUSD"
+   ],
+   [
+    "EURUSD",
+    "AUDUSD"
+   ]
+  ],
+  "n": [
+   640,
+   610,
+   655,
+   40,
+   0
+  ],
+  "srednia": [
+   -0.03,
+   0.09,
+   -0.01,
+   0.2,
+   null
+  ],
+  "dol": [
+   -0.1,
+   0.01,
+   -0.09,
+   -0.2,
+   null
+  ],
+  "gora": [
+   0.04,
+   0.17,
+   0.07,
+   0.6,
+   null
+  ],
+  "trafnosc": [
+   0.36,
+   0.31,
+   0.38,
+   0.45,
+   null
+  ],
+  "powod": [
+   "strata po kosztach",
+   null,
+   "strata po kosztach",
+   "za mało transakcji",
+   "bez transakcji"
+  ]
+ },
+ "kod_zasad": "przyklad",
+ "skroty_danych": {
+  "EURUSD": "a",
+  "AUDUSD": "b"
+ }
+}
