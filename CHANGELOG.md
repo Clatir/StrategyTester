@@ -1,5 +1,11 @@
 # Zmiany
 
+## 1.2.1 (2026-12-28)
+- Test strategii trwa dużo krócej, najbardziej przy strategiach ICT i SMT. Najdłużej trwała kontrola, czy strategia nie zna przyszłości. Teraz sprawdza wszystkie wersje strategii naraz i używa całego procesora, także przy jednej parze.
+- W trakcie testu widać, ile kontroli już przeszło.
+- Wersje bez jednego klocka przechodzą kontrolę przed pierwszym wynikiem, a nie po nim.
+- Wyniki są takie same jak w 1.2.0. Test powtórzony w nowej wersji liczy się w liczniku jako nowa próba, tak jak po każdej zmianie w obliczeniach.
+
 ## 1.2.0 (2026-12-28)
 - Program sam sprawdza, czy wyszła nowa wersja, pobiera ją w tle i instaluje, gdy go zamkniesz. Możesz też kliknąć „Zainstaluj teraz”. Trwającego testu nie przerywa. Wyłącznik jest pod numerem wersji na dole strony.
 - Przerwana albo nieudana instalacja nie psuje już programu. Poprzednia wersja działa, dopóki nowa nie jest gotowa w całości.

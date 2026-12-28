@@ -217,7 +217,7 @@ def po_swiecach(
     calosc = m1.skrot.calosc
     cale = calosc.swiece(s.interwal)
     n = int(np.searchsorted(s.znane, m1.skrot.wiedza_do(m1), side="right"))
-    if not np.array_equal(s.t[:n], cale.t[:n]):
+    if not all(np.array_equal(x[:n], y[:n]) for x, y in ((s.t, cale.t), (s.znane, cale.znane))):
         return policz(s, m1)  # other candles than usual: nothing ready for them
     w = tuple(x[:n] for x in calosc.wez((nazwa, s.interwal), lambda d: policz(cale, d)))
     if n == len(s):
