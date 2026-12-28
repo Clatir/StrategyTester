@@ -550,23 +550,20 @@ def test_na_innych_interwalach_nic_nie_przychodzi_przed_czasem(losowe, klocek, p
 @pytest.mark.parametrize(("klocek", "p"), WARIANTY, ids=lambda x: x if isinstance(x, str) else str(len(x)))
 def test_zlecenie_nie_zalezy_od_przebiegu_minuty_dotkniecia(losowe, klocek, p):
     """The touch replaced by made-up minutes, as in the guard: a deep one, a shallow one, one that comes
-    back. The order has to be the same to the last bit, because it stood there before."""
+    back, one that first makes a new high. The order has to be the same to the last bit, because it stood there before."""
     k = REJESTR[klocek]
     p = k.ustawienia(p)
     z = k.zdarzenia(zloz(losowe, "M15"), losowe, p)
     assert len(z) >= 5
     for e in np.random.default_rng(1).choice(len(z), min(len(z), 25), replace=False):
         t, limit, kier = int(z.znane[e]) - 60, float(z.limit[e]), int(z.kier[e])
-        for gleboko, wraca in DOTYKI:
-            d = _z_dotykiem(losowe.do(t), t, limit, kier, gleboko, wraca)
-            # As high as price can get, in the minute of the touch itself.
-            wysoko = replace(d, **{"h" if kier > 0 else "l": np.r_[(d.h if kier > 0 else d.l)[:-1], limit + kier * 0.05]})  # fmt: skip
-            for x in (d, wysoko):
-                y = k.zdarzenia(zloz(x, "M15"), x, p)
-                m = np.flatnonzero((y.znane == t + 60) & (y.kier == kier) & (y.limit == limit))
-                assert len(m) >= 1
-                for pole in ("sl", "tp_typ", "tp1", "strefa_od", "strefa_do"):
-                    assert getattr(z, pole)[e] in getattr(y, pole)[m], pole
+        for dotyk in DOTYKI:
+            x = _z_dotykiem(losowe.do(t), t, limit, kier, *dotyk)
+            y = k.zdarzenia(zloz(x, "M15"), x, p)
+            m = np.flatnonzero((y.znane == t + 60) & (y.kier == kier) & (y.limit == limit))
+            assert len(m) >= 1
+            for pole in ("sl", "tp_typ", "tp1", "strefa_od", "strefa_do"):
+                assert getattr(z, pole)[e] in getattr(y, pole)[m], pole
 
 
 @dziurawe

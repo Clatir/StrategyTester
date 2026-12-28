@@ -112,9 +112,9 @@ def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dziurawe, klocek, p, inte
     ):
         surowe, szybkie = dane.do(int(t)), gotowe.do(int(t))
         pary = [(surowe, szybkie)]
-        for gleboko, wraca in DOTYKI:  # one minute more, which the whole data do not have
+        for dotyk in DOTYKI:  # one minute more, which the whole data do not have
             cena = float(surowe.c[-1]) * 0.999
-            pary.append(tuple(_z_dotykiem(d, int(t), cena, 1, gleboko, wraca) for d in (surowe, szybkie)))
+            pary.append(tuple(_z_dotykiem(d, int(t), cena, 1, *dotyk) for d in (surowe, szybkie)))
         for a, b in pary:
             x, y = (zdarzenia(k, zloz(d, interwal), d, p) for d in (a, b))
             for f in fields(x):

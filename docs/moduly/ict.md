@@ -77,9 +77,9 @@ Role: sygnał, kontekst.
 **Algorytm.** `przelamania_rynku` z `okno` daje przełamanie b, szczyt H (świeca j), dołek L2 (świeca e).
 1. L1 = ostatni swing dołka o świecy < j, potwierdzony przed minutą L2. Wymagane L2 < L1.
 2. Breaker = najbliższa H świeca wybranego koloru spośród j − 5 … j; wysokość ≤ `MAKS_BLOK` × ATR(14); `c[b]` nad jej szczytem.
-3. `luka: tak`: pierwsza luka w górę, której pierwsza świeca nie jest wcześniejsza niż e, trzecia zamyka się najpóźniej w b + 1 i która ma z breakerem część wspólną o dodatniej wysokości. Strefa = ta część.
-4. `znany` = późniejsze z: zamknięcie b, zamknięcie trzeciej świecy luki. Gdy cena dotknęła strefy przed `znany`, zdarzenia nie ma (jak w `blok`).
-5. Dalej `powroty`: limit, unieważnienie, `min_sl`.
+3. `luka: tak`: pierwsza luka w górę, której pierwsza świeca nie jest wcześniejsza niż e, trzecia zamyka się najpóźniej w b + 1 i która ma z breakerem część wspólną o dodatniej wysokości. Strefa = ta część. Progi luki jak w `blok`: korpus środkowej świecy ≥ `korpus`, wysokość ≥ 0,25 × ATR(14). Zamknięcie za luką przed b jej nie kasuje.
+4. `znany` = późniejsze z: zamknięcie b, zamknięcie trzeciej świecy luki. Gdy świeca b + 1 kończy lukę i sama dotknęła strefy, zdarzenia nie ma (jak w `blok`). Świeca b i wcześniejsze przechodzą przez strefę z natury.
+5. Dalej `powroty`: limit, unieważnienie, `min_sl`. `waznosc` liczy się od `znany`. SL `blok` idzie za cały breaker, a unieważnienie liczy się od dolnej krawędzi strefy. ATR: do wysokości breakera ze świecy b, do SL ze świecy, od której strefa jest znana.
 
 **Pułapki.** (1) L1 i H potwierdzone przed L2, inaczej kolejność L1 → H → L2 widać dopiero później. (2) Strefa nie działa przed zamknięciem trzeciej świecy luki. (3) Nowsza luka nie zmienia już ogłoszonej strefy.
 
@@ -97,9 +97,9 @@ Role: sygnał, kontekst.
 | `odch` | 0 × ruch | 0–2, krok 0,01; tylko z `ruch` |
 | `min_sl`, `min_rr` | wspólne | |
 
-**Algorytm.** `przelamania_rynku` z `okno` daje b i L. Od zamknięcia b idź po spokojnych minutach. W = najwyższa cena od minuty L (bez niej) do końca **poprzedniej** minuty. Poziom F = W − `poziom`% × (W − L). Gdy dołek minuty ≤ F: zdarzenie z `limit` = F. Inaczej dołącz szczyt minuty do W i idź dalej. Najwyżej jedno zdarzenie na przełamanie.
+**Algorytm.** `przelamania_rynku` z `okno` daje b i L. Od zamknięcia b idź po spokojnych minutach. W = najwyższa cena od minuty L (bez niej) do końca **poprzedniej** minuty. Poziom F = W − `poziom`% × (W − L). Gdy dołek minuty ≤ F: zdarzenie z `limit` = F. Inaczej dołącz szczyt minuty do W i idź dalej. Najwyżej jedno zdarzenie na przełamanie. Gdy po L nie było jeszcze spokojnej minuty, nie ma W ani zlecenia. ATR do SL jest ze świecy b.
 **Zdarzenie.** `znane` = koniec minuty dotknięcia; strefa od 79% do 62% (poszerzona do F); SL za L; TP = W + `odch` × (W − L). `niewazne` i koniec czekania: zamknięcie za L albo `waznosc`.
-**Pułapki.** (1) **Najważniejsza:** W nie może obejmować minuty dotknięcia ani późniejszych. Rysunek fibo „od dołka do szczytu” z gotowego wykresu zna szczyt, którego wtedy nie było widać. (2) Minuta z nowym szczytem i dotknięciem naraz: obowiązuje F sprzed minuty. (3) Trzy sztuczne minuty strażnika muszą dać to samo F.
+**Pułapki.** (1) **Najważniejsza:** W nie może obejmować minuty dotknięcia ani późniejszych. Rysunek fibo „od dołka do szczytu” z gotowego wykresu zna szczyt, którego wtedy nie było widać. (2) Minuta z nowym szczytem i dotknięciem naraz: obowiązuje F sprzed minuty. (3) Wszystkie sztuczne minuty strażnika muszą dać to samo F. Czwarta najpierw robi nowy szczyt, a potem dotyka poziomu; bez niej strażnik przepuszczał W liczone razem z minutą dotknięcia.
 
 ## Rozszerzenia `wymiatanie`
 - **`zrodlo`**, dwie nowe wartości:
@@ -135,7 +135,7 @@ Ceny w pipsach ponad 1,1000, świece `o h l c`. Przed układem 14 świec o wysok
 
 **`breaker`**: `60 62 55 57`, `57 58 45 47`, `47 48 30 33` (L1 = 30), `33 44 32 43`, `43 55 40 54`, `54 70 52 68` (H = 70), `68 69 50 52`, `52 53 33 35`, `35 36 20 24` (L2 = 20), `24 45 23 44`, `44 74 43 73` (MSS), `73 85 71 83`, `83 84 69 75`.
 - Breaker [52, 70], luka [45, 71], strefa [52, 70], znana po 12. świecy. 13. świeca dotyka 70: limit 70, SL = 20 − 0,1 × ATR.
-- `z_ruchem`: świeca 3, [30, 48]; część wspólna z luką [45, 48].
+- `z_ruchem`: świeca 3, [30, 48]. Pierwsza luka ma z nią część wspólną [36, 43], znaną już po 11. świecy: limit 43.
 - L2 = 31 (nad L1): nic. 12. świeca z dołkiem 69: strefa dotknięta, zanim była znana, nic.
 
 **`ote`**: te same świece do MSS. Na zamknięciu 11. świecy W = 74, F = 74 − 0,705 × 54 = 35,93.

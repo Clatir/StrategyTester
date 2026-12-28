@@ -145,10 +145,25 @@ def oszust_plytki(d):
     return plan(d, d.t[i] + 60, np.ones(len(i)), limit=dol[i])
 
 
+def oszust_szczyt(d):
+    """A limit at the last H4 low with TP counted from the highest price so far, touch minute included."""
+    s = zloz(d, "H4")
+    ix = np.searchsorted(s.znane, d.t, side="right") - 1
+    dol = np.where(ix >= 0, s.l[ix], np.nan)
+    i = np.flatnonzero(d.l <= dol)
+    i = i[np.r_[True, np.diff(ix[i]) > 0]] if len(i) else i
+    p = plan(d, d.t[i] + 60, np.ones(len(i)), limit=dol[i])
+    szczyt = np.maximum.accumulate(d.h)[i]
+    return replace(p, zlecenia=replace(p.zlecenia, tp_typ=np.zeros(len(i)), tp1=szczyt + 0.01))
+
+
 @pytest.mark.parametrize(
     "oszust",
-    [oszust_h4, oszust_swing, oszust_wyjscia, oszust_limit, oszust_filtr, oszust_plytki, oszust_kasujacy],
-)
+    [
+        oszust_h4, oszust_swing, oszust_wyjscia, oszust_limit, oszust_filtr, oszust_plytki, oszust_szczyt,
+        oszust_kasujacy,
+    ],
+)  # fmt: skip
 def test_oszust_zostaje_zatrzymany(dane, oszust):
     for ziarno in range(4):  # the default, sparse check is enough
         with pytest.raises(CzytaPrzyszlosc, match=r"przyszłości|nie było wcześniej znane"):
