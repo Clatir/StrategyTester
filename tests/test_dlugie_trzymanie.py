@@ -228,6 +228,24 @@ def test_seria_poszerza_przedzial_tylko_gdy_tygodnie_sa_zalezne():
     assert a.srednia == pytest.approx(0.1) and a.do - a.od < 0.01
 
 
+def test_z_dlugiej_i_krotkiej_serii_liczy_sie_ostrozniejsza():
+    """18-week runs leave some 23 independent pieces, so alone they give a too small p too often."""
+    g, t = np.random.default_rng(3), np.arange(419)
+    for _ in range(6):
+        x = np.convolve(g.standard_normal(424), np.ones(6) / 2.4, "valid") + 0.35
+        suma, ile = st._sumy(x, t, 0, 418)
+        osobno = [
+            st._przedzial(st._srednie(st._losuj_seriami(419, 20_000, 0, s), suma, ile)) for s in (18, 4.0)
+        ]
+        n = st.bootstrap(x, t, 0, 418, probki=20_000, seria=18)
+        assert (n.od, n.do, n.p) == tuple(
+            f(z) for f, z in zip((min, max, max), zip(*osobno, strict=True), strict=True)
+        )
+    # A strategy closed on Friday is judged exactly as in the first study.
+    n = st.bootstrap(x, t, 0, 418, probki=20_000)
+    assert (n.od, n.do, n.p) == st._przedzial(st._srednie(st._losuj_tygodnie(419, 20_000, 0), suma, ile))
+
+
 @pytest.fixture
 def u():
     return Ustawienia(Zakres(("EURUSD",), OD, OD + 86400), ((OD, OD + 86400),))
@@ -244,7 +262,7 @@ def test_runda_liczy_wczesniejsze_strategie_i_ma_wlasny_skrot():
     pierwsze = protokol.wczytaj(REPO / "strategie")
     assert p.ustawienia.wczesniej == len(pierwsze.badane) == 27 and p.skrot != pierwsze.skrot
     assert p.ustawienia.zakres == pierwsze.ustawienia.zakres and p.ustawienia.okna == pierwsze.ustawienia.okna
-    assert len(p.badane) <= 10 and sum(len(b.warianty) for b in p.badane) == 45
+    assert len(p.badane) <= 10 and sum(len(b.warianty) for b in p.badane) == 34
 
 
 def test_wczesniejsze_strategie_podnosza_prog(tmp_path):

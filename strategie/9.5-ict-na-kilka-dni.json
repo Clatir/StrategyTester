@@ -13,8 +13,6 @@
   "tp": {"typ": "sygnal"},
   "trzymanie": {"dni": 20, "weekend": true},
   "warianty": [
-    {"kontekst.0.ustawienia.zrodlo": "n_dni", "kontekst.0.ustawienia.dni": 10},
-    {"kontekst.0.ustawienia.zrodlo": "n_dni", "kontekst.0.ustawienia.dni": 20},
     {"sygnal.ustawienia.wejscie": "srodek"},
     {"sygnal.ustawienia.wejscie": "zamkniecie"},
     {"sygnal.ustawienia.min_rr": 3}

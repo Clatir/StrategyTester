@@ -13,7 +13,7 @@ Wnioski z pierwszego badania są w folderze prywatnym. Wynikają z nich trzy kie
 ## Uczciwość wobec wcześniejszych prób
 - Lata 2013–2020 na tych parach już widzieliśmy, dla innych strategii. Dodatni wynik jest więc tylko kandydatem.
 - Poprawka Holma obejmuje też 27 strategii z pierwszego badania, każdą jako p = 1. To ostrzejsze niż liczenie tylko nowych.
-- Kandydaci z rund są potem sprawdzani raz, na rynkach, których nikt jeszcze nie oglądał: GBPUSD, USDJPY, USDCAD i złoto.
+- Kandydaci z rund są potem sprawdzani raz, na rynkach, których nikt jeszcze nie oglądał: USDJPY, USDCAD i złoto, w tych samych latach 2013–2020 (późniejsze ceny są skażone). GBPUSD odpada, bo to iloraz EURUSD i EURGBP, które już widzieliśmy. USDJPY i USDCAD dzielą z badanymi parami ruch dolara, więc to dowód słabszy niż z zupełnie innego rynku.
 - Sejf zostaje zamknięty. Nowa strategia może do niego trafić tylko po osobnej zgodzie właściciela (spec. 2 zabrania tego dla strategii dodanych później).
 - Wszystkich rund jest najwyżej trzy, po najwyżej 10 strategii.
 
@@ -22,7 +22,7 @@ Wnioski z pierwszego badania są w folderze prywatnym. Wynikają z nich trzy kie
 Strategia może mieć `trzymanie`: liczbę dni i zgodę na weekend. Wtedy pozycja nie jest zamykana w piątek o 16:00, a limit czasu to podana liczba dni. Swap liczy się jak dotąd: 0,5 pipsa za noc, w środę potrójnie, zawsze jako koszt.
 - Wejścia kończą się na tyle przed końcem danych, żeby każda transakcja mogła się skończyć. Inaczej z wyniku wypadałyby te, które trwają najdłużej.
 - Przerwa między nauką a testem jest dłuższa niż najdłuższa transakcja.
-- Transakcje z sąsiednich tygodni nakładają się na siebie. Przedział i p liczone są więc z serii kolejnych tygodni, dłuższych niż transakcja, a losowe strategie przesuwają całe serie tygodni razem.
+- Transakcje z sąsiednich tygodni nakładają się na siebie. Przedział i p liczone są więc z serii kolejnych tygodni, dłuższych niż transakcja, i drugi raz z serii po 4 tygodnie. Liczy się ostrożniejszy wynik: niższy początek, wyższy koniec i większe p. Same długie serie za często dawały za małe p, bo zostaje z nich tylko ok. 23 niezależnych kawałków. Losowe strategie przesuwają całe serie tygodni razem. Prawdziwa transakcja płaci w nich trochę więcej swapu niż losowa, a losowe bywają odrobinę lepsze nawet na cenach bez przewagi. To porównanie jest więc raczej za trudne niż za łatwe.
 
 ### SL na zero po TP1
 Zlecenie może mieć znacznik „po TP1 SL przechodzi na cenę wejścia”. Działa od następnej minuty po TP1.
@@ -43,6 +43,8 @@ Zamiast TP strategia może wychodzić wtedy, gdy przestaje być spełniony jej k
 | 9.8 | Złoty środek 61,8 i 161,8 | notatki właściciela | zbieg poziomów nie jest lepszy niż losowa cena |
 
 Osiem strategii zamiast dziesięciu, bo każda następna podnosi próg pozostałym.
+
+**Czego ta runda nie rozstrzygnie.** Werdykt „Brak przewagi” nie obala pomysłu, tylko mówi, że nie widać go w tych danych. Przy ośmiu latach i poprawce na 35 strategii trzeba rocznego Sharpe’a ok. 1,4, żeby test zauważył go w 8 przypadkach na 10. Trendy opisane w literaturze mają ok. 0,5, a wtedy zauważy je w 4 na 100. Dlatego przy każdej strategii podajemy też przedział i najmniejszą przewagę, którą ten test zwykle wykrywa.
 
 ## Nowe klocki
 Wszystkie opisy są dla long. Short jest lustrzany.
@@ -75,13 +77,14 @@ TP to najbliższy nietknięty szczyt, który leży co najmniej `min_rr` × ryzyk
 | `prosta` AB=CD | C niżej niż A | C − AB | 50% albo 61,8% ruchu X–A |
 | `zloty_srodek` | C niżej niż A | wyższy z dwóch poziomów: A − 0,618 × XA i C − 1,618 × BC | te dwa poziomy |
 
+- Warunek Fibo w `pedzaca` jest łagodny: na cenach bez przewagi spełnia go ponad połowa układów (w `prosta` ok. jedna czwarta). Wynik 9.6 mówi więc głównie o równości fal, a mało o Fibo.
 - `pedzaca` i `prosta`: strefa D to D ± `tolerancja` % długości AB. Gdy `poziomy` = tak, jeden z dwóch poziomów Fibo musi leżeć najwyżej `klaster` pipsów od D.
 - `zloty_srodek`: strefa leży między dwoma poziomami. Muszą być oddalone najwyżej o `klaster` pipsów i oba leżeć pod B.
 
 **SL:** `sl` pipsów za dalszą krawędzią strefy. **TP:** C, a w złotym środku A. Droga od wejścia do TP musi mieć co najmniej `min_rr` × odległość od wejścia do SL. Gdy `polowa` > 0, połowa pozycji zamyka się po tylu procentach drogi od wejścia do TP, a SL reszty przechodzi wtedy na zero. Wejście w tych dwóch regułach to D przy `dotyk`, a zamknięcie świecy wejścia przy `zamkniecie`.
 **Wejście** (`wejscie`):
 - `zamkniecie`: pierwsza świeca otwarta po potwierdzeniu C, która dotknęła bliższej krawędzi strefy. Wejście po jej zamknięciu.
-- `dotyk`: zlecenie na D, od potwierdzenia C.
+- `dotyk`: zlecenie na D, od potwierdzenia C. Świece są w cenach bid, więc long wypełnia się dopiero, gdy cena zejdzie pod D jeszcze o spread. Jeśli nie wypełni się do końca ważności (15 minut od dotknięcia), zlecenie znika: gramy tylko pierwsze dotknięcie. Shorta to nie dotyczy.
 
 **Układ przepada bez transakcji,** gdy zdarzy się którakolwiek z tych rzeczy:
 - cena dotknęła poziomu wejścia (bliższej krawędzi albo D) po minucie szczytu C (przy równych szczytach ostatniej), a przed potwierdzeniem C,
@@ -97,17 +100,19 @@ Pełne definicje są w plikach `strategie/9.*.json`, a zakres badania w `strateg
 
 | Nr | Podstawa | Zmiany w wariantach |
 |---|---|---|
-| 9.1 | kierunek z 21, 63 i 252 dni (większość), wejście w poniedziałek o 05:00, SL 8 × ATR(14) z H4, najdłużej 60 dni | wszystkie trzy okna; tylko 63 dni; tylko 252 dni; SL 16 × ATR |
-| 9.2 | średnie 50/200 na D, kanał 120 świec H4 (20 dni), wyjście kanałem 60, SL 5 × ATR(20) z H4, najdłużej 60 dni | kanał 330 i wyjście 120; średnie 20/100; SL 10 × ATR; wyjście 120 |
+| 9.1 | kierunek z 21, 63 i 252 dni (większość), wejście w poniedziałek o 05:00, SL 8 × ATR(14) z H4, najdłużej 60 dni | wszystkie trzy okna; tylko 63 dni; tylko 252 dni |
+| 9.2 | średnie 50/200 na D, kanał 120 świec H4 (20 dni), wyjście kanałem 60, SL 5 × ATR(20) z H4, najdłużej 60 dni | kanał 330 i wyjście 120; średnie 20/100; wyjście 120 |
 | 9.3 | kierunek jak w 9.1, RSI(14) na H4 wraca nad 35, SL 3 × ATR(14) z H4, TP 3R, najdłużej 20 dni | tylko 252 dni; próg 40; RSI(7); TP 2R; wyjście z końcem kontekstu |
-| 9.4 | kierunek dnia, wymiatanie zakresu Asia, zmiana struktury na M5 z powrotem do luki, cel na płynności od 2R | poziom z poprzedniego dnia; swing H1; połowa luki; cel od 3R |
-| 9.5 | wymiatanie ostatniego swingu H4, zmiana struktury na H1 z powrotem do luki, cel od 2R, SL od 20 pipsów, najdłużej 20 dni | skrajny punkt z 10 dni; z 20 dni; połowa luki; wejście po zamknięciu przełamania; cel od 3R |
-| 9.6, 9.7 | sekwencja na H1, układ na M15, zlecenie na D | wejście po zamknięciu świecy; bez poziomów Fibo; połowa po 1/3 drogi i SL na zero; SL 12 za strefą; całość na H4 i H1 |
-| 9.8 | sekwencja na H4, układ na M15, zlecenie na D | wejście po zamknięciu świecy; poziomy do 15 pipsów od siebie; połowa po 1/3 drogi i SL na zero; SL 15 za strefą; układ na H1 |
+| 9.4 | kierunek dnia, wymiatanie zakresu Asia (ważne 4 godziny), zmiana struktury na M5 z powrotem do luki, cel na płynności od 2R, SL od 10 pipsów | swing H1; połowa luki; cel od 3R |
+| 9.5 | wymiatanie ostatniego swingu H4 (nie głębsze niż ATR(14) z D, ważne 72 godziny), zmiana struktury na H1 z powrotem do luki, cel od 2R, SL od 20 pipsów, najdłużej 20 dni | połowa luki; wejście po zamknięciu przełamania; cel od 3R |
+| 9.6, 9.7 | sekwencja na H1, układ na M15, zlecenie na D | bez poziomów Fibo; połowa po 1/3 drogi i SL na zero; całość na H4 i H1 |
+| 9.8 | sekwencja na H4, układ na M15, poziomy do 15 pipsów od siebie, zlecenie na D | poziomy do 8 pipsów; połowa po 1/3 drogi i SL na zero; układ na H1 |
 
-Na H1 impuls ma najdalej 72 świece, a na D czekamy 24. Razem 45 wersji.
+Na H1 impuls ma najdalej 72 świece, a na D czekamy 24. Razem 34 wersje.
 
-W 9.5–9.8 o tym, która wersja jest podstawą, zdecydowała liczba zleceń na prawdziwych cenach (T61). Zysku nikt wtedy nie liczył. Pierwszy wybór zebrałby w latach testu mniej niż 100 transakcji i dałby tylko werdykt „Za mało danych”. Zamieniona wersja została jako wariant.
+**Jak wybrano wersje.** Zdecydowała liczba zleceń na prawdziwych cenach, zysku nikt wtedy nie liczył (T61). Każda wersja musi mieć w latach testu co najmniej 100 zleceń. Test kroczący może wybrać dowolny wariant, więc jeden rzadki ściągnąłby całą strategię do werdyktu „Za mało danych”. Z tego powodu odpadły: wejście po zamknięciu świecy i dalszy SL w korektach, poziom z poprzedniego dnia w 9.4 oraz skrajny punkt z 10 i 20 dni w 9.5. W 9.8 poziomy mogą być 15 pipsów od siebie zamiast 8.
+
+W 9.1 i 9.2 odpadł też SL dwa razy szerszy. Zmieniał prawie tylko jednostkę: te same transakcje liczone w większym R, z dwa razy mniejszym kosztem, więc na stratnej strategii wygrywałby sam z siebie.
 
 ## Założenia, których w notatkach nie było
 Źródło nie podaje tych wartości. Przyjęliśmy je przed wynikiem i nie będziemy ich dobierać.
@@ -117,7 +122,7 @@ W 9.5–9.8 o tym, która wersja jest podstawą, zdecydowała liczba zleceń na 
 | Ile świec wyznacza szczyt | 5 | tak samo w całym programie |
 | Trend | dwa rosnące szczyty i dwa rosnące dołki | najmniejsza liczba, która jest „sekwencją” |
 | Od kiedy liczyć impuls | najdalej 3 dni | jedyna liczba w źródle: „2–3 dni lub sesje” |
-| Odległość poziomu Fibo od D | 8 pipsów | górna granica „strefy 5–8 pipsów” |
+| Odległość poziomu Fibo od D | 8 pipsów, w złotym środku 15 | górna granica „strefy 5–8 pipsów”; w złotym środku 8 daje za mało transakcji |
 | Równość fal | 10% długości AB | przykład „37–43 przy 40” |
 | SL | 8 pipsów za strefą, czyli zwykle 12–20 od D | „najwyżej 8–10”, „10–12, na H1 do 15”, „zawsze poza poziomem” |
 | Zysk do ryzyka | co najmniej 2 | najczęściej podawane minimum |

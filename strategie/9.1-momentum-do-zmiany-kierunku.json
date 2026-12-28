@@ -15,7 +15,6 @@
   "warianty": [
     {"kontekst.0.ustawienia.zgodnosc": "wszystkie"},
     {"kontekst.0.ustawienia.zgodnosc": "sredni"},
-    {"kontekst.0.ustawienia.zgodnosc": "dlugi"},
-    {"sygnal.ustawienia.sl_atr": 16}
+    {"kontekst.0.ustawienia.zgodnosc": "dlugi"}
   ]
 }

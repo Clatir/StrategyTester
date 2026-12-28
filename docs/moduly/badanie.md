@@ -24,7 +24,7 @@ Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, go
 
 ## Strategie, które trzymają pozycję przez weekend
 - Przerwa przed oknem testu rośnie o tyle, o ile najdłuższa transakcja przekracza 5 dni (`badanie.przerwa`).
-- Bootstrap losuje serie tygodni o średniej długości równej podwojonemu czasowi trzymania (`pracownik.tygodni_razem`), a losowe strategie przesuwają całe bloki tylu tygodni. Przy pojedynczych tygodniach przedział byłby za wąski, bo sąsiednie transakcje dzielą ten sam ruch.
+- Bootstrap losuje serie tygodni o średniej długości równej podwojonemu czasowi trzymania (`pracownik.tygodni_razem`), a losowe strategie przesuwają całe bloki tylu tygodni. Przy pojedynczych tygodniach przedział byłby za wąski, bo sąsiednie transakcje dzielą ten sam ruch. Drugi przedział powstaje z serii po 4 tygodnie i liczy się ostrożniejszy (T62).
 - Gdy pozycję kończy kontekst, losowa transakcja trwa tyle, ile planowo trwałaby prawdziwa, i kontekstu nie czyta (`na_czas`).
 
 ## Kolejne rundy

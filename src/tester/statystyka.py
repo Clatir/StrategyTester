@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from math import ceil, e, log10, sqrt
@@ -14,6 +14,7 @@ import numpy as np
 # the verdict would depend on the seed.
 PROBKI = 100_000
 PROBKI_OBOK = 10_000  # for figures next to the verdict
+KROTKA_SERIA = 4.0  # weeks
 PORCJA = 5000
 UFNOSC = 0.95
 ALFA = 1 - UFNOSC
@@ -95,7 +96,7 @@ def _losuj_tygodnie(tygodnie: int, probki: int, ziarno: int) -> np.ndarray:
     return np.concatenate(w)
 
 
-@lru_cache(2)
+@lru_cache(3)
 def _losuj_seriami(tygodnie: int, probki: int, ziarno: int, seria: float) -> np.ndarray:
     """As above, but weeks come in runs of random length, `seria` on average (Politis, Romano 1994)."""
     g = np.random.default_rng(ziarno)
@@ -150,14 +151,27 @@ def bootstrap(
 ) -> Niepewnosc:  # fmt: skip
     """Mean R with an interval from whole weeks drawn with all pairs together, weeks `od`..`do`.
 
-    `seria`: weeks drawn as one run, for trades that last longer than a week.
+    `seria`: weeks drawn as one run, for trades that last longer than a week. A few long runs understate
+    how far the mean can fall, and short ones cut the trades, so the more careful of both is taken.
     """
     if len(r) < 2:
         return Niepewnosc(float(r[0]) if len(r) else None, None, None, 1.0)
     suma, ile = _sumy(r, tydzien, od, do)
     return Niepewnosc(
-        float(r.mean()), *_przedzial(_srednie(_wagi(len(suma), probki, ziarno, seria), suma, ile))
+        float(r.mean()),
+        *_ostrozniej(
+            _przedzial(_srednie(_wagi(len(suma), probki, ziarno, s), suma, ile)) for s in _serie(seria)
+        ),
     )
+
+
+def _serie(seria: float) -> tuple[float, ...]:
+    return (seria, KROTKA_SERIA) if seria > KROTKA_SERIA else (seria,)
+
+
+def _ostrozniej(przedzialy: Iterable[tuple[float, float, float]]) -> tuple[float, float, float]:
+    od, do, p = zip(*przedzialy, strict=True)
+    return min(od), max(do), max(p)
 
 
 def dlugosc_serii(x: np.ndarray) -> float:
@@ -217,9 +231,12 @@ def roznica(
     if len(a[0]) < 2 or len(b[0]) < 2:
         return Niepewnosc(None, None, None, 1.0)
     (sa, na), (sb, nb) = _sumy(*a, od, do), _sumy(*b, od, do)
-    w = _wagi(len(sa), probki, ziarno, seria)
-    d = _srednie(w, sa, na) - _srednie(w, sb, nb)
-    return Niepewnosc(float(a[0].mean() - b[0].mean()), *_przedzial(d, obie_strony=True))
+
+    def jeden(s: float) -> tuple[float, float, float]:
+        w = _wagi(len(sa), probki, ziarno, s)
+        return _przedzial(_srednie(w, sa, na) - _srednie(w, sb, nb), obie_strony=True)
+
+    return Niepewnosc(float(a[0].mean() - b[0].mean()), *_ostrozniej(map(jeden, _serie(seria))))
 
 
 def blad_p(p: float, rodzina: int, probki: int = PROBKI) -> float:

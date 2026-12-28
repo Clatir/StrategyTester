@@ -12,10 +12,8 @@
   "sl": {"typ": "sygnal"},
   "tp": {"typ": "sygnal"},
   "warianty": [
-    {"sygnal.ustawienia.wejscie": "zamkniecie"},
     {"sygnal.ustawienia.poziomy": "nie"},
     {"sygnal.ustawienia.polowa": 33.3},
-    {"sygnal.ustawienia.sl": 12},
     {"kontekst.0.interwal": "H4", "sygnal.interwal": "H1", "sygnal.ustawienia.impuls": 72, "sygnal.ustawienia.czekaj": 24}
   ]
 }

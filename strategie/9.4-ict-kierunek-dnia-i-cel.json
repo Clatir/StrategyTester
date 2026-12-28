@@ -13,7 +13,6 @@
   "sl": {"typ": "sygnal"},
   "tp": {"typ": "sygnal"},
   "warianty": [
-    {"kontekst.1.ustawienia.zrodlo": "dzien"},
     {"kontekst.1.ustawienia.zrodlo": "swing", "kontekst.1.ustawienia.poziom_z": "H1"},
     {"sygnal.ustawienia.wejscie": "srodek"},
     {"sygnal.ustawienia.min_rr": 3}
