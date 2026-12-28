@@ -8,8 +8,10 @@ from functools import lru_cache
 import numpy as np
 
 from . import czas
+from .dane.makro import znane_cot, znane_stopy
 from .dane.zrodlo import SwieceSurowe
-from .swiece import DaneM1, oczysc
+from .makro import Makro, Szereg
+from .swiece import DaneM1, oczysc, zloz
 
 CENY = {"EURUSD": 1.2, "AUDUSD": 0.8, "EURAUD": 1.5, "EURGBP": 0.85, "USDCHF": 0.95}
 WALUTY = ("EUR", "USD", "AUD", "GBP", "CHF")
@@ -72,6 +74,52 @@ def swiece(ziarno: int, przewaga: bool, od: int, do: int, para: str) -> DaneM1:
     return oczysc(para, s_m1, do, prawdziwe=False)
 
 
+STOPA = 0.045  # typical daily change of a two-year yield, in percentage points
+WSPOLNE = 0.4  # how closely yields follow the currency on the same day, as they do in real life
+RAPORTY_WCZESNIEJ = np.timedelta64(
+    1200, "D"
+)  # days before the first candle, so that three years of reports are known at once
+
+
+@lru_cache(1)
+def makro(ziarno: int, przewaga: bool, od: int, do: int) -> Makro:
+    """Yields that move together with currencies and large traders who follow past prices, as in real life.
+
+    Neither says anything about the next move: both are made from prices that are already there.
+    """
+    g = np.random.default_rng([ziarno, 300, int(przewaga)])
+    pierwszy, koniec = (np.datetime64(x, "s").astype("datetime64[D]") for x in (od, do))
+    wszystkie = np.arange(pierwszy - RAPORTY_WCZESNIEJ, koniec)
+    dni = wszystkie[np.is_busday(wszystkie)]
+    zamkniecia = (dni.astype(np.int64) + 1) * czas.DOBA
+    log = {}
+    for para, znak in (("EURUSD", 1), ("AUDUSD", 1), ("USDCHF", -1), ("EURGBP", -1)):
+        s = zloz(swiece(ziarno, przewaga, od, do, para), "D")
+        i = np.searchsorted(s.znane, zamkniecia, side="right") - 1
+        log[para] = znak * np.where(i >= 0, np.log(s.c)[np.maximum(i, 0)], np.log(s.c[0]))
+    poziom = {
+        "USD": np.zeros(len(dni)), "EUR": log["EURUSD"], "AUD": log["AUDUSD"], "CHF": log["USDCHF"], "GBP": log["EURUSD"] + log["EURGBP"],
+    }  # fmt: skip
+    stopy, cot = {}, {}
+    for w, x in poziom.items():
+        ruch = np.diff(x, prepend=x[0]) / ZMIENNOSC
+        szum = g.standard_normal(len(dni))
+        stopa = g.uniform(0, 3) + np.cumsum(STOPA * (WSPOLNE * ruch + np.sqrt(1 - WSPOLNE**2) * szum))
+        stopy[w] = Szereg(dni.astype(np.int64) * czas.DOBA, znane_stopy(dni), np.round(stopa, 3))
+        if w == "USD":
+            continue
+        wtorki = np.flatnonzero((dni.astype(np.int64) + 3) % 7 == 1)
+        pozycja = np.empty(len(wtorki))
+        dawny = 0.0
+        for j, d in enumerate(wtorki.tolist()):
+            miesiac = (x[d] - x[max(0, d - 20)]) / (ZMIENNOSC * np.sqrt(20))
+            dawny = 0.93 * dawny + 0.03 * miesiac + 0.05 * g.standard_normal()
+            pozycja[j] = np.tanh(dawny)
+        kiedy = dni[wtorki]
+        cot[w] = Szereg(kiedy.astype(np.int64) * czas.DOBA, znane_cot(kiedy), pozycja)
+    return Makro(stopy, cot).do(do)
+
+
 @dataclass(frozen=True)
 class Syntetyczne:
     """Source of candles; can be sent to another process."""
@@ -83,3 +131,6 @@ class Syntetyczne:
 
     def __call__(self, para: str) -> DaneM1:
         return swiece(self.ziarno, self.przewaga, self.od, self.do, para)
+
+    def makro(self) -> Makro:
+        return makro(self.ziarno, self.przewaga, self.od, self.do)

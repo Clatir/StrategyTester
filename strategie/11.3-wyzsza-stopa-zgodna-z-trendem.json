@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "nazwa": "11.3 Wyższa stopa zgodna z trendem",
+  "uzasadnienie": "Waluta z wyższą stopą przyciąga kapitał, a trend ostrzega, gdy inwestorzy zaczynają z niej uciekać.",
+  "kontekst": [
+    {
+      "klocek": "poziom_stop",
+      "interwal": "D",
+      "ustawienia": {
+        "prog": 0.5
+      }
+    },
+    {
+      "klocek": "momentum",
+      "interwal": "D",
+      "ustawienia": {
+        "krotki": 21,
+        "sredni": 63,
+        "dlugi": 252,
+        "zgodnosc": "sredni"
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "tydzien",
+    "interwal": "H4",
+    "ustawienia": {
+      "dzien": "0",
+      "godzina": 5,
+      "sl_atr": 8
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "kontekst"
+  },
+  "trzymanie": {
+    "dni": 60,
+    "weekend": true
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.prog": 1.0
+    },
+    {
+      "kontekst.1.ustawienia.zgodnosc": "dlugi"
+    }
+  ]
+}

@@ -16,7 +16,7 @@ from tester.czas import z_ny
 from tester.licznik import Licznik
 from tester.przebieg import Zakres
 from tester.sejf import skrot_definicji
-from tester.strategia import ZlaStrategia
+from tester.strategia import DO_PIATKU, ZlaStrategia, wczytaj
 
 OD, DO = z_ny("2018-01-07 17:00"), z_ny("2020-01-05 17:00")
 STRATEGIE = Path(__file__).parent.parent / "strategie"
@@ -488,6 +488,30 @@ def test_wariant_moze_wrocic_do_wszystkich_dni():
     b = rozwin({**d, "dni": ["pn"]}, [{"dni": []}, {"dni": ["pn", "pt"], "godziny": []}])
     assert b.opisy == ("bez zmian", "wszystkie dni", "tylko poniedziałki i piątki; cała doba")
     assert [w.get("dni") for w in b.warianty] == [["pn"], None, ["pn", "pt"]]
+
+
+def test_wariant_moze_zmienic_czas_trzymania():
+    zwykla = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    d = {**zwykla, "trzymanie": {"dni": 20, "weekend": True}}
+    b = rozwin(
+        d,
+        [
+            {"trzymanie": {"dni": 10, "weekend": True}},
+            {"trzymanie": {"dni": 1, "weekend": False}},
+            {"trzymanie": None},
+        ],
+    )
+    assert b.opisy[1:] == (
+        "trzymanie najdłużej 10 dni, także przez weekend", "trzymanie najdłużej 1 dzień, najpóźniej do piątku", "trzymanie do piątku",
+    )  # fmt: skip
+    assert [wczytaj(w).trzymanie.dni for w in b.warianty[:3]] == [20, 10, 1]
+    assert wczytaj(b.warianty[3]).trzymanie == DO_PIATKU
+    # A strategy that says nothing about it can still have such a variant.
+    assert (
+        rozwin(zwykla, [{"trzymanie": {"dni": 5, "weekend": True}}])
+        .opisy[1]
+        .startswith("trzymanie najdłużej 5 dni")
+    )
 
 
 def test_wariant_opisany_slowami_edytora():

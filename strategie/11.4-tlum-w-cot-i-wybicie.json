@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "nazwa": "11.4 Tłum w COT i wybicie w drugą stronę",
+  "uzasadnienie": "Gdy prawie wszyscy duzi gracze już kupili, brakuje następnych kupujących, a zamykanie ich pozycji ma napędzać ruch w drugą stronę.",
+  "kontekst": [
+    {
+      "klocek": "cot",
+      "interwal": "D",
+      "ustawienia": {
+        "raporty": 156,
+        "skrajne": 10.0,
+        "strona": "przeciw"
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "donchian",
+    "interwal": "H4",
+    "ustawienia": {
+      "kanal": 30,
+      "kanal_wyjscia": 30,
+      "sl_atr": 3
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "trzymanie": {
+    "dni": 20,
+    "weekend": true
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.skrajne": 20.0
+    },
+    {
+      "kontekst.0.ustawienia.raporty": 52
+    },
+    {
+      "sygnal.ustawienia.kanal": 60
+    }
+  ]
+}

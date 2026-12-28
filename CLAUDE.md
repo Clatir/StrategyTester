@@ -12,6 +12,7 @@ Sesja zaczyna się od `docs/postep.md` („Teraz”), ostatnich commitów i `scr
 - `docs/specyfikacja.md`: zlecenie; szukaj nagłówka, nie czytaj całości
 - `docs/plan.md`: co zostało; `docs/decyzje.md`: D (właściciel), T (nasze)
 - `docs/protokol.md`: zamrożone zasady badania; zmiana tylko jako aneks
+- `docs/zasady-pracy.md`: współpraca, decyzje, testy, przegląd, pamięć, wydania i aktualizacje; czytaj przed nowym zadaniem i przed wydaniem
 - `docs/moduly/*.md`: reguły i pułapki modułu; czytaj, gdy go zmieniasz
 - `docs/odbior.md`: czego nie da się sprawdzić w chmurze
 

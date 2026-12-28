@@ -152,15 +152,15 @@ Status każdego źródła jest w punkcie 6. Liczby z macro-dashboard sprawdzili�
 
 ### 4.1 Brakuje danych
 
-Program ma tylko świece M1 pięciu par. Nie ma stóp procentowych, wolumenu, pozycji dużych graczy ani kalendarza danych makro.
+Program ma świece M1 pięciu par, a od rundy 3 także dwuletnie stopy procentowe i raporty COT. Nie ma wolumenu ani kalendarza danych makro.
 
 | Pomysł | Dlaczego nie |
 |---|---|
-| **[Carry](https://quantpedia.com/strategies/fx-carry-trade)**: kupno walut o wysokiej stopie | Potrzebne są stopy procentowe i koszyk walut, a pozycja trzymana najwyżej 5 dni zarabia na ruchu kursu, nie na odsetkach. |
+| **[Carry](https://quantpedia.com/strategies/fx-carry-trade)**: kupno walut o wysokiej stopie | Prawdziwe carry wymaga koszyka wielu walut. Prostszą wersję, wyższą stopę zgodną z trendem, bada 11.3. |
 | **[Dollar carry](https://www.nber.org/system/files/working_papers/w16427/revisions/w16427.rev2.pdf)**: dolar według różnicy stóp USA i świata | Potrzebne są stopy procentowe wielu krajów. |
 | **[Value i PPP](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2282480)**: kupno walut tanich wobec cen w ich krajach | Potrzebne są wskaźniki cen, a powrót do „uczciwego” kursu trwa lata. |
 | **[Portfel carry, momentum i value](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2041460)** | Brakuje stóp i cen, a późniejsza praca podaje dla tej trójki Sharpe −0,32. |
-| **COT**: pozycje dużych graczy z raportu CFTC | Nie mamy tych danych. W teście macro-dashboard na wszystkich rynkach razem nie przewidywały ruchu, a z pojedynczych przeszły tylko AUDUSD i GBPUSD. |
+| **COT**: pozycje dużych graczy z raportu CFTC | Bada to 11.4. W teście macro-dashboard na wszystkich rynkach razem nie przewidywały ruchu, a z pojedynczych przeszły tylko AUDUSD i GBPUSD. |
 | **Wolumen, OBV, MFI, profil rynku** | Na forexie nie ma jednego wolumenu, a zlecenie zabrania go używać. |
 | **[VWAP](https://github.com/The-Pranay-Pandey/vwap-mean-reversion)** | Wymaga wolumenu, a jeden test powrotu do VWAP na EURUSD M5 dał −0,33R netto. |
 | **Order flow, footprint, głębokość rynku** | Nie mamy arkusza zleceń. |

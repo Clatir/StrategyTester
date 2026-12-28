@@ -154,6 +154,20 @@ def test_kiedy_przestac_jest_tylko_przy_strategii_z_przewaga():
     assert "Kiedy przestać" in raport_badania.html(w)
 
 
+def test_raport_mowi_co_znacza_polowy_i_swap():
+    w = maly_wynik((20, 0.4))
+    grupa = {"grupa": "2013", "srednia": 0.1}
+    w["strategie"][0]["odpornosc"] = {
+        "polowy": [grupa, grupa],
+        "bez_roku": grupa,
+        "bez_tygodnia": grupa,
+        "bez_pieciu": 0.1,
+    }
+    h = raport_badania.html(w)
+    assert "Połowy czasu od pierwszej do ostatniej transakcji:" in h
+    assert "Swap jest tu zawsze kosztem, choć u brokera zależy od różnicy stóp i bywa dopłatą." in h
+
+
 def test_strata_bez_spreadu_nie_przeczy_wynikowi_bez_kosztow():
     w = maly_wynik((20, 0.4))
     w["strategie"][0]["koszty"] |= {"prog_spreadu": {"razy": 0.0, "wiecej": False}, "bez": 0.02}

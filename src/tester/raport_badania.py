@@ -273,7 +273,7 @@ def _strategia(s: dict) -> str:
         )
     if o:
         zdania.append(
-            f"Połowy okresu: {r(o['polowy'][0]['srednia'])} i {r(o['polowy'][1]['srednia'])}. Bez najlepszego roku ({o['bez_roku']['grupa']}): {r(o['bez_roku']['srednia'])}. Bez pięciu najlepszych transakcji: {r(o['bez_pieciu'])}."
+            f"Połowy czasu od pierwszej do ostatniej transakcji: {r(o['polowy'][0]['srednia'])} i {r(o['polowy'][1]['srednia'])}. Bez najlepszego roku ({o['bez_roku']['grupa']}): {r(o['bez_roku']['srednia'])}. Bez pięciu najlepszych transakcji: {r(o['bez_pieciu'])}."
         )
     if s.get("pozniej"):
         zdania.append(
@@ -340,8 +340,8 @@ def html(w: dict, runda: int = 0) -> str:
         _klocki(s), "<h2>Każda strategia osobno</h2>", *map(_strategia, s), "<h2>Jak to policzono</h2>",
         f"<p>Dane: {escape(w['dane'])}, {', '.join(z['pary'])}, od {tekst_ny(z['od'])[:10]} do {tekst_ny(z['do'])[:10]}. "
         f"Wynik pochodzi tylko z okien testu od {tekst_ny(w['okna'][0][0])[:10]}; wcześniejsze lata służą do wyboru wariantu.</p>",
-        f"<p>Koszty: spread w pipsach {spready}; poślizg {_u(k['poslizg'])}, swap {_u(k['swap'])} za noc; między 16:45 a 18:00 czasu nowojorskiego spread × {_u(k['mnoznik_1700'], 0)}.</p>",
-        f"<p>Porównanie z {w['ile_losowych']} losowymi strategiami. Poprawka Holma na {w['rodzina']} strategii. Zasady: docs/{f'runda-{runda}' if runda else 'protokol'}.md, skrót {escape(str(w.get('protokol', '–')))}. "
+        f"<p>Koszty: spread w pipsach {spready}; poślizg {_u(k['poslizg'])}, swap {_u(k['swap'])} za noc; między 16:45 a 18:00 czasu nowojorskiego spread × {_u(k['mnoznik_1700'], 0)}. Swap jest tu zawsze kosztem, choć u brokera zależy od różnicy stóp i bywa dopłatą.</p>",
+        f"<p>Porównanie z {w['ile_losowych']} losowymi strategiami. Poprawka Holma na liczbę strategii: {w['rodzina']}. Zasady: docs/{f'runda-{runda}' if runda else 'protokol'}.md, skrót {escape(str(w.get('protokol', '–')))}. "
         f"Wersja metody: {escape(w['metoda'])}, ziarno {w['ziarno']}.</p>",
     ]  # fmt: skip
     return (

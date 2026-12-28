@@ -16,11 +16,13 @@ async function zapisZOpoznieniem(strona, { adres, api }) {
   strona.on('request', (z) => { if (z.method() === 'POST' && z.url().endsWith('/api/strategie')) zadan++; });
   const koniec = await zaklocaj(strona, 'POST', '/api/strategie', spoznij(1200));
   await strona.fill('#uzasadnienie', `${przed} Jeden.`);
+  const zapisane = strona.waitForResponse((o) => o.request().method() === 'POST' && o.url().endsWith('/api/strategie'));
   await strona.click('#zapisz');
   await strona.click('#zapisz', { force: true });
   await strona.locator('#uzasadnienie').press('End');
   await strona.keyboard.type(' Dopisane w trakcie.');
-  await strona.waitForTimeout(2000);
+  await zapisane; // a loaded machine writes the file slowly
+  await strona.waitForTimeout(800); // a second save, if there were one, would show by now
   await koniec();
   warunek(zadan === 1, 'dwa kliknięcia „Zapisz” wysyłają jeden zapis');
   warunek((await strona.inputValue('#uzasadnienie')).endsWith('Jeden. Dopisane w trakcie.'), 'tekst dopisany w trakcie zapisu zostaje w polu');

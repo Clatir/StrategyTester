@@ -18,7 +18,13 @@ Pliki: `src/tester/dane/`, `czas.py`, `swiece.py`, `sejf.py`. Pełny raport licz
 
 - **Dziury:** są wielodniowe braki po stronie EODHD (AUDUSD 04.2011, 04.2014, 05.2020; EURAUD 05.2011; EURGBP 11.2013, 09.2016; USDCHF 05.2021). Ponowne zapytania też zwracają zero świec.
 
+## Stopy i COT
+`dane/makro.py` pobiera je poleceniem `tester pobierz-makro` do `<dane>/makro/`. Zasady publikacji opisuje `docs/runda-3.md`, a decyzje to T72–T75. `makro.Szereg.na` daje ostatnią znaną wartość, a `DaneM1.do` tnie szeregi razem ze świecami.
+
 ## Pułapki
+- Bank Anglii odrzuca klienta o domyślnej nazwie biblioteki, a FRED zrywa połączenie z każdą inną. Nagłówek jest więc osobny dla Banku Anglii.
+- Szereg CHF kończy się 31.07.2025. Potem pary z frankiem nie mają sygnałów ze stóp.
+- Nowe zawieszenie publikacji COT trzeba dopisać do `ZALEGLE`, inaczej zaległe raporty będą znane za wcześnie.
 - Po pobraniu nowych danych uruchom `tester kontrola-danych`. Bez niej `wczytaj` odmawia zakresu po 1.08.2024.
 - Polars i `fork` się nie lubią: procesy uruchamiaj przez `rownolegle.pula` (spawn).
 - `magazyn.czytaj_surowe` omija sejf. Wolno go używać tylko w `dane/` (pilnuje tego test).

@@ -152,7 +152,7 @@ header nav a[aria-current="page"] { color: var(--tekst); font-weight: 600; borde
 .postep.krotki progress { width: 5rem; }
 .brak-serwera { background: var(--uwaga-tlo); color: var(--uwaga-tekst); padding: .5rem 1.25rem; font-weight: 600; }
 .nad-trescia { margin: 1rem 1.25rem 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-#nowosci { background: var(--panel); border: 1px solid var(--linia); border-radius: 4px; padding: .5rem .75rem; }
+#nowosci, #aktualizacja { background: var(--panel); border: 1px solid var(--linia); border-radius: 4px; padding: .5rem .75rem; }
 #nowosci details { margin: 0; }
 #nowosci ul { margin: .4rem 0; padding-left: 1.2rem; }
 .ramka-bledu { background: var(--panel); border: 1px solid var(--blad); border-radius: 4px; padding: .7rem 1rem; margin-bottom: 1rem; min-width: 0; flex: 1; }

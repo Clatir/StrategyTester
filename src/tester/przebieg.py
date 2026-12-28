@@ -76,6 +76,8 @@ def skrot_danych(d: DaneM1) -> str:
         if p.name == "obok":
             # Nothing is added without other pairs, so fingerprints of older results stay the same.
             h.update("".join(skrot_danych(x) for x in v).encode())
+        elif p.name == "makro":
+            h.update(v.odcisk().encode() if v else b"")
         else:
             h.update(v.tobytes() if isinstance(v, np.ndarray) else repr(v).encode())
     return h.hexdigest()

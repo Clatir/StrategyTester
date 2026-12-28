@@ -14,7 +14,7 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 | RSI, dywergencja | na zamknięciu świecy; dywergencja po potwierdzeniu swingu | RSI znów za progiem; zamknięcie za ekstremum | za ekstremum ceny | RSI dochodzi do 50 |
 | Donchian, zakres Asia | minutę po przebiciu na M1 | – | 2 × ATR(20) | kanał z 10 świec w drugą stronę |
 
-„Za” oznacza zapas 0,1 × ATR(14).
+„Za” oznacza zapas 0,1 × ATR(14). W Donchianie liczy się tylko początek wybicia: świeca przed nim nie mogła wyjść poza swój kanał.
 
 ## Klocki z przeglądu: ważne reguły
 - **Kalendarz** (`kalendarz.py`, daty w `kalendarz_dane.py`): godzina jest na zegarze wybranego miasta. Dni Fed i EBC są wpisane do grudnia 2026, potem nie ma tych sygnałów (T41). Klocek `pora` jest samą godziną, więc jego losowe porównanie używa innych godzin (T37).
@@ -24,6 +24,7 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - **Korekty** (`korekty.py`): pełny opis reguł jest w `docs/runda-1.md`. Drugie wykonanie, napisane tylko z tego opisu, jest w `tests/drugie_klocki.py`; zmiana reguły to zmiana w trzech miejscach. Zysk do ryzyka liczy się od wejścia, nie od D.
 - **Płynność** (`plynnosc.py`): poziom, luka i blok są znane dopiero po zamknięciu świecy, która je tworzy, a zlecenie oczekujące czeka na dotknięcie.
 - **Porównanie par** (`pary.py`): siła walut i SMT patrzą na inne pary. Pełny opis jest w `docs/runda-2.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_pary.py`. Lista partnerów i koszyk są stałe, żeby nie dało się ich dobrać do wyniku.
+- **Dane spoza wykresu** (`makro.py`): zmiana i poziom różnicy stóp, kurs, który za nią nie nadąża, i skrajne pozycje z COT. Pełny opis jest w `docs/runda-3.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_makro.py`.
 
 ## Pułapki
 - Wyjście o godzinie nie zależy od cen, więc siatka wyjść sięga 31 dni za ostatnią świecę. Inaczej strażnik przyszłości zgłasza różnicę.

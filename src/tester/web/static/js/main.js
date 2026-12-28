@@ -4,6 +4,7 @@ import { liczba, prob, odmien } from './format.js';
 import { wczytajPamiec, dokonczPamiec, wspomnij, zapamietaj, zagrozonySzkic } from './pamiec.js';
 import { pilnujBledow, ramkaBledu, zglosBlad, ustawProgram } from './bledy.js';
 import { panelPostepu, wstawPanel, ileProcent } from './postep.js';
+import * as aktualizacja from './aktualizacja.js';
 import * as strategie from './ekrany/strategie.js';
 import * as test from './ekrany/test.js';
 import * as wynik from './ekrany/wynik.js';
@@ -25,6 +26,7 @@ let nazwaEkranu = '';
 let biezacyHash = '';
 let offline = false;
 let zamkniety = false;
+let pamietam = false; // what was put away before is known only once the memory has been read
 let zegar = 0;
 let schowana = Number(sessionStorage.getItem('schowana-praca')) || 0;
 const sluchacze = new Set();
@@ -171,6 +173,7 @@ function pasek(s) {
   $('wersja').textContent = `Wersja ${s.wersja}`;
   $('wersja').setAttribute('aria-label', `Wersja ${s.wersja}: pokaż, co nowego`);
   $('wersja-zasad').textContent = `zasady ${s.kod}`;
+  if (pamietam) aktualizacja.linia($('aktualizacja'), s.aktualizacja, zainstaluj);
   ustawProgram(`wersja ${s.wersja}, zasady ${s.kod}${s.probny ? ', tryb próbny' : ''}`);
 }
 
@@ -283,6 +286,7 @@ const listaNowosci = (n) => (n.tekst.length ? el('ul', {}, n.tekst.map((x) => el
 $('wersja').addEventListener('click', raz(async () => {
   let tresc;
   try { tresc = listaNowosci(await pobierz('/api/nowosci')); } catch (e) { tresc = el('p', { class: 'blad' }, e.message); }
+  if (stan) tresc = el('div', {}, tresc, aktualizacja.sekcja(stan.aktualizacja, zainstaluj));
   dialog({ tytul: `Co nowego w wersji ${stan?.wersja || ''}`, tresc, przyciski: (z) => el('button', { type: 'button', autofocus: true, onclick: z }, 'Zamknij') });
   zapamietajWersje();
 }));
@@ -309,6 +313,24 @@ new ResizeObserver(() => {
 
 // --- closing
 
+function pozegnaj(tytul, tresc) {
+  zamkniety = true;
+  clearTimeout(zegar);
+  ekran.zamknij?.();
+  for (const d of document.querySelectorAll('dialog')) d.close();
+  $('pasek').hidden = $('stopka').hidden = $('nowosci').hidden = $('aktualizacja').hidden = $('blad-strony').hidden = true;
+  document.title = `${tytul} · Tester strategii`;
+  wymien($('tresc'), tresc);
+}
+
+async function zainstaluj() {
+  try {
+    await dokonczPamiec();
+    await wyslij('/api/aktualizacja/zainstaluj');
+    pozegnaj('Aktualizacja', aktualizacja.zapowiedz(stan.aktualizacja.wersja));
+  } catch (e) { aktualizacja.odmowa(e); }
+}
+
 $('zamknij').addEventListener('click', raz(async () => {
   // a long count cannot be brought back, so this is asked only while one is running
   if (stan?.praca?.stan === 'trwa' && !await potwierdz('Przerwać pracę i zamknąć program?', `${stan.praca.opis} jeszcze trwa. Policzone próby zostaną w liczniku, a wyniku nie będzie.`, 'Przerwij i zamknij')) return;
@@ -316,12 +338,9 @@ $('zamknij').addEventListener('click', raz(async () => {
     await dokonczPamiec();
     const o = await wyslij('/api/zamknij');
     if (!o.zamykam) throw new Error('Tego programu nie da się zamknąć z przeglądarki. Zamknij jego okno.');
-    zamkniety = true;
-    clearTimeout(zegar);
-    ekran.zamknij?.();
-    $('pasek').hidden = $('stopka').hidden = $('nowosci').hidden = $('blad-strony').hidden = true;
-    document.title = 'Program zamknięty · Tester strategii';
-    wymien($('tresc'), el('p', { class: 'koniec', role: 'status' }, 'Program zamknięty. Możesz zamknąć tę kartę.'));
+    pozegnaj('Program zamknięty', el('p', { class: 'koniec', role: 'status' }, o.instaluje
+      ? `Program zamknięty. W tle instaluje się wersja ${o.instaluje}, zwykle do minuty. Tę kartę możesz zamknąć.`
+      : 'Program zamknięty. Możesz zamknąć tę kartę.'));
   } catch (e) {
     dialog({ tytul: 'Program działa dalej', tresc: el('p', {}, e.message), przyciski: (z) => el('button', { type: 'button', autofocus: true, onclick: z }, 'Zamknij okno') });
   }
@@ -329,6 +348,8 @@ $('zamknij').addEventListener('click', raz(async () => {
 
 // Listening before the first answers: an error in them must already have somewhere to go.
 await Promise.all([odpytaj(), wczytajPamiec()]);
+pamietam = true;
+if (stan) pasek(stan);
 motyw(wspomnij('motyw') ?? document.documentElement.dataset.motyw ?? '');
 await pokaz();
 if (stan) { pasekPracy(stan.praca); tytulKarty(); }

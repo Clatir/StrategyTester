@@ -7,10 +7,10 @@ import logging
 import re
 from collections.abc import Callable
 
-from .. import klucz, sciezki, zegar
+from .. import klucz, pliki, sciezki, zegar
 from ..bledy import BladUzytkownika
 from ..czas import z_utc
-from ..dane import przeglad
+from ..dane import makro, przeglad
 from ..dane.eodhd import LIMIT_DOBOWY, MAKS_DNI, KlientEODHD, LicznikWywolan
 from ..dane.magazyn import Magazyn, Zakres, ostatnie_zamkniecie
 from ..przebieg import Przerwane
@@ -55,17 +55,27 @@ def _para(para: str, stan: dict | None) -> dict:
     }  # fmt: skip
 
 
+def _makro() -> dict[str, str]:
+    """Last day of every series of yields and reports; empty when any of them is missing."""
+    f = sciezki.dane() / "makro"
+    pliki_ = {n: f / f"{n}.csv" for n in makro.NAZWY}
+    if not all(p.exists() for p in pliki_.values()):
+        return {}
+    return {n: pliki.czytaj_tekst(p).splitlines()[-1].split(";")[0] for n, p in pliki_.items()}
+
+
 def ekran(probny: bool) -> dict:
     stany, blad_stanu = (
         ({}, None) if probny else _czesc(lambda: przeglad.stan_par(sciezki.dane()), dict[str, dict]())
     )
     jest, blad_klucza = _czesc(lambda: klucz.odczytaj() is not None, True)
     wywolania, blad_limitu = _czesc(lambda: _limit().zuzyte(), LIMIT_DOBOWY)
+    stopy, blad_makro = ({}, None) if probny else _czesc(_makro, dict[str, str]())
     pusta: dict = {"pobrane": [], "stan": None, "brakuje": [], "brakuje_dni": 0, "blad": None}
     return {
         "pary": [{"para": p, **pusta} if probny else _para(p, stany.get(p)) for p in SPREADY],
         "klucz": jest, "blad_klucza": blad_klucza, "wywolania": wywolania, "limit": LIMIT_DOBOWY, "blad_limitu": blad_limitu,
-        "blad_stanu": blad_stanu, "folder": str(sciezki.dane()),
+        "blad_stanu": blad_stanu, "makro": stopy, "blad_makro": blad_makro, "folder": str(sciezki.dane()),
     }  # fmt: skip
 
 
@@ -119,3 +129,17 @@ def pobierz(praca: Praca, pary: list[str]) -> None:
     # The comparison of three pairs needs all of them, also those that were already here.
     wszystkie = [p for p in SPREADY if m.pokrycie(p)]
     przeglad.przejrzyj(sciezki.dane(), wszystkie, do, praca.pula)
+
+
+def pobierz_makro(praca: Praca) -> None:
+    zrobione = 0
+
+    def postep(tekst: str) -> None:
+        nonlocal zrobione
+        zrobione += 1
+        praca.postep(f"Pobrane: {tekst}", zrobione / len(makro.NAZWY))
+        if praca.przerwana():
+            raise Przerwane("Przerwano.")
+
+    praca.postep("Pobieram stopy procentowe i raporty COT", 0)
+    makro.pobierz(sciezki.dane(), postep=postep)

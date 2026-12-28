@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "nazwa": "11.2 Kurs nie nadąża za stopami",
+  "uzasadnienie": "Stopy wyraźnie się zmieniły, a kurs jeszcze na to nie odpowiedział, więc ma je dogonić.",
+  "kontekst": [
+    {
+      "klocek": "stopy_kurs",
+      "interwal": "D",
+      "ustawienia": {
+        "okno": 63,
+        "prog": 0.5
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "tydzien",
+    "interwal": "H4",
+    "ustawienia": {
+      "dzien": "0",
+      "godzina": 5,
+      "sl_atr": 8
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "trzymanie": {
+    "dni": 20,
+    "weekend": true
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.okno": 21
+    },
+    {
+      "kontekst.0.ustawienia.okno": 126
+    },
+    {
+      "trzymanie": {
+        "dni": 10,
+        "weekend": true
+      }
+    }
+  ]
+}

@@ -96,6 +96,16 @@ async function dniWejscia(strona, { adres, api }) {
   await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
   const moja = (await api('strategie')).find((s) => s.definicja?.nazwa === 'Średnie w dwa dni');
   warunek(isDeepStrictEqual([moja.definicja.dni, moja.definicja.warianty.at(-1)], [['wt', 'cz'], { dni: ['wt', 'cz', 'pt'] }]), 'dni są w zapisanej strategii i w jej wariancie');
+  // A variant with another holding time: shown, changed and described like the rest.
+  await strona.goto(`${adres}/#/strategie/11.2-kurs-nie-nadaza-za-stopami`);
+  await strona.locator('#war-2-0-dni').waitFor();
+  await strona.fill('#war-2-0-dni', '12');
+  await strona.locator('[data-opis-wariantu="2"]', { hasText: 'trzymanie najdłużej 12 dni, także przez weekend' }).waitFor();
+  await strona.selectOption('#war-2-0', 'piatek');
+  await strona.locator('[data-opis-wariantu="2"]', { hasText: 'trzymanie do piątku' }).waitFor();
+  warunek(await strona.locator('#war-2-0-dni').count() === 0, 'wariant zmienia czas trzymania');
+  await zrzut(strona, 'wariant-trzymania', true);
+  await strona.click('#odrzuc');
   await strona.goto(`${adres}/#/test/${moja.id}`);
   await strona.locator('#start:enabled').waitFor();
   await ustawKrotkiTest(strona, ['EURUSD', 'AUDUSD']);

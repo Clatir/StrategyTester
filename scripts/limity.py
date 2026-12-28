@@ -2,6 +2,7 @@
 """Size limits of memory files and integrity of docs/zadania.json."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -16,6 +17,15 @@ def main() -> int:
     linie = len((KORZEN / "CLAUDE.md").read_text(encoding="utf-8").splitlines())
     if linie > 60:
         bledy.append(f"CLAUDE.md ma {linie} linii (limit 60)")
+    male = [(KORZEN / "docs/decyzje.md", 200_000)]
+    # The list of blocks is generated from the code, nobody reads it whole.
+    male += [(p, 20_000) for p in (KORZEN / "docs/moduly").glob("*.md") if p.name != "spis-klockow.md"]
+    for plik, limit in male:
+        if (ma := plik.stat().st_size) > limit:
+            bledy.append(f"{plik.relative_to(KORZEN)} ma {ma} bajtów (limit {limit})")
+    lista = (KORZEN / "docs/postep.md").read_text(encoding="utf-8").partition("## Do przejrzenia")[2]
+    if (ile := len(re.findall(r"^\d+\. ", lista.partition("\n## ")[0], re.M))) > 15:
+        bledy.append(f"docs/postep.md: „Do przejrzenia” ma {ile} pozycji (limit 15)")
     zadania = json.loads((KORZEN / "docs/zadania.json").read_text(encoding="utf-8"))["punkty"]
     for z in zadania:
         if set(z) != {"id", "faza", "opis", "polecenie", "passes", "dowod"}:

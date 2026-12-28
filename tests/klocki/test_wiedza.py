@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from pomoc import bladzenie, z_sasiadami, zdarzenia
+from pomoc import bladzenie, z_makro, z_sasiadami, zdarzenia
 from test_harmoniczne import OD
 
 from tester.klocki import REJESTR
@@ -34,7 +34,8 @@ WARIANTY = [
     ("korekta", {"uklad": "prosta", "poziomy": "nie", "min_rr": 0.5}), ("korekta", {"uklad": "prosta", "wejscie": "dotyk", "klaster": 30}),
     ("korekta", {"uklad": "zloty_srodek", "klaster": 40, "min_rr": 0.5}), ("korekta", {"uklad": "zloty_srodek", "klaster": 40, "wejscie": "dotyk", "min_rr": 1}),
     ("sila_walut", {"krotki": 3, "sredni": 8, "dlugi": 20}), ("sila_walut", {"krotki": 3, "sredni": 8, "dlugi": 20, "zgodnosc": "wszystkie"}), ("smt", {"swing": 3, "kto": "ta"}),
-    ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
+    ("zmiana_stop", {"krotki": 3, "sredni": 30, "dlugi": 60, "zgodnosc": "wszystkie"}), ("poziom_stop", {"prog": 0}), ("stopy_kurs", {"okno": 10, "prog": 0}),
+    ("cot", {"raporty": 20, "skrajne": 30, "strona": "za"}), ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
 ]  # fmt: skip
 
 
@@ -43,7 +44,7 @@ def dane():
     def pary(ziarno):
         return lambda para, i=0: bladzenie(OD, 75, ziarno + i, para, krok=0.0002)
 
-    return z_sasiadami(pary(21)("EURUSD"), pary(22))
+    return z_makro(z_sasiadami(pary(21)("EURUSD"), pary(22)), 12)
 
 
 @pytest.mark.parametrize(("klocek", "p"), WARIANTY, ids=lambda x: x if isinstance(x, str) else str(len(x)))

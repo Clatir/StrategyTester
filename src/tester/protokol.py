@@ -27,10 +27,12 @@ from .badanie import (
     zbadaj,
 )
 from .dane import dostep
+from .dane import makro as dane_makro
 from .dane.jakosc import SKAZONE_DO
 from .dane.magazyn import BrakDanych, Magazyn
 from .historia import skrot
 from .licznik import BezLicznika, licznik_programu
+from .makro import Makro
 from .obok import ZObok, z_obok
 from .pracownik import Praca
 from .przebieg import Zakres, skrot_danych
@@ -64,6 +66,9 @@ class Prawdziwe:
 
     def __call__(self, para: str) -> DaneM1:
         return dostep.wczytaj(Magazyn(self.folder), para, self.od, self.do, self.przepustka, self.skrot)
+
+    def makro(self) -> Makro:
+        return dane_makro.wczytaj(self.folder, self.do)
 
 
 @dataclass(frozen=True)

@@ -1,12 +1,11 @@
 # Postęp
 
 ## Teraz
-- **Rundy 1 i 2 zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
-- **Program: wersja 1.1.0**, z wyborem dni tygodnia (D21). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- **Wszystkie trzy rundy zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
+- **Program: wersja 1.2.0**, ze stopami, COT i automatyczną aktualizacją (D22, T78). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
-- Każde badanie odtwarza się na swoim kodzie: pierwsze na wydaniu 1.0.0, runda 1 na commicie `09742a9`, runda 2 na `2876785`.
-- Kod 1.1.0 ma inną metodę niż runda 2, bo doszły dni wejścia. Na czterech zestawach sztucznych cen wyniki rundy 2 są takie same co do bitu.
+- Każde badanie odtwarza się na swoim kodzie: pierwsze na wydaniu 1.0.0, runda 1 na commicie `09742a9`, runda 2 na `2876785`, runda 3 na `b958ade`.
 - Zmiana silnika, klocków, statystyki albo `dane/magazyn.py` zmienia metodę. Wymaga nowej kalibracji, aneksu w protokole i nowych prób.
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
 
@@ -23,7 +22,7 @@
 | 7. Przegląd końcowy | 1–1,5 h | 0,7 h |
 
 ## Do przejrzenia
-Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniejszej, najwyżej 15.
+Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniejszej, najwyżej 15. Bez odpowiedzi do następnej wersji zostają, jak są (`docs/zasady-pracy.md` 3).
 
 1. **T3, T4, T5:** EODHD ma trzy wady, o których dokumentacja milczy: zły zegar do 2021, skażone ceny od 2021 do lipca 2024 i ceny bid. Badanie używa więc lat 2009–2020, a sejf zaczyna wejścia od sierpnia 2024.
 2. **T33:** strategii w badaniu jest więcej niż 14 ze zlecenia, bo kazałeś dodać brakujące. Każda dodana podnosi próg dla wszystkich, więc prawdziwą, ale małą przewagę będzie trudniej potwierdzić.
@@ -34,7 +33,8 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 7. **T28:** strategia z mniej niż 100 transakcjami liczy się w poprawce Holma jako p = 1.
 8. **T25:** wariant na następny rok wybiera średni R pomniejszony o jego błąd, a nie sam średni R.
 9. **T31:** wkład klocka jest sprawdzany także bez kosztów, bo szerszy SL sam obniża koszt w R.
-10. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
+10. **T78:** program sam pobiera nowe wersje z GitHuba i instaluje je przy zamknięciu. Wyłącznik jest pod numerem wersji na dole strony.
+11. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
 
 ## Uwagi na później
 - Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).
