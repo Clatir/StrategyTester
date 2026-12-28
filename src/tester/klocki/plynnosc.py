@@ -561,8 +561,9 @@ def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     if p["rodzaj"] == "odwrocona":
         q = _zamkniecie_za(s.c, s.znane, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
         m = q >= 0
-        if p["wejscie"] == "przebicie":  # like the body of every other candle here, against the ATR before it
-            m &= -k * (s.c[q] - s.o[q]) >= p["korpus"] * x.a[q - 1] - EPS
+        if p["wejscie"] == "przebicie":
+            # Like the body of every other candle here, against the ATR before it, and not on spread alone.
+            m &= x.jest[q] & (-k * (s.c[q] - s.o[q]) >= p["korpus"] * x.a[q - 1] - EPS)
         i, k, blisko, daleko = q[m], -k[m], daleko[m], blisko[m]
         punkty = {n: (t[m], c[m]) for n, (t, c) in punkty.items()} | {"przebicie luki": (s.t[i], s.c[i])}
     pierwsza = i - 1 if p["rodzaj"] == "odwrocona" else i - 2

@@ -116,11 +116,12 @@ Role: sygnał, kontekst.
 | `min_rr` | 1 × ryzyko | 0,5–20, krok 0,5 |
 
 `zakres`: TP = druga strona + `odch` × wysokość (−0,5 = połowa, 1 = jedno odchylenie). Warunki w chwili `znane`: druga strona nietknięta od powstania poziomu (`_koniec_poziomu`), TP co najmniej `min_rr` × ryzyko od ceny powrotu. Inaczej brak zdarzenia i wpis w `pominiete`. `sprawdz`: ze `swing` błąd, bo pojedynczy swing nie ma drugiej strony.
+**Doprecyzowanie.** „Nietknięta” znaczy, że cena nie wyszła za nią (ściśle, `EPS`); dotknięcie co do punktu nie przeszkadza, a minuta powrotu jeszcze się liczy. Przy `odch` innym niż 0 nietknięta ma być druga strona, nie sam cel. `tydzien`: doba liczy się, gdy ma choć jedną spokojną minutę, a przy `powrot: cena` powrót jest najpóźniej 24 godziny po przebiciu, jak przy `swing`.
 **Pułapki.** Piątek świąteczny: koniec tygodnia brany z ostatniej doby w danych byłby znany w innej chwili po ucięciu, dlatego chwila pochodzi z kalendarza. Ten sam indeks poziomu dla obu stron (dziś zawsze równe poza `swing`).
 
 ## Rozszerzenia `luka`
 - **`powstanie`** (`dodany=True`): `zawsze`, `sb`, `sb_pierwsza`. Okna 3–4, 10–11, 14–15 NY: środkowa świeca zaczyna się nie wcześniej niż okno, trzecia zamyka się najpóźniej z jego końcem. „Pierwsza” liczona osobno na okno i stronę, w kolejności zamknięcia trzeciej świecy i tylko spośród luk, które spełniają progi. Tylko ze zwykłą luką.
-- **`wejscie: przebicie`**: zdarzenie na zamknięciu, które odwróciło lukę; korpus tej świecy ≥ `korpus` × ATR(14). Tylko z odwróconą luką.
+- **`wejscie: przebicie`**: zdarzenie na zamknięciu, które odwróciło lukę; korpus tej świecy w stronę transakcji ≥ `korpus` × ATR(14) z końca świecy przed nią. Świeca za słaba albo złożona z samych minut 16:45–18:00 zużywa lukę i nie daje sygnału. Tylko z odwróconą luką.
 - **`cel`, `min_rr`** (`dodany=True`): jak w `struktura`.
 
 ## Odciski

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from numba import njit
 
@@ -12,13 +14,13 @@ from .fibo import SWING
 from .narzedzia import BUFOR, EPS, odmien
 from .plynnosc import (
     BRZEGI,
-    CEL_DNI,
+    CEL,
     KORPUS,
     LUKA_WYSOKOSC,
     MAKS_BLOK,
+    MIN_RR,
     MIN_SL,
     NURT,
-    TP,
     WSTECZ_DO_BLOKU,
     Czyste,
     cale_swingi,
@@ -26,6 +28,7 @@ from .plynnosc import (
     koniec_waznosci,
     luki,
     niewazne_od,
+    opis_celu,
     powroty,
     przelamania_rynku,
     spokojne,
@@ -166,14 +169,8 @@ def ote(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 # --- registration ---
 
-CEL = Parametr(
-    "cel", "Cel (TP)", "ryzyko",
-    opcje=(("ryzyko", "2 × ryzyko"), ("plynnosc", "najbliższy nietknięty szczyt dnia albo swingu H4 (dla short dołek)")),
-    podpowiedz="Płynność: bez takiego szczytu w rozsądnej odległości nie ma transakcji.",
-)  # fmt: skip
-MIN_RR = Parametr(
-    "min_rr", "Cel na płynności co najmniej", 2.0, 0.5, 20, 0.5, jednostka="× ryzyko",
-    podpowiedz="Większa wartość pomija bliskie szczyty i dołki. Bez znaczenia przy innym celu.",
+NOWY_CEL, NOWY_RR = replace(CEL, dodany=False), replace(
+    MIN_RR, dodany=False, podpowiedz="Większa wartość pomija bliskie szczyty i dołki. Bez znaczenia przy innym celu."
 )  # fmt: skip
 
 
@@ -182,13 +179,11 @@ def _swiece(n: int) -> str:
 
 
 def _opis_celu(p: dict) -> str:
-    if p["cel"] == "ryzyko":
-        return TP["opis_tp"]
     if p["cel"] == "ruch":
         return "koniec ruchu przed cofnięciem" + (
             f" i jeszcze {p['odch']:g} jego długości" if p["odch"] else ""
         )
-    return f"najbliższy nietknięty szczyt dnia albo swingu H4 z ostatnich {CEL_DNI} dni, co najmniej {p['min_rr']:g} × ryzyko od wejścia"
+    return opis_celu(p)
 
 
 def _opis_breakera(p: dict) -> str:
@@ -228,8 +223,8 @@ zarejestruj(Klocek(
         Parametr("sl", "SL", "dolek", opcje=(("dolek", "za nowym dołkiem (dla short szczytem)"), ("blok", "za breakerem")), podpowiedz="Za breakerem SL jest bliżej, więc koszty ważą więcej."),
         Parametr("waznosc", "Strefa działa przez", 48, 1, 500, jednostka="świec", podpowiedz="Większa wartość dopuszcza późniejsze powroty."),
         MIN_SL,
-        CEL,
-        MIN_RR,
+        NOWY_CEL,
+        NOWY_RR,
     ),
     breaker, _opis_breakera, opis_sl=lambda p: "za nowym dołkiem" if p["sl"] == "dolek" else "za breakerem", opis_tp=_opis_celu,
 ))  # fmt: skip
@@ -244,7 +239,7 @@ zarejestruj(Klocek(
         MIN_SL,
         Parametr("cel", "Cel (TP)", "ruch", opcje=(("ruch", "koniec ruchu przed cofnięciem"), *CEL.opcje), podpowiedz=CEL.podpowiedz),
         Parametr("odch", "Cel za końcem ruchu o", 0.0, 0, 2, 0.01, jednostka="× ruch", podpowiedz="Działa tylko z celem na końcu ruchu. Popularne wartości: 0,27 i 0,62."),
-        MIN_RR,
+        NOWY_RR,
     ),
     ote, _opis_ote, opis_sl="za początkiem ruchu", opis_tp=_opis_celu,
 ))  # fmt: skip

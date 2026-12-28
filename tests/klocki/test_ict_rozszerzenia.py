@@ -490,6 +490,14 @@ def test_przebicie_ginie_po_zamknieciu_z_powrotem_nad_luka():
     assert z.niewazne[0] == s.znane[35]
 
 
+@pytest.mark.parametrize(("przed", "godzina", "jest"), [(44, 16, 1), (45, 17, 0)])
+def test_godzina_szerokiego_spreadu_nie_odwraca_luki(przed, godzina, jest):
+    m1 = swiece(*LUKA, (35, 36, 2, 3), (3, 4, -40, -38), przed=przed)
+    s, z = zloz(m1, "H1"), zdarzenia("luka", m1, **PRZEBICIE, min_sl=0)
+    assert czas.tekst_ny(s.t[przed + 3])[-5:] == f"{godzina}:00"
+    assert list(z.znane) == [s.znane[przed + 3]] * jest
+
+
 def test_swieca_ktora_otwarla_sie_za_luka_i_wraca_nie_jest_jej_odwroceniem():
     # The body points the other way, however strong it is.
     m1 = swiece(*LUKA, (-30, 4, -31, 3), (3, 4, -20, -18))

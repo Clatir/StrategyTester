@@ -16,9 +16,10 @@ from .plynnosc import (
     AZJA_DO,
     AZJA_MIN,
     AZJA_OD,
-    CEL_DNI,
+    CEL,
     DLUGO,
     KORPUS,
+    MIN_RR,
     MIN_SL,
     NURT,
     SPREAD_OD,
@@ -26,6 +27,7 @@ from .plynnosc import (
     czyste,
     koniec_waznosci,
     niewazne_od,
+    opis_celu,
     powroty,
     spokojne,
     z_celem,
@@ -203,16 +205,6 @@ def cisd(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 # --- registration ---
 
-CEL = Parametr(
-    "cel", "Cel (TP)", "ryzyko",
-    opcje=(("ryzyko", "2 × ryzyko"), ("plynnosc", "najbliższy nietknięty szczyt dnia albo swingu H4 (dla short dołek)")),
-    podpowiedz="Płynność: bez takiego szczytu w rozsądnej odległości nie ma transakcji.",
-)  # fmt: skip
-MIN_RR = Parametr(
-    "min_rr", "Cel na płynności co najmniej", 2.0, 0.5, 20, 0.5, jednostka="× ryzyko",
-    podpowiedz="Większa wartość pomija bliskie szczyty i dołki. Bez znaczenia przy celu 2 × ryzyko.",
-)  # fmt: skip
-
 
 def _swiec(n: int) -> str:
     return f"{n} {odmien(n, 'świecę', 'świece', 'świec')}"
@@ -267,8 +259,8 @@ zarejestruj(Klocek(
         replace(KORPUS, nazwa="Korpus świecy sygnału co najmniej", domyslna=0.0),
         Parametr("wejscie", "Wejście", "zamkniecie", opcje=(("zamkniecie", "na zamknięciu świecy sygnału"), ("poziom", "zlecenie na poziomie, na powrocie ceny")), podpowiedz="Powrót do poziomu daje lepszą cenę, ale część ruchów odjeżdża bez wejścia."),
         Parametr("waznosc", "Zlecenie na poziomie czeka", 24, 1, 500, jednostka="świec", podpowiedz="Bez znaczenia przy wejściu na zamknięciu."),
-        MIN_SL, CEL, MIN_RR,
+        MIN_SL, replace(CEL, dodany=False), replace(MIN_RR, dodany=False),
     ),
     cisd, _opis_cisd, kontekst_bez_strefy=True, opis_sl="za dołkiem, od którego odbiła się cena",
-    opis_tp=lambda p: TP["opis_tp"] if p["cel"] == "ryzyko" else f"najbliższy nietknięty szczyt dnia albo swingu H4 z ostatnich {CEL_DNI} dni, co najmniej {p['min_rr']:g} × ryzyko od wejścia",
+    opis_tp=opis_celu,
 ))  # fmt: skip
