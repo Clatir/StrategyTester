@@ -10,7 +10,11 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Zły wybór na ekranie albo brak świec jest zgłaszany przed dopisaniem próby do licznika.
 - Naraz trwa jedna praca. Przerwanie kończy procesy od razu.
 - Tryb próbny (`--probny`) używa sztucznych cen i osobnego licznika. Jego wyniki nigdy nie trafiają na listę prawdziwych.
-- Program bez okna zamyka się po 15 minutach bez zapytań. Otwarta strona pyta cały czas, a trwające liczenie go podtrzymuje.
+- Program bez okna zamyka się po 120 minutach bez zapytań, nie licząc uśpienia komputera. Otwarta strona pyta cały czas, a trwające liczenie go podtrzymuje.
+- Działa jeden program na folder danych: decyduje blokada `program.zamek`, a `program.json` mówi, gdzie go szukać. Drugie uruchomienie otwiera okno pierwszego. `tester zamknij` zwraca 0, gdy program jest zamknięty, i 1, gdy liczy.
+- Błąd ma postać `{blad, pole}`, zajęty program odpowiada kodem 409.
+- Każdy plik zapisuje `pliki.py`: cały albo wcale, z ponowieniem, gdy Windows trzyma go otwartego. Wynik ma `format: 1`, a o zgodności decyduje `metoda`, nie wersja programu.
+- `wyniki/wartosci_p.jsonl` jest tylko do dopisywania. Do poprawki Holma wchodzi największe p każdej strategii.
 
 ## Pułapki
 - Teksty z plików (nazwy strategii) strona wstawia tylko przez `textContent`.
@@ -18,4 +22,6 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - `sprawdz-program` to samosprawdzenie zbudowanego .exe. Uruchamia je workflow wydania.
 
 ## Wydanie
-`wydanie/zbuduj.py` buduje jeden plik. Workflow `wydanie.yml` robi to na Windows, uruchamia samosprawdzenie i po scaleniu do `main` publikuje wydanie, gdy wersja w `tester/__init__.py` i `pyproject.toml` jest nowa i co najmniej 1.0.0.
+`wydanie/zbuduj.py` buduje folder programu (`--folder`) albo jeden plik .exe, a `wydanie/instalator.py` składa z folderu instalator NSIS. `wydanie/sprawdz_instalacje.py` instaluje, uruchamia, aktualizuje i odinstalowuje program i sprawdza, że dane zostały. Aktualizacja w trakcie testu odmawia i niczego nie rusza.
+Workflow `wydanie.yml` robi to wszystko na Windows i po scaleniu do `main` publikuje instalator, .exe i `SHA256.txt`, gdy wersja w `tester/__init__.py` i `pyproject.toml` jest nowa i co najmniej 1.0.0. Treść wydania jest w `wydanie/opis.md`, a ekran nowości czyta `CHANGELOG.md`.
+Instalator jest 32-bitowy, więc Wine bez 32 bitów uruchamia tylko jego odmianę 64-bitową.

@@ -408,6 +408,17 @@ def test_luka_najpozniej_dwie_swiece_po_przelamaniu(czekanie, jest):
     assert list(z.limit[z.kier == 1]) == ([cena(18)] if jest else [])
 
 
+@pytest.mark.parametrize(("spokojne", "jest"), [(22, True), (23, False)])
+def test_powrot_do_luki_najpozniej_24_swiece_po_przelamaniu(spokojne, jest):
+    m1 = swiece(*MSS, (-2, 6, -8, 4), *[(4, 6, -5, 4)] * spokojne, (4, 5, -15, 0))
+    z = zdarzenia("struktura", m1, wejscie="luka")
+    assert (z.kier == 1).any() == jest
+    # As a context the break itself lasts 120 candles, unless price closes beyond the start of the move.
+    z = zdarzenia("struktura", m1)
+    z = z.wybierz(z.kier == 1)
+    assert len(z) == 1 and z.niewazne[0] == czas.dodaj_minuty_rynku(z.znane, 120 * 60)[0]
+
+
 # Break of the swing high at -6 in candle 39. The last falling candle at or before the low is 35.
 BLOK = [*SPADEK, (-18, -17, -26, -25), (-25, -21, -34, -22), (-22, -12, -23, -14), (-14, -9, -15, -10), (-10, 12, -11, 10), (10, 12, 2, 5)]  # fmt: skip
 
