@@ -172,3 +172,13 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T70** (28.12.2026) Dni można zmieniać także w wariancie, a losowe strategie wchodzą w te same dni. | wybór dni tylko na ekranie testu, poza strategią | Dzień wybrany po obejrzeniu wyniku jest dopasowany do przeszłości. Jako wariant przechodzi przez test kroczący i trafia do licznika prób. | `losowe.losowe`.
 
 **T71** (28.12.2026) „Więcej niż losowe wejścia” w warunku rundy 3 czytamy jak w całym badaniu: lepiej od co najmniej 95% losowych strategii. | wystarczy sama wyższa średnia | Połowa strategii bez przewagi ma średnią wyższą niż losowe. Warunek w planie nie podawał progu, a doprecyzowaliśmy go po wyniku rundy 2, więc wybraliśmy próg ostrzejszy, który był w protokole od początku. | `docs/plan.md`.
+
+**T72** (28.12.2026) Stopa procentowa jest znana o 17:00 NY pierwszego dnia roboczego po następnym notowaniu szeregu, a raport COT w pierwszy poniedziałek po swojej dacie, o 17:00 NY. Raporty zaległe po zawieszeniach rządu USA są znane w dniu nadrobienia całej zaległości. | dokładna godzina publikacji każdego dnia i kraju; piątek 15:30 | Dawnych godzin publikacji nie da się odtworzyć dla każdego dnia. Zapas jednego dnia kosztuje mało przy sygnałach na tygodnie, a wartość znana za wcześnie dałaby fałszywą przewagę. | `dane/makro.py`
+
+**T73** (28.12.2026) Stopy i COT dołączają do świec tylko wtedy, gdy strategia ich używa, i są cięte razem ze świecami. | osobne źródło pytane przez klocek | Klocek nie ma jak sięgnąć poza chwilę decyzji, strażnik przyszłości obejmuje też te dane, a skróty wyników wcześniejszych strategii się nie zmieniają. | `swiece.DaneM1.makro`
+
+**T74** (28.12.2026) Stopy AUD i CHF są znane tak samo szybko jak inne, choć tabela Banku Australii wychodzi raz w tygodniu, a Banku Szwajcarii zapewne raz w miesiącu. | czekać na tabelę | Rentowność obligacji była każdego dnia widoczna na rynku. Tabela jest tylko archiwum. | `docs/runda-3.md`
+
+**T75** (28.12.2026) Plik `.xls` Banku Australii i `.xlsx` Banku Anglii czyta biblioteka python-calamine (licencja MIT). | openpyxl i xlrd; ręczne przepisanie | Jedna mała biblioteka czyta oba formaty i ma gotowe koła dla Windows. | `pyproject.toml`
+
+**T76** (28.12.2026) Kandydat z rundy 3 musi zdać test także ze swapem policzonym z różnicy stóp i powiększonym o 0,5 pipsa. | zostawić stałe 0,5 pipsa; policzyć tak wszystkie strategie | Stały swap zaniża koszt trzymania waluty o niższej stopie, a w tej rundzie pozycje trwają tygodniami. Zasada jest zapisana przed wynikiem i może tylko odebrać miano kandydata. | `docs/runda-3.md`

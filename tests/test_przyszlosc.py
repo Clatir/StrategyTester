@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pomoc import bladzenie, z_sasiadami
+from pomoc import bladzenie, z_makro, z_sasiadami
 
 from tester import czas
 from tester.czas import z_ny
@@ -28,7 +28,7 @@ def dane():
 
 @pytest.fixture(scope="module")
 def dane_par(dane):
-    return z_sasiadami(dane, lambda para, i: bladzenie(OD, 700, 6 + i, para, krok=0.0002))
+    return z_makro(z_sasiadami(dane, lambda para, i: bladzenie(OD, 700, 6 + i, para, krok=0.0002)))
 
 
 SREDNIE = next(p for p in STRATEGIE if p.name.startswith("5.4"))
@@ -41,7 +41,7 @@ def strategia(plik=SREDNIE):
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
 def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, dane_par, plik):
     s = strategia(plik)
-    dane = dane_par if s.obok else dane
+    dane = dane_par if s.obok or s.makro else dane
     # The guard has its own, denser test below.
     pelny = policz_pare(s, dane, Koszty(), straznik=False).transakcje
     for dzien in (380, 520, 655):
@@ -59,7 +59,7 @@ def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, dane_par, plik):
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
 def test_uczciwa_strategia_przechodzi_gesta_kontrole(dane, dane_par, plik):
     s = strategia(plik)
-    dane = dane_par if s.obok else dane
+    dane = dane_par if s.obok or s.makro else dane
     sprawdz(budowniczy(s), dane, zbuduj(s, Rynek(dane)), ile=30, gesto=100, ziarno=1)
 
 

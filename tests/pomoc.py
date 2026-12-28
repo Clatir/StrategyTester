@@ -5,8 +5,10 @@ from dataclasses import replace
 import numpy as np
 
 from tester import czas
+from tester.dane.makro import KONTRAKTY, WALUTY, znane_cot, znane_stopy
 from tester.dane.zrodlo import SwieceSurowe
 from tester.klocki.pary import KOSZYK
+from tester.makro import Makro, Szereg
 from tester.swiece import DaneM1, oczysc, zloz
 
 
@@ -21,6 +23,24 @@ def m1_z_cen(od: int, ceny: list[tuple[float, float, float, float]], para="EURUS
 def z_sasiadami(m1: DaneM1, dla) -> DaneM1:
     """`m1` with the other pairs of the basket next to it; `dla(pair, number)` makes their candles."""
     return replace(m1, obok=tuple(dla(p, i) for i, p in enumerate(KOSZYK) if p != m1.para))
+
+
+def z_makro(m1: DaneM1, ziarno: int = 0) -> DaneM1:
+    """`m1` with made-up yields and COT reports, three years of them before the first candle."""
+    g = np.random.default_rng(ziarno)
+    pierwszy, koniec = (np.datetime64(int(x), "s").astype("datetime64[D]") for x in (m1.t[0], m1.wiedza_do))
+    dni = np.arange(pierwszy - np.timedelta64(1200, "D"), koniec)
+    dni = dni[np.is_busday(dni)]
+    wtorki = dni[(dni.astype(np.int64) + 3) % 7 == 1]
+
+    def szereg(d, znane, x):
+        return Szereg(d.astype(np.int64) * czas.DOBA, znane(d), x)
+
+    stopy = {
+        w: szereg(dni, znane_stopy, np.round(1 + np.cumsum(g.normal(0, 0.05, len(dni))), 2)) for w in WALUTY
+    }
+    cot = {w: szereg(wtorki, znane_cot, g.uniform(-0.5, 0.5, len(wtorki))) for w in KONTRAKTY}
+    return replace(m1, makro=Makro(stopy, cot))
 
 
 def zdarzenia(k, s, m1: DaneM1, p: dict):

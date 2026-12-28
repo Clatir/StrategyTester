@@ -11,6 +11,7 @@ from . import czas
 from .dane import jakosc
 from .dane.magazyn import sprawdz_swiece
 from .dane.zrodlo import SwieceSurowe
+from .makro import Makro
 
 INTERWALY = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D": 86400}
 
@@ -36,6 +37,7 @@ class DaneM1:
     obok: tuple[
         DaneM1, ...
     ] = ()  # other pairs, for blocks that compare them; always cut together with this one
+    makro: Makro | None = None  # numbers from outside the charts, cut by the moment they became known
 
     def __len__(self) -> int:
         return len(self.t)
@@ -50,7 +52,7 @@ class DaneM1:
         return DaneM1(
             self.para, self.t[:n], self.o[:n], self.h[:n], self.l[:n], self.c[:n],
             min(chwila, self.wiedza_do), self.prawdziwe, self.zakaz[:n], self.wiedza_od,
-            tuple(x.do(chwila) for x in self.obok),
+            tuple(x.do(chwila) for x in self.obok), self.makro and self.makro.do(chwila),
         )  # fmt: skip
 
 

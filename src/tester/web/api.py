@@ -428,6 +428,13 @@ def utworz(
         praca.zacznij("dane", f"Pobieranie: {', '.join(pary)}", lambda p: dane.pobierz(p, pary))
         return praca.stan()
 
+    @app.post("/api/dane/pobierz-makro")
+    def pobierz_makro() -> dict:
+        if probny:
+            raise dane.ZleDane("Tryb próbny działa na sztucznych danych i niczego nie pobiera.")
+        praca.zacznij("dane", "Pobieranie stóp procentowych i raportów COT", dane.pobierz_makro)
+        return praca.stan()
+
     app.mount("/", StaticFiles(directory=STATYCZNE, html=True), name="strona")
     return app
 

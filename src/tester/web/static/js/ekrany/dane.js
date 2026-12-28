@@ -20,9 +20,12 @@ export async function pokaz(miejsce, _, ctx) {
   let trwa = false;
 
   async function pobieraj(pary) {
-    bladPobierania.textContent = '';
     if (!pary.length) { bladPobierania.textContent = 'Zaznacz niżej co najmniej jedną parę.'; return; }
-    try { moje = (await wyslij('/api/dane/pobierz', { pary })).od; await ctx.odswiez(); }
+    await zacznij('/api/dane/pobierz', { pary });
+  }
+  async function zacznij(adres, tresc) {
+    bladPobierania.textContent = '';
+    try { moje = (await wyslij(adres, tresc)).od; await ctx.odswiez(); }
     catch (e) { bladPobierania.textContent = e.message; }
   }
 
@@ -50,6 +53,16 @@ export async function pokaz(miejsce, _, ctx) {
     bladStanu.textContent = d.blad_stanu || '';
     wymien(stanMiejsce, bladStanu, el('div', { class: 'pary' }, d.pary.map(para)));
   }
+
+  const stanMakro = el('p', { id: 'stan-makro' });
+  function rysujMakro() {
+    const [stopy, cot] = ['stopa_', 'cot_'].map((p) => Object.entries(d.makro).filter(([n]) => n.startsWith(p)).map(([n, x]) => [n.slice(p.length), x]));
+    // One currency can end years before the others, so every one is named.
+    const doKiedy = (x) => x.map(([w, kiedy]) => `${w} ${dzienIso(kiedy)}`).join(', ');
+    stanMakro.className = d.blad_makro ? 'blad' : 'maly';
+    stanMakro.textContent = d.blad_makro || (stopy.length ? `Stopy są do: ${doKiedy(stopy)}. Raporty COT do: ${doKiedy(cot)}.` : 'Nie są jeszcze pobrane.');
+  }
+  const pobierzMakro = el('button', { type: 'button', id: 'pobierz-makro', onclick: raz(() => zacznij('/api/dane/pobierz-makro', {})) }, 'Pobierz stopy i COT');
 
   const stanKlucza = el('p', { role: 'status', id: 'stan-klucza' });
   const poleKlucza = el('input', { type: 'password', id: 'klucz', autocomplete: 'off', disabled: probny, oninput: () => bladPola(poleKlucza, '') });
@@ -95,6 +108,7 @@ export async function pokaz(miejsce, _, ctx) {
   function stanGuzikow() {
     const t = probny ? '' : trwa ? 'Poczekaj, aż skończy się trwająca praca, albo ją przerwij.' : !d.klucz && !d.blad_klucza ? 'Najpierw zapisz klucz.' : '';
     for (const g of guziki) g.disabled = probny || Boolean(t);
+    pobierzMakro.disabled = probny || trwa;
     powod.textContent = t;
   }
 
@@ -114,7 +128,7 @@ export async function pokaz(miejsce, _, ctx) {
     }
     pokazane = klucz_;
     if (koniec && p.rodzaj === 'dane') {
-      try { d = await pobierz('/api/dane'); if (ctx.zywy()) { rysujStan(); stanGuzikow(); } } catch (e) { bladPobierania.textContent = e.message; }
+      try { d = await pobierz('/api/dane'); if (ctx.zywy()) { rysujStan(); rysujMakro(); stanGuzikow(); } } catch (e) { bladPobierania.textContent = e.message; }
     }
   }
 
@@ -128,8 +142,12 @@ export async function pokaz(miejsce, _, ctx) {
         el('div', { class: 'przyciski' }, guziki), powod, bladPobierania, postep,
         el('p', { class: 'maly' }, 'Folder z danymi: ', el('code', { class: 'sciezka' }, d.folder)),
         el('div', { class: 'przyciski' }, guzikFolderu('dane', 'Otwórz folder z danymi'), guzikFolderu('wyniki', 'Otwórz folder z wynikami')))),
+    probny ? null : el('section', { class: 'blok', 'aria-labelledby': 'naglowek-makro' }, el('h2', { id: 'naglowek-makro' }, 'Stopy procentowe i raporty COT'),
+      el('p', { class: 'maly cichy' }, 'Czytają je strategie 11.1–11.4 i klocki z grupy „Dane spoza wykresu”. Pochodzą z banków centralnych i z CFTC, więc klucz nie jest potrzebny.'),
+      stanMakro, el('div', { class: 'przyciski' }, pobierzMakro)),
     probny ? null : stanMiejsce);
   rysujStan();
+  rysujMakro();
   klucz();
   ctx.naStan(stanPracy);
   return {};

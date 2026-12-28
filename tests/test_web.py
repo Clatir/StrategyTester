@@ -6,27 +6,32 @@ import pickle
 import threading
 import time
 from dataclasses import replace
+from functools import partial
 
 import httpx
 import numpy as np
 import pytest
+from bankowe import odpowiedzi
 from fastapi.testclient import TestClient
 from pomoc import bladzenie
 from program import PROSTA, czekaj, klient, ustaw_foldery
 
 from tester import __version__, czas, klucz, ocena, pliki, protokol, sciezki, zegar
 from tester.czas import z_ny, z_utc
+from tester.dane import makro
 from tester.dane.eodhd import LIMIT_DOBOWY, BladEODHD, KlientEODHD
-from tester.dane.magazyn import Magazyn
+from tester.dane.magazyn import BrakDanych, Magazyn
 from tester.dane.magazyn import Zakres as ZakresDanych
 from tester.dane.zrodlo import SwieceSurowe
 from tester.klocki import REJESTR
+from tester.obok import z_obok
 from tester.sejf import SEJF_OD, sejf_programu
 from tester.silnik import Koszty
 from tester.silnik.realizacja import POWODY, SL_KROCZACY
 from tester.swiece import zloz
 from tester.web import nowosci, system, testy, wykres, wyniki
 from tester.web import praca as modul_pracy
+from tester.web.bledy import ZROZUMIALE
 from tester.web.praca import Praca, Zajete
 
 SEKRET = "tajny-klucz-123456"
@@ -189,6 +194,29 @@ def test_ekran_danych_sklada_sie_z_czesci(k, monkeypatch):
     limit.unlink()
     assert k.get("/api/dane").json()["blad_klucza"] is None
     assert k.post("/api/dane/pobierz", json={"pary": []}).json()["pole"] == "pary"
+
+
+def test_stopy_i_cot_pobieraja_sie_bez_klucza(k, monkeypatch):
+    x = k.get("/api/dane").json()
+    assert (x["makro"], x["blad_makro"], x["klucz"]) == ({}, None, False)
+    monkeypatch.setattr(makro, "pobierz", partial(makro.pobierz, transport=odpowiedzi("cftc")))
+    assert k.post("/api/dane/pobierz-makro", json={}).json()["rodzaj"] == "dane"
+    x = czekaj(k)
+    assert x["stan"] == "blad" and "publicreporting.cftc.gov" in x["komunikat"]
+    assert k.get("/api/dane").json()["makro"] == {}
+    monkeypatch.setattr(makro, "pobierz", partial(makro.pobierz.func, transport=odpowiedzi()))
+    k.post("/api/dane/pobierz-makro", json={})
+    assert czekaj(k)["stan"] == "gotowe"
+    assert k.get("/api/dane").json()["makro"] == dict.fromkeys(makro.NAZWY, "2020-05-29")
+    for n in makro.NAZWY:
+        (sciezki.dane() / "makro" / f"{n}.csv").unlink()
+
+
+def test_strategia_ze_stopami_bez_danych_mowi_gdzie_je_pobrac(k):
+    d = {**PROSTA, "kontekst": [{"klocek": "poziom_stop", "interwal": "D", "ustawienia": {}}]}
+    with pytest.raises(BrakDanych, match="na ekranie „Dane”"):
+        z_obok(testy.zrodlo(0, 1, probny=False), [d]).odcisk("EURUSD")
+    assert BrakDanych in ZROZUMIALE
 
 
 # --- the order for a test

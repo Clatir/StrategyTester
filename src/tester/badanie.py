@@ -89,6 +89,11 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             czesci[f"godziny {' i '.join('–'.join(o) for o in v)}" if v else "cała doba"] = []
         elif sciezka == "dni":
             czesci[f"tylko {nazwy_dni(dni)}" if (dni := uloz_dni(v)) else "wszystkie dni"] = []
+        elif sciezka == "trzymanie":
+            koniec = "także przez weekend" if v and v["weekend"] else "najpóźniej do piątku"
+            czesci[
+                f"trzymanie najdłużej {v['dni']} {odmien(v['dni'], 'dzień', 'dni', 'dni')}, {koniec}" if v else "trzymanie do piątku"
+            ] = []  # fmt: skip
         elif sciezka == "waznosc.swiece":
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
@@ -127,7 +132,7 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
             x = d
             for k in droga:
                 x = x[int(k)] if isinstance(x, list) else x[k]
-            znane = set(x) if droga else {*x, "dni"}
+            znane = set(x) if droga else {*x, "dni", "trzymanie"}
             if droga[-1:] == ["ustawienia"]:  # like the days, some are left out while they have their default
                 w = d[droga[0]][int(droga[1])] if len(droga) == 3 else d[droga[0]]
                 znane |= {p.klucz for p in REJESTR[w["klocek"]].parametry}

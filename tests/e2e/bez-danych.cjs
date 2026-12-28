@@ -20,6 +20,7 @@ module.exports = async ({ przegladarka, serwer }) => {
   await strona.locator('form button[type="submit"]').click();
   await strona.locator('#klucz-blad', { hasText: 'nie wygląda na klucz' }).waitFor();
   warunek(true, 'zły klucz: powód z programu przy polu');
+  warunek(await strona.locator('#stan-makro', { hasText: 'Nie są jeszcze pobrane.' }).isVisible() && await strona.isEnabled('#pobierz-makro'), 'stopy i COT da się pobrać bez klucza');
   await zrzut(strona, 'dane-bez-klucza');
 
   // the program goes away and says so in other words than when it answers with an error

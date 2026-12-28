@@ -2,6 +2,24 @@
 
 Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia domyślne; pozostałe są w edytorze na ekranie „Strategie”.
 
+## Dane spoza wykresu
+
+**Zmiana różnicy stóp** (`zmiana_stop`; kontekst)
+- Warunek: dwuletnia stopa pierwszej waluty pary rośnie wobec stopy drugiej (short, gdy spada); z okien 21, 63 i 252 świec więcej musi być za niż przeciw.
+- Ustawienia: Krótkie okno: 21 świec; Średnie okno: 63 świec; Długie okno: 252 świec; Które okna decydują: więcej okien za niż przeciw.
+
+**Wyższa stopa (carry)** (`poziom_stop`; kontekst)
+- Warunek: pierwsza waluta pary ma dwuletnią stopę wyższą o co najmniej 0,5 punktu procentowego niż druga (short, gdy o tyle niższą).
+- Ustawienia: Najmniejsza różnica stóp: 0,5 punktu proc..
+
+**Kurs nie nadąża za stopami** (`stopy_kurs`; kontekst)
+- Warunek: w ciągu 63 świec różnica stóp ruszyła o więcej niż 0,5 × zwykły ruch, a kurs nie poszedł w tę stronę (gram w stronę stóp).
+- Ustawienia: Z ilu świec liczyć ruch: 63 świec; Ruch stóp: ile razy większy od zwykłego: 0,5.
+
+**Pozycje dużych graczy (COT)** (`cot`; kontekst)
+- Warunek: duzi gracze są ustawieni skrajnie: gram przeciw nim, gdy ich pozycja jest wśród 10% największych albo najmniejszych z 156 ostatnich raportów COT.
+- Ustawienia: Z ilu ostatnich raportów: 156 tygodni; Które pozycje są skrajne: 10 %; W którą stronę grać: przeciw dużym graczom.
+
 ## Fibonacci
 
 **Zniesienie Fibonacciego** (`fibo`; sygnał, potwierdzenie)

@@ -7,6 +7,7 @@ only a few candles after the event are drawn, so that nobody judges a block by w
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ import numpy as np
 from . import sciezki
 from .czas import tekst_ny
 from .dane import dostep, jakosc
+from .dane import makro as dane_makro
 from .dane.magazyn import Magazyn
 from .klocki import REJESTR, Zdarzenia
 from .klocki.narzedzia import atr, rsi, sma
@@ -175,6 +177,8 @@ def narysuj(
         m1 = _dane(para)
         s = zloz(m1, interwal)
         obok = ({x: zloz(_dane(x), interwal) for x in k.obok if x != para},) if k.obok else ()
+        if k.makro:
+            m1 = replace(m1, makro=dane_makro.wczytaj(sciezki.dane(), m1.wiedza_do))
         z = k.zdarzenia(s, m1, p, *obok)
         wszystkie[para] = (s, z)
         we[para] = m1.o[

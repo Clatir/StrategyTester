@@ -151,6 +151,7 @@ class Klocek:
     obie_strony: bool = False
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
     obok: tuple[str, ...] = ()  # other pairs the block looks at
+    makro: bool = False  # reads `DaneM1.makro`: yields or futures positions
     opis_sl: str | Callable[[dict], str] = ""  # a function when one sentence does not fit every setting
     opis_tp: str | Callable[[dict], str] = ""
 

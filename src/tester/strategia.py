@@ -78,6 +78,10 @@ class Strategia:
             sorted({p for w in (*self.kontekst, self.sygnal, *self.potwierdzenie) for p in w.klocek.obok})
         )
 
+    @property
+    def makro(self) -> bool:
+        return any(w.klocek.makro for w in (*self.kontekst, self.sygnal, *self.potwierdzenie))
+
     def slownik(self) -> dict:
         """Full definition with every setting written out, so defaults can change without changing it."""
 
@@ -299,6 +303,8 @@ def opisz(s: Strategia) -> str:
         "sygnal": lambda: k.opis_poziomu("tp", p), "r": lambda: f"{s.tp['razy']:g} × ryzyko",
         "kontekst": lambda: "brak, wychodzę, gdy kontekst przestaje być spełniony",
     }[s.tp["typ"]]()  # fmt: skip
+    if s.trzymanie.weekend:
+        tp = tp.removesuffix(", trzymam do piątku")  # how long it stays open is said below
     zdania.append(f"SL: {sl}. TP: {tp}.")
     if p.get("min_sl"):
         zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")

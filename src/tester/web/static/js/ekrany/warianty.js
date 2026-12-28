@@ -19,6 +19,7 @@ function mozliwe(d, klocki) {
   w.push({ klucz: 'waznosc.swiece', nazwa: 'Ważność ▸ liczba świec', p: { min: 1, maks: 500, krok: 1, opcje: [] }, teraz: d.waznosc.swiece },
     { klucz: 'godziny', nazwa: 'Godziny wejścia', teraz: d.godziny },
     { klucz: 'dni', nazwa: 'Dni wejścia', teraz: d.dni || [] },
+    { klucz: 'trzymanie', nazwa: 'Jak długo trzymać pozycję', teraz: d.trzymanie || null },
     { klucz: 'sl', nazwa: 'Stop loss', teraz: d.sl },
     { klucz: 'tp', nazwa: 'Take profit', teraz: d.tp });
   return w;
@@ -71,6 +72,14 @@ export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, m
         if (e.target.checked) s.add(kod); else s.delete(kod);
         ustaw(DNI_WEJSCIA.map(([k]) => k).filter((k) => s.has(k))); zmiana(krok);
       } })), el('span', { class: 'maly cichy' }, 'Nic nie zaznaczone to wszystkie dni.'));
+    }
+    if (klucz === 'trzymanie') {
+      const nowe = { piatek: null, dni: { dni: 2, weekend: false }, weekend: { dni: 20, weekend: true } };
+      return [
+        el('select', { id: idp, 'aria-label': 'Zamknięcie w wariancie', value: !v ? 'piatek' : v.weekend ? 'weekend' : 'dni', onchange: (e) => { ustaw(nowe[e.target.value]); rysuj(null, krok); } },
+          el('option', { value: 'piatek' }, 'w piątek o 16:00 NY'), el('option', { value: 'dni' }, 'po kilku dniach, najpóźniej w piątek'), el('option', { value: 'weekend' }, 'po podanej liczbie dni, także przez weekend')),
+        v ? liczbaPole({ min: 1, maks: v.weekend ? 60 : 5, krok: 1 }, v.dni, (x) => { v.dni = x; }, { id: `${idp}-dni`, 'aria-label': 'Najdłużej dni', nazwa: `liczbę dni trzymania w wariancie ${nr + 1}`, droga: `${droga}.dni` }) : null,
+      ];
     }
     if (klucz === 'sl' || klucz === 'tp') {
       const typ = klucz === 'sl' ? 'atr' : 'r';

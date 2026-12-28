@@ -55,6 +55,13 @@ def pobierz(a: argparse.Namespace) -> int:
     return 0
 
 
+def pobierz_makro(_: argparse.Namespace) -> int:
+    from .dane import makro
+
+    makro.pobierz(sciezki.dane())
+    return 0
+
+
 def _zapisz(nazwa: str, tekst: str) -> None:
     plik = sciezki.wyniki() / nazwa
     plik.parent.mkdir(parents=True, exist_ok=True)
@@ -330,6 +337,9 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--od", default="2009-01-01")
     x.add_argument("--do", default="2026-12-26")
     x.set_defaults(f=pobierz)
+    pod.add_parser("pobierz-makro", help="pobierz stopy procentowe i raporty COT").set_defaults(
+        f=pobierz_makro
+    )
     x = pod.add_parser("kontrola-danych", help="zasięg, luki, zgodność z H1, bid czy mid")
     x.add_argument("--do", default="2026-12-26")
     x.set_defaults(f=kontrola_danych)

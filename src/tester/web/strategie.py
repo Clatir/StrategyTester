@@ -73,7 +73,7 @@ def _sprawdz_warianty(d: dict, zmiany: object) -> None:
         raise ZlePole("Warianty mają zły zapis. Ułóż je jeszcze raz w edytorze.", "definicja.warianty")
 
 
-_SCIEZKA = r"(sygnal|(kontekst|potwierdzenie)\.\d{1,3})\.(ustawienia\.\w+|interwal|klocek)|waznosc\.(swiece|interwal)|godziny|dni|sl|tp|kontekst|sygnal|potwierdzenie"
+_SCIEZKA = r"(sygnal|(kontekst|potwierdzenie)\.\d{1,3})\.(ustawienia\.\w+|interwal|klocek)|waznosc\.(swiece|interwal)|godziny|dni|trzymanie|sl|tp|kontekst|sygnal|potwierdzenie"
 _POCZATKI = (
     ("Podaj nazwę", "nazwa"), ("Kontekst", "kontekst"), ("Sygnał", "sygnal"), ("Potwierdzenie", "potwierdzenie"),
     ("To potwierdzenie", "potwierdzenie"), ("SL", "sl"), ("TP", "tp"), ("Podaj ważność", "waznosc"), ("Ważność", "waznosc"),
