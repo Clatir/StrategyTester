@@ -10,6 +10,7 @@ import numpy as np
 
 from .licznik import Proba
 from .przebieg import policz_pare, skrot_danych
+from .przyszlosc import sprawdz, wersje
 from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty, Tasma, Transakcje, Trzymanie, symuluj
 from .silnik.losowe import losowe
@@ -36,6 +37,21 @@ class Praca:
     opoznienie: int = 0  # minutes added before the entry
     proba: Proba | None = None
 
+    @property
+    def do_kontroli(self) -> bool:
+        """Random entries repeat a strategy that has given its trades, so it was checked before them."""
+        return self.straznik and self.rodzaj == "przebieg"
+
+
+@dataclass(frozen=True)
+class Kontrola:
+    """Some of the checks of the future guard: one pair and versions of one strategy."""
+
+    para: str
+    definicje: tuple[dict, ...]
+    do: int
+    czesc: tuple[int, int] = (0, 1)
+
 
 @dataclass(frozen=True)
 class Zadanie:
@@ -46,14 +62,28 @@ class Zadanie:
     test_od: int  # random entries are drawn from here
     ile: int
     przepustka: Przepustka | None = None
+    # Per strategy: what the guard has to pass on this pair before there is any result.
+    kontrole: tuple[tuple[dict, ...], ...] = ()
+
+
+def _dane(zrodlo: Zrodlo, para: str, do: int) -> DaneM1:
+    m1 = zrodlo(para)
+    if m1.wiedza_do < do:
+        raise ValueError(f"Dane {para} kończą się przed końcem zakresu testu.")
+    return m1.do(do)
+
+
+def skontroluj(zrodlo: Zrodlo, k: Kontrola) -> str:
+    """Raises `CzytaPrzyszlosc`. Returns the fingerprint of the candles it has seen."""
+    m1 = _dane(zrodlo, k.para, k.do)
+    rynek = Rynek(m1)
+    sprawdz(wersje((wczytaj(d, ablacja=True) for d in k.definicje), rynek), rynek, czesc=k.czesc)
+    return skrot_danych(m1)
 
 
 def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
     """Results of all computations of the task, in the same order."""
-    m1 = zrodlo(z.para)
-    if m1.wiedza_do < z.do:
-        raise ValueError(f"Dane {z.para} kończą się przed końcem zakresu testu.")
-    m1 = m1.do(z.do)
+    m1 = _dane(zrodlo, z.para, z.do)
     rynek, tasma, dane = Rynek(m1), Tasma.z(m1), skrot_danych(m1)
     wyniki = []
     for p in z.prace:

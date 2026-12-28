@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import czas, protokol, sciezki, zegar
-from ..badanie import Badana, Liczenie, Ustawienia, _dodatkowe, okna_lat, zbadaj
+from ..badanie import STRAZNIK, Badana, Liczenie, Ustawienia, _dodatkowe, okna_lat, zbadaj
 from ..bledy import BladUzytkownika
 from ..dane.jakosc import SKAZONE_OD
 from ..licznik import PROBY, Licznik, _klocki, licznik_programu
@@ -259,13 +259,14 @@ def wykonaj(z: Zlecony, praca: Praca, *, probny: bool) -> str:
     u = z.ustawienia
     dane = PROBNE if probny else protokol.DANE
     etapy = {
-        "warianty": (0.0, "Strategie i warianty"),
-        "koszty, losowe wejścia i wkład klocków": (0.5, "Koszty, losowe wejścia i wkład klocków"),
-    }
+        STRAZNIK: (0.02, 0.6, "Kontrola, czy strategia nie zna przyszłości: {} z {}"),
+        "warianty": (0.62, 0.13, "Strategie i warianty: {} z {} par"),
+        "koszty, losowe wejścia i wkład klocków": (0.75, 0.25, "Koszty, losowe wejścia i wkład klocków: {} z {} par"),
+    }  # fmt: skip
 
     def postep(etap: str, i: int, n: int) -> None:
-        start, nazwa = etapy.get(etap, (0.0, etap))
-        praca.postep(f"{nazwa}: {i} z {n} par", start + 0.5 * i / n)
+        start, ile, opis = etapy[etap]
+        praca.postep(opis.format(i, n), start + ile * i / n)
 
     zr = z_obok(zrodlo(u.zakres.od, u.zakres.do, probny=probny), (w for b in z.badane for w in b.warianty))
     praca.postep("Sprawdzam dane", 0.0)
@@ -278,7 +279,7 @@ def wykonaj(z: Zlecony, praca: Praca, *, probny: bool) -> str:
     licz = Liczenie(
         u, zr, licznik=_licznik(probny), dane=dane, pula=praca.pula, folder=folder, postep=postep, przerwij=praca.przerwana,
     )  # fmt: skip
-    praca.postep(f"Strategie i warianty: 0 z {len(u.zakres.pary)} par", 0.02)
+    praca.postep("Kontrola, czy strategia nie zna przyszłości", 0.02)
     try:
         w = zbadaj(z.badane, u, licz, wyniki.rodzina(dane))
     except (pickle.UnpicklingError, EOFError) as e:

@@ -22,10 +22,10 @@ from tester.klocki.kalendarz_dane import (
     swieta_target,
     wielkanoc,
 )
-from tester.przyszlosc import sprawdz
+from tester.przyszlosc import sprawdz, wersje
 from tester.silnik import Koszty, Tasma, symuluj
 from tester.silnik.stale import DYSTANS, NIGDY
-from tester.strategia import Rynek, budowniczy, opisz, wczytaj, zbuduj
+from tester.strategia import Rynek, opisz, wczytaj, zbuduj
 from tester.swiece import oczysc, zloz
 
 D = dt.date.fromisoformat
@@ -475,9 +475,8 @@ def test_strategia_i_jej_warianty(plik, sztuczne):
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
 def test_strategie_nie_czytaja_przyszlosci(plik, sztuczne):
     s = wczytaj(json.loads(plik.read_text(encoding="utf-8")))
-    m1 = sztuczne["EURUSD"]
-    r = Rynek(m1)
-    sprawdz(budowniczy(s), m1, zbuduj(s, r), szybko=lambda t: zbuduj(s, r.do(t)), kroki=s.kroki)
+    r = Rynek(sztuczne["EURUSD"])
+    sprawdz(wersje([s], r), r)
 
 
 def _transakcje(numer_strategii, m1, **zmiany):

@@ -4,7 +4,7 @@ import { naLiczbe, doPola, wariantow, odmien, liczba, DNI_WEJSCIA } from '../for
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne } from '../bledy.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
-import { edytorWariantow, poUsunieciuWarunku, poZmianieKlocka } from './warianty.js';
+import { edytorWariantow, granice, zGranicami, poUsunieciuWarunku, poZmianieKlocka } from './warianty.js';
 
 const ROLE = [
   ['kontekst', 'Kontekst', 'Kiedy w ogóle szukać transakcji. Zero lub więcej warunków.', 'Dodaj kontekst'],
@@ -122,6 +122,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       ostatnie = teraz;
       wrociloZeSzkicu = false;
       bladZapisu.textContent = '';
+      // a reason that belongs to several fields at once is checked only by the program, at the next save
+      for (const k of edytor.querySelectorAll('[aria-invalid]:not(input, select, textarea)')) bladPola(k, '');
       zapamietaj(kluczSzkicu(), brudny() ? { d } : null);
       zaznaczSzkic();
     }
@@ -156,16 +158,19 @@ export async function pokaz(miejsce, [wybrana], ctx) {
 
   const zakres = (p) => (p.min !== undefined && p.maks < 1e8 ? `od ${doPola(p.min)} do ${doPola(p.maks)}` : '');
 
+  /** `p.puste`: the field may be left empty, and then `ustaw` gets undefined. */
   function liczbaPole(p, wartosc, ustaw, { nazwa = 'liczbę', droga, ...atrybuty } = {}) {
     const i = el('input', { type: 'text', inputmode: 'decimal', class: 'liczba', value: doPola(wartosc), 'data-droga': droga, title: zakres(p) || null, ...atrybuty });
+    const puste = () => p.puste && !i.value.trim();
     const powod = () => {
+      if (puste()) return '';
       const v = naLiczbe(i.value);
       return Number.isNaN(v) || v < (p.min ?? -Infinity) || v > (p.maks ?? Infinity) ? `Wpisz liczbę${zakres(p) ? ` ${zakres(p)}` : ''}.` : '';
     };
     const przyjmij = () => {
       const v = naLiczbe(i.value);
       // a wrong entry stays as text, so that nothing counts it as a number
-      ustaw(Number.isNaN(v) ? i.value : v);
+      ustaw(puste() ? undefined : Number.isNaN(v) ? i.value : v);
       if (i.getAttribute('aria-invalid')) bladPola(i, powod());
       zmiana({ opis: `zmieniono „${nazwa}”`, klucz: droga });
     };
@@ -361,12 +366,13 @@ export async function pokaz(miejsce, [wybrana], ctx) {
 
   function poziom(co, etykieta, typ, mnoznik, bezMnoznika = []) {
     const x = d[co];
-    return el('div', { class: 'rzad' },
+    return el('div', { class: 'rzad od-gory', 'data-droga': co },
       pole(etykieta, el('select', {
         id: `${co}-typ`, value: x.typ, 'data-droga': `${co}.typ`,
-        onchange: (e) => { d[co] = e.target.value === typ ? { typ, razy: 2 } : { typ: e.target.value }; rysuj(null, { opis: `zmieniono ${etykieta}` }); },
+        onchange: (e) => { d[co] = zGranicami(e.target.value === typ ? { typ, razy: 2 } : { typ: e.target.value }, x); rysuj(null, { opis: `zmieniono ${etykieta}` }); },
       }, el('option', { value: 'sygnal' }, 'według sygnału'), el('option', { value: typ }, mnoznik), bezMnoznika.map(([v, n]) => el('option', { value: v }, n)))),
-      x.typ !== typ ? null : pole('Mnożnik', liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, x.razy, (v) => { x.razy = v; }, { id: `${co}-razy`, nazwa: `mnożnik ${etykieta}`, droga: `${co}.razy` })));
+      x.typ !== typ ? null : pole('Mnożnik', liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, x.razy, (v) => { x.razy = v; }, { id: `${co}-razy`, nazwa: `mnożnik ${etykieta}`, droga: `${co}.razy` })),
+      granice(x, { etykieta, idp: co, droga: co, liczbaPole, zmiana, krok: { opis: `zmieniono granice ${etykieta}` } }));
   }
 
   function wersje() {
@@ -404,7 +410,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
             pole('Interwał świec', interwaly('waznosc-interwal', d.waznosc.interwal, (x) => { d.waznosc.interwal = x; }, 'waznosc.interwal')))),
         godziny(), dni(),
         el('fieldset', {}, el('legend', {}, 'Stop loss i take profit'),
-          el('div', { class: 'rzad od-gory' }, poziom('sl', 'SL', 'atr', 'mnożnik × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'mnożnik × ryzyko', [['kontekst', 'brak: wyjście, gdy kontekst się kończy']]))),
+          el('p', { class: 'maly cichy' }, 'Granice są w pipsach od prawdziwej ceny wejścia. Puste pole znaczy: bez granicy.'),
+          el('div', { class: 'poziomy' }, poziom('sl', 'SL', 'atr', 'mnożnik × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'mnożnik × ryzyko', [['kontekst', 'brak: wyjście, gdy kontekst się kończy']]))),
         trzymanie()),
       el('div', { class: 'blok' }, edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, maks: katalog.limity?.warianty ?? 19 })),
     ];

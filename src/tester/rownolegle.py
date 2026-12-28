@@ -1,13 +1,41 @@
 """Process pool that is safe with Polars and works the same on Windows."""
 
+import ctypes
 import multiprocessing as mp
 import os
 import threading
 from concurrent.futures import Executor, ProcessPoolExecutor
+from math import ceil, inf
 
 
 def rdzenie() -> int:
     return max(1, min(8, (os.cpu_count() or 2)))
+
+
+def pamiec_gb() -> float:
+    """Memory of this computer; infinite when the system does not say."""
+    try:
+        if os.name == "nt":
+            stan = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its own length first, all memory second
+            jest = ctypes.windll.kernel32.GlobalMemoryStatusEx(stan)  # type: ignore[attr-defined]
+            return stan[1] / 2**30 if jest else inf
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (AttributeError, OSError, ValueError):
+        return inf
+
+
+def naraz(p: Executor, gb: float) -> int:
+    """How many tasks may run together when each of them keeps `gb` of candles for itself."""
+    procesy = getattr(p, "_max_workers", None) or rdzenie()
+    return max(1, min(procesy, int(min(pamiec_gb() / gb, procesy))))
+
+
+def na_ile_czesci(zadan: int, procesow: int, wczytanie: float = 0.15) -> int:
+    """Into how many parts to cut each of `zadan` equal tasks, so that all of them end the earliest.
+
+    `wczytanie`: part of a whole task that every piece repeats, because it has to load the candles.
+    """
+    return min(range(1, procesow + 1), key=lambda n: ceil(zadan * n / procesow) * (1 / n + wczytanie))
 
 
 def _razem_z_rodzicem() -> None:

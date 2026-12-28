@@ -20,10 +20,10 @@ SL, SL_KROCZACY, TP, WEEKEND, CZAS, SYGNAL = range(6)
 POWODY = ("SL", "SL kroczący", "TP", "weekend", "czas", "sygnał wyjścia")
 
 # Why an order did not become a trade.
-WYGASLO, NIEWAZNE, SL_PRZED, TP_PRZED, ZLE_CENY, WYJSCIE_JUZ, ZAJETE = range(7)
+WYGASLO, NIEWAZNE, SL_PRZED, TP_PRZED, ZLE_CENY, WYJSCIE_JUZ, ZAJETE, POZA = range(8)
 ODRZUCENIA = (
     "wygasło", "unieważnione", "SL przed wejściem", "TP przed wejściem", "cena za SL lub TP",
-    "warunek wyjścia już spełniony", "pozycja już otwarta",
+    "warunek wyjścia już spełniony", "pozycja już otwarta", "SL lub TP poza granicami",
 )  # fmt: skip
 
 
@@ -73,7 +73,7 @@ class Transakcje:
 def _wejscie(
     t, o, h, l, d_bid, d_ask, wolno, posl, n,
     sygnal, gotowe, wazne_do, niewazne_od, k, limit, sl_typ, sl, tp_typ, tp1, tp2,
-    w_znane, w_stan, w_sl,
+    sl_min, sl_max, tp_min, tp_max, sl_pomin, tp_pomin, w_znane, w_stan, w_sl,
 ):  # fmt: skip
     """Finds the entry minute of one order. Returns (minute or -1, reason, price, sl, tp1, tp2)."""
     nan = np.nan
@@ -101,14 +101,33 @@ def _wejscie(
         i += 1
     if sl_typ == DYSTANS:
         sl = cena - k * sl
-    ryzyko = k * (cena - sl)
+    ryzyko, zamkniecie = k * (cena - sl), o[i] + d_wy
+    if ryzyko < sl_min - EPS or ryzyko > sl_max + EPS:
+        # A level of the chart that the price has already passed is not brought back by a wider stop.
+        if ryzyko <= EPS or (sl_typ == CENA and k * (zamkniecie - sl) <= EPS):
+            return -1, ZLE_CENY, nan, nan, nan, nan
+        if sl_pomin:
+            return -1, POZA, nan, nan, nan, nan
+        ryzyko = min(max(ryzyko, sl_min), sl_max)
+        sl = cena - k * ryzyko
+        # A limit order fills later than at the open, but always a whole spread away from the closing side.
+        if ryzyko <= d_bid[i] + d_ask[i] + EPS:
+            return -1, ZLE_CENY, nan, nan, nan, nan
     if tp_typ == DYSTANS:
         tp1, tp2 = cena + k * tp1, cena + k * tp2
     elif tp_typ == R:
         tp1, tp2 = cena + k * tp1 * ryzyko, cena + k * tp2 * ryzyko
-    zamkniecie = o[i] + d_wy
     if ryzyko <= EPS or k * (zamkniecie - sl) <= EPS or k * (tp1 - cena) <= EPS or k * (tp2 - tp1) <= EPS:
         return -1, ZLE_CENY, nan, nan, nan, nan  # comparisons with a missing target are false
+    z1, z2 = k * (tp1 - cena), k * (tp2 - cena)
+    if z1 < tp_min - EPS or z1 > tp_max + EPS or z2 < tp_min - EPS or z2 > tp_max + EPS:
+        if tp_pomin:
+            return -1, POZA, nan, nan, nan, nan
+        tp1 = cena + k * min(max(z1, tp_min), tp_max)
+        if not np.isnan(tp2):
+            tp2 = cena + k * min(max(z2, tp_min), tp_max)
+            if k * (tp2 - tp1) <= EPS:
+                tp2 = nan  # both at the same bound: the whole position closes there
     j = np.searchsorted(w_znane, t[i], side="right") - 1
     if j >= 0 and (w_stan[j] or min(k * (zamkniecie - w_sl[j]), k * (cena - w_sl[j])) <= EPS):
         return -1, WYJSCIE_JUZ, nan, nan, nan, nan
@@ -202,7 +221,8 @@ def _wejscia(m, t, o, h, l, d_bid, d_ask, wolno, posl, z_i, z_f, w_znane, w_long
         w = _wejscie(
             t, o, h, l, d_bid, d_ask, wolno, posl, len(t),
             z_i[0, a], z_i[1, a], z_i[2, a], z_i[3, a], k, z_f[0, a], z_i[5, a], z_f[1, a], z_i[6, a], z_f[2, a],
-            z_f[3, a], w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s,
+            z_f[3, a], z_f[5, a], z_f[6, a], z_f[7, a], z_f[8, a], z_i[8, a] > 0, z_i[9, a] > 0,
+            w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s,
         )  # fmt: skip
         we[a], powod[a] = w[0], w[1]
         ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3] = w[2], w[3], w[4], w[5]
@@ -280,8 +300,8 @@ def symuluj(
     if len(wy.znane) and (np.diff(wy.znane) <= 0).any():
         raise ValueError("Wyjścia muszą być ułożone według czasu.")
     m, z = len(zlecenia), zlecenia
-    z_i = np.stack([z.sygnal, z.gotowe, z.wazne_do, z.niewazne_od, z.kier, z.sl_typ, z.tp_typ, z.na_zero])
-    z_f = np.stack([z.limit, z.sl, z.tp1, z.tp2, z.udzial1])
+    z_i = np.stack([z.sygnal, z.gotowe, z.wazne_do, z.niewazne_od, z.kier, z.sl_typ, z.tp_typ, z.na_zero, z.sl_pomin, z.tp_pomin])  # fmt: skip
+    z_f = np.stack([z.limit, z.sl, z.tp1, z.tp2, z.udzial1, z.sl_min, z.sl_max, z.tp_min, z.tp_max])
     spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
     d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
     posl, swap = koszty.poslizg * d.pip, koszty.swap * d.pip

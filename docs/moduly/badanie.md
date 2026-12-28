@@ -9,7 +9,7 @@ Pliki: `badanie.py` (wybór wariantu, okna, komplet obliczeń), `pracownik.py` (
 4. Tylko dla wybranych wariantów: koszty × 1,5, bez kosztów, cztery wielkości spreadu, 1000 losowych strategii i wersje bez kolejnych klocków. Kontrole sklejane są tym samym wyborem okien, więc różni się w nich tylko jedna rzecz.
 5. Przedziały, poprawka Holma na wszystkie strategie naraz, werdykt.
 
-Prawie cały czas zajmuje strażnik przyszłości: ok. pół godziny na parę, a reszta ok. 2 minut. Dlatego `tester badanie --straznik` puszcza go osobno, przed badaniem, i zapisuje w `straznik.json`, co przeszło (T55).
+Najpierw strażnik przyszłości sprawdza wszystkie warianty i wersje bez klocka, podzielony na części dla wszystkich procesów (`Kontrola`, T81, T82). Para jest liczona, gdy przeszły wszystkie jej części. Wpisy w liczniku powstają przed kontrolą, więc zatrzymana strategia też w nim zostaje. `tester badanie --straznik` puszcza samą kontrolę przed badaniem i zapisuje w `straznik.json`, co przeszło (T55).
 
 Każda skończona para zapisuje wynik częściowy, więc przerwane badanie rusza od miejsca przerwania. Nazwa pliku zależy od zasad, wersji metody i odcisku cen, dlatego stary wynik nie może wejść do nowego badania. Plik bez wpisu w liczniku jest liczony od nowa.
 

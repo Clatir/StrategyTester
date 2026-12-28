@@ -10,8 +10,9 @@ import copy
 import hashlib
 import itertools
 import pickle
-from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import FIRST_COMPLETED, Executor, wait
+from collections import Counter, deque
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import FIRST_COMPLETED, Executor, Future, wait
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
@@ -26,13 +27,24 @@ from .klocki import REJESTR
 from .klocki.narzedzia import odmien
 from .licznik import Licznik, kod_zasad
 from .pliki import czytaj_bajty, zapisz_bajty
-from .pracownik import Praca, Zadanie, Zrodlo, policz, tygodni_razem
+from .pracownik import Kontrola, Praca, Zadanie, Zrodlo, policz, skontroluj, tygodni_razem
 from .przebieg import Przerwane, Zakres
+from .rownolegle import na_ile_czesci, naraz
 from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty
 from .silnik.realizacja import POWODY
 from .silnik.zlecenia import DO_PIATKU
-from .strategia import bez_klocka, klocki, nazwy_dni, opisz, tylko_godzina, uloz_dni, wczytaj
+from .strategia import (  # fmt: skip
+    GRANICE,
+    bez_klocka,
+    klocki,
+    nazwy_dni,
+    opis_granic,
+    opisz,
+    tylko_godzina,
+    uloz_dni,
+    wczytaj,
+)
 from .wersja import wersja_kodu, wersja_metody
 
 MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is better
@@ -41,6 +53,8 @@ SPREADY = (0.0, 0.5, 2.0, 3.0)
 STRES = 1.5
 OPOZNIENIA = (5, 15, 60)  # minutes: does it still work when a person needs time to react?
 MAKS_WARIANTOW = 20
+STRAZNIK = "strażnik przyszłości"  # name of this stage in reports of progress
+GB_NA_PROCES, GB_Z_OBOK = 1.5, 3.0  # memory of one process, without and with candles of other pairs
 
 Postep = Callable[[str, int, int], None]
 
@@ -72,8 +86,8 @@ def przerwa(b: Badana, u: Ustawienia) -> int:
     return u.przerwa + max(wczytaj(w).trzymanie.sekundy for w in b.warianty) - DO_PIATKU.sekundy
 
 
-def opis_zmian(d: dict, zmiany: dict) -> str:
-    """What a variant changes, in the words of the editor."""
+def opis_zmian(d: dict, zmiany: dict, podstawa: dict) -> str:
+    """What a variant changes, in the words of the editor. `d`: the variant, `podstawa`: what it changes."""
     czesci: dict[str, list[str]] = {}
     for sciezka, v in zmiany.items():
         if ".ustawienia." in sciezka:
@@ -98,10 +112,18 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
             jak = "× ATR(14)" if sciezka == "sl" else "R"
+            x = {k: y for k, y in v.items() if y is not None}
+            pomin = x.get("poza") == "pomin"
+            if granice := opis_granic(x, poza=pomin):
+                granice = f", bez transakcji, gdy {granice}" if pomin else f", {granice}"
+            elif x["typ"] != "kontekst" and set(podstawa.get(sciezka, {})) & set(GRANICE):
+                granice = ", bez granic"
             czesci[
-                f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal"
-                else "wyjście z końcem kontekstu zamiast TP" if v["typ"] == "kontekst"
-                else f"{sciezka.upper()} {v['razy']:g} {jak}".replace(".", ",")
+                (
+                    f"{sciezka.upper()} według sygnału" if x["typ"] == "sygnal"
+                    else "wyjście z końcem kontekstu zamiast TP" if x["typ"] == "kontekst"
+                    else f"{sciezka.upper()} {x['razy']:g} {jak}"
+                ).replace(".", ",") + granice.replace(".", ",")
             ] = []  # fmt: skip
         elif sciezka.endswith(".interwal") and (rola := sciezka.split("."))[0] in (
             "kontekst",
@@ -140,7 +162,7 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
                 raise ValueError(f"Nie ma ustawienia „{sciezka}” w strategii „{podstawa['nazwa']}”.")
             x[ostatni] = v
         warianty.append(wczytaj(d).slownik())
-        opisy.append(opis_zmian(d, z))
+        opisy.append(opis_zmian(d, z, warianty[0]))
     if len({skrot_definicji(w) for w in warianty}) != len(warianty):
         raise ValueError(f"Warianty strategii „{podstawa['nazwa']}” się powtarzają.")
     if len(warianty) > MAKS_WARIANTOW:
@@ -156,8 +178,17 @@ def okna_lat(od: int, do: int, pierwszy: int) -> tuple[tuple[int, int], ...]:
     return tuple(itertools.pairwise([*granice, do]))
 
 
+CENY_INNE = "Ceny zmieniły się w trakcie badania. Uruchom je jeszcze raz."
+
+
 class CenySieZmienily(BladUzytkownika):
     pass
+
+
+def wersje_bez(b: Badana) -> dict[str, dict]:
+    """By fingerprint: versions without one block. Which of them are counted depends on the chosen variants."""
+    bez = (bez_klocka(d, *k) for d in b.warianty for k in klocki(d))
+    return {skrot_definicji(d): d for d in bez if d is not None}
 
 
 def _z_pliku(plik: Path) -> dict | None:
@@ -189,6 +220,7 @@ class Liczenie:
         self.folder, self.przepustka, self.postep, self.przerwij = folder, przepustka, postep, przerwij
         self.skroty: dict[str, str] = {}
         self.odciski: dict[str, str] = {}
+        self._zostalo_kontroli = 0
 
     def _plik(self, z: Zadanie) -> Path | None:
         if not self.folder:
@@ -196,17 +228,29 @@ class Liczenie:
         if z.para not in self.odciski:
             self.odciski[z.para] = getattr(self.zrodlo, "odcisk", lambda _: "")(z.para)
         klucz = (
-            z.para, z.prace, z.od, z.do, z.test_od, z.ile, self.dane, self.odciski[z.para], wersja_metody(),
+            z.para, z.prace, z.od, z.do, z.test_od, z.ile, self.dane, self.odciski[z.para], wersja_metody(), z.kontrole,
         )  # fmt: skip
         return (
             self.folder / f"{z.para}-{hashlib.blake2b(pickle.dumps(klucz), digest_size=12).hexdigest()}.pkl"
         )
 
-    def __call__(self, etap: str, prace: Sequence[tuple[str, str, Praca]]) -> list[dict[str, dict]]:
-        """`prace`: (kind for the counter, strategy, computation). Returns pair -> result for each."""
+    def __call__(
+        self, etap: str, prace: Sequence[tuple[str, str, Praca]], potem: Iterable[tuple[str, dict]] = ()
+    ) -> list[dict[str, dict]]:
+        """`prace`: (kind for the counter, strategy, computation). Returns pair -> result for each.
+
+        `potem`: (strategy, definition) of versions that a later stage will count without the guard. They
+        are checked now, together with the other versions, because they are made of the same blocks.
+        """
         u = self.u
+        grupy: dict[str, dict[str, dict]] = {}
+        for nazwa, d in (*((n, x.definicja) for _, n, x in prace if x.do_kontroli), *potem):
+            grupy.setdefault(nazwa, {})[skrot_definicji(d)] = d
         zadania = {
-            p: Zadanie(p, tuple(x for _, _, x in prace), u.zakres.od, u.zakres.do, u.okna[0][0], u.ile_losowych, self.przepustka)
+            p: Zadanie(
+                p, tuple(x for _, _, x in prace), u.zakres.od, u.zakres.do, u.okna[0][0], u.ile_losowych, self.przepustka,
+                tuple(tuple(g.values()) for g in grupy.values()),
+            )
             for p in u.zakres.pary
         }  # fmt: skip
         pliki = {p: self._plik(z) for p, z in zadania.items()}
@@ -218,7 +262,7 @@ class Liczenie:
             gotowe |= self._policz(etap, prace, {p: zadania[p] for p in brak}, pliki, gotowe)
         nowe = {p: gotowe[p]["dane"] for p in zadania}
         if any(self.skroty.get(p, s) != s for p, s in nowe.items()):
-            raise CenySieZmienily("Ceny zmieniły się w trakcie badania. Uruchom je jeszcze raz.")
+            raise CenySieZmienily(CENY_INNE)
         self.skroty |= nowe
         return [{p: gotowe[p]["wyniki"][i] for p in zadania} for i in range(len(prace))]
 
@@ -252,7 +296,7 @@ class Liczenie:
                 wynik[p] = w
                 if f := pliki[p]:
                     zapisz_bajty(f, pickle.dumps(w))
-                if self.postep:
+                if self.postep and not self._zostalo_kontroli:
                     self.postep(etap, i + 1, len(zad))
             return wynik
         except BaseException as e:
@@ -275,24 +319,64 @@ class Liczenie:
             koszty=p.koszty.slownik(), dane=self.dane, ziarno=p.ziarno, opoznienie=p.opoznienie,
         )  # fmt: skip
 
-    def _po_kolei(self, zad: dict[str, Zadanie]):
+    def _po_kolei(self, zad: dict[str, Zadanie]) -> Iterator[tuple[str, dict]]:
+        """A pair is computed when the future guard has passed all its versions there."""
+        strategii = max((len(z.kontrole) for z in zad.values()), default=0)
+        definicje = (
+            d for z in zad.values() for d in (*(p.definicja for p in z.prace), *itertools.chain(*z.kontrole))
+        )
+        z_obok = any(wczytaj(d, ablacja=True).obok for d in definicje)
+        ile = naraz(self.pula, GB_Z_OBOK if z_obok else GB_NA_PROCES) if self.pula else 1
+        n = na_ile_czesci(len(zad) * strategii, ile) if strategii else 1
+        # Pair after pair, so that an interrupted study keeps the finished ones.
+        kolejka: deque[tuple[str, Kontrola | None]] = deque(
+            (p, Kontrola(p, g, z.do, (i, n))) for p, z in zad.items() for i in range(n) for g in z.kontrole
+        )
+        zostalo = Counter(p for p, _ in kolejka)
+        wszystkie = self._zostalo_kontroli = len(kolejka)
+        kolejka.extend((p, None) for p in zad if not zostalo[p])
+        for p, k, w in self._wykonaj(kolejka, zad, ile):
+            if k is None:
+                yield p, w
+                continue
+            if self.skroty.setdefault(p, w) != w:
+                raise CenySieZmienily(CENY_INNE)
+            zostalo[p] -= 1
+            if not zostalo[p]:
+                kolejka.appendleft((p, None))
+            self._zostalo_kontroli -= 1
+            if self.postep:
+                self.postep(STRAZNIK, wszystkie - self._zostalo_kontroli, wszystkie)
+
+    def _wykonaj(self, kolejka: deque[tuple[str, Kontrola | None]], zad: dict[str, Zadanie], ile: int):
+        """Does what is in the queue, at most `ile` tasks at once. The queue may grow on the way."""
+
         def sprawdz() -> None:
             if self.przerwij and self.przerwij():
                 raise Przerwane("Test przerwany.")
 
+        def co(p: str, k: Kontrola | None) -> tuple:
+            if k:
+                return skontroluj, self.zrodlo, k
+            z = zad[p]  # checked by now, so the process does not have to do it again
+            return policz, self.zrodlo, replace(z, prace=tuple(replace(x, straznik=False) for x in z.prace))
+
         if not self.pula:
-            for p, z in zad.items():
+            while kolejka:
                 sprawdz()
-                yield p, policz(self.zrodlo, z)
+                p, k = kolejka.popleft()
+                f, *a = co(p, k)
+                yield p, k, f(*a)
             return
-        w_toku = {self.pula.submit(policz, self.zrodlo, z): p for p, z in zad.items()}
+        w_toku: dict[Future, tuple[str, Kontrola | None]] = {}
         try:
-            trwa = set(w_toku)
-            while trwa:
+            while kolejka or w_toku:
                 sprawdz()
-                gotowe, trwa = wait(trwa, timeout=0.5, return_when=FIRST_COMPLETED)
-                for f in gotowe:
-                    yield w_toku[f], f.result()
+                while kolejka and len(w_toku) < ile:
+                    p, k = kolejka.popleft()
+                    w_toku[self.pula.submit(*co(p, k))] = p, k
+                for f in wait(w_toku, timeout=0.5, return_when=FIRST_COMPLETED).done:
+                    yield *w_toku.pop(f), f.result()
         finally:
             for f in w_toku:
                 f.cancel()
@@ -380,14 +464,14 @@ def zbadaj(
     """
     if len({b.nazwa for b in badane}) != len(badane):
         raise ValueError("Każda strategia musi mieć inną nazwę.")
-    for b in badane if u.wklad else ():
-        for d in b.warianty:  # a version that cannot be built has to fail before anything is counted
-            for bez in (bez_klocka(d, *k) for k in klocki(d)):
-                wczytaj(bez or d, ablacja=True)
+    bez = [(b.nazwa, d) for b in badane for d in wersje_bez(b).values()] if u.wklad else []
+    for _, d in bez:  # a version that cannot be built has to fail before anything is counted
+        wczytaj(d, ablacja=True)
     gdzie = [(i, v) for i, b in enumerate(badane) for v in range(len(b.warianty))]
     surowe = licz(
         "warianty",
         [("wariant", badane[i].nazwa, Praca("przebieg", badane[i].warianty[v], u.koszty, u.straznik)) for i, v in gdzie],
+        bez if u.straznik else (),
     )  # fmt: skip
     tabele: dict[int, list[dict]] = {i: [] for i in range(len(badane))}
     for (i, _), w in zip(gdzie, surowe, strict=True):
@@ -470,7 +554,7 @@ def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tu
         if bez is not None:
             # Variants that differ only in the removed block leave the same rest: counted once.
             s = skrot_definicji(bez)
-            yield ("bez", s), "ablacja", Praca("przebieg", bez, u.koszty, u.straznik)
+            yield ("bez", s), "ablacja", Praca("przebieg", bez, u.koszty, False)  # checked with the variants
             yield ("bez0", s), "koszty", Praca("przebieg", bez, Koszty.zero(u.koszty.wykres), False)
         elif d["kontekst"]:
             yield ("kontekst", v), "losowe", Praca("kontekst", d, u.koszty, wejscia=wejscia, ziarno=u.ziarno)

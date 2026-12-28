@@ -26,6 +26,10 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
 | D21 | Obok godzin wejścia ma być wybór dni tygodnia | wiadomość z 28.12.2026 |
 | D22 | Zasady wspólne trzech wcześniejszych programów właściciela (praca z modelem, kontekst i pamięć, rozwój, wydania, aktualizacje) obowiązują też tutaj | wiadomość z 28.12.2026 |
+| D23 | SL i TP mogą mieć najmniejszą i największą wartość liczbową, w najbliższym wydaniu (1.2.1) | wiadomość z 28.12.2026 |
+| D24 | Kilka najpopularniejszych modeli ICT do testowania, w wydaniu po 1.2.1, żeby go nie opóźniać | wiadomość z 28.12.2026 |
+| D25 | Automatyczne testowanie wielu konfiguracji przy jak najmniejszej liczbie kliknięć | wiadomość z 28.12.2026 |
+| D26 | W tworzeniu programu wszystko, co może iść równolegle, idzie równolegle, bez żadnej utraty jakości | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -189,3 +193,11 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T78** (28.12.2026) Program sprawdza wydania na GitHubie, pobiera nową wersję w tle i instaluje ją przy zamknięciu albo na kliknięcie. Wersja w jednym pliku tylko daje link. | samo powiadomienie z linkiem; instalacja bez pytania w trakcie pracy | Tak działają wszystkie trzy wcześniejsze programy (D22). Trwającego testu nic nie przerywa, a sprawdzanie da się wyłączyć. | `web/aktualizacja.py`
 
 **T79** (28.12.2026) Instalator rozpakowuje nową wersję obok starej i podmienia je dopiero na końcu, a gdy się nie uda, przywraca starą. | kasować starą wersję i rozpakowywać w jej miejsce, jak do 1.1.0 | Przy aktualizacji w tle nikt nie widzi, że trwa instalacja, i może wyłączyć komputer. Kosztem jest chwilowo dwa razy więcej miejsca na dysku. Zostaje ułamek sekundy między zmianami nazwy: po zaniku prądu właśnie wtedy program trzeba zainstalować jeszcze raz, a dane są całe. | `wydanie/instalator.nsi`
+
+**T80** (28.12.2026) Strażnik przyszłości przycina gotowe świece, zegar i szczyty bez minut szerokiego spreadu, zamiast liczyć je od nowa przy każdym ucięciu. Trzy ucięcia i trzy dotknięcia każdej wersji nadal powstają z surowych minut. | wszystko z surowych minut, jak do 1.2.0; zapamiętywanie, co już przeszło kontrolę | Składanie świec zajmowało większość czasu testu, a zamknięta świeca nie zależy od późniejszych minut. Zapamiętywanie właściciel odłożył: wybrał usprawnienia od 1 do 3. Wyniki wszystkich wersji strategii na sztucznych cenach są identyczne co do bitu. | `swiece.Gotowe`, `tests/klocki/test_wiedza.py`
+
+**T81** (28.12.2026) Wszystkie wersje strategii przechodzą kontrolę razem, także wersje bez klocka. Każda ma dokładnie te chwile, które miałaby sama: chwile mają stałą kolejność losową, a wersja bierze ze swoich pierwsze 24. Zastępuje krótszą kontrolę wersji bez klocka z T55. | osobna kontrola każdej wersji; najpierw chwile wylosowane już przez inne wersje | Wersje składają się z tych samych klocków, więc klocek liczy się w danej chwili raz. Wersje bez klocka są sprawdzane przed pierwszym wynikiem, a nie po nim, więc strategia z wiedzą z przyszłości nie pokaże żadnej liczby. Branie najpierw cudzych chwil odrzucił niezależny przegląd: zlecenia, które dokłada tylko jeden wariant, mogły nie być sprawdzone ani razu. | `przyszlosc.sprawdz`
+
+**T82** (28.12.2026) Kontrola dzieli się na części dla wszystkich rdzeni, a para jest liczona dopiero wtedy, gdy przeszły wszystkie jej części. Liczba procesów zależy też od pamięci komputera. | podział tylko na pary, jak do 1.2.0 | Przy jednej parze pracował jeden rdzeń. Zestaw sprawdzanych chwil nie zależy od liczby części, więc wynik jest ten sam na każdym komputerze. | `badanie.Liczenie`, `rownolegle.na_ile_czesci`
+
+**T83** (28.12.2026) Granice SL i TP są w pipsach i liczą się w chwili wejścia od prawdziwej ceny wejścia. Poziom spoza granic domyślnie przesuwa się na granicę, a na życzenie transakcji nie ma. Ryzyko 1R liczy się od przesuniętego SL. | granice liczone od poziomu z sygnału; samo pomijanie transakcji, jak w ustawieniu „Najbliższy dozwolony SL” klocków | Tylko od ceny wejścia granica jest prawdziwa: zlecenie, które czeka, ma inny SL niż w chwili sygnału. Sygnał, którego SL cena już przebiła, nie wraca do gry dzięki szerszemu SL. Przy kroczącym SL z klocka „najmniej” z przesuwaniem jest zabronione, bo zmieniłoby samo 1R. | `silnik/realizacja._wejscie`, `strategia._granice`

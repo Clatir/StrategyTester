@@ -158,12 +158,18 @@ def test_nazwy_plikow_gotowych_strategii_sa_rozne():
             {"kontekst": [{**PROSTA["kontekst"][0], "ustawienia": {"szybka": 0}}]},
             "definicja.kontekst.0.ustawienia.szybka",
         ),
-        ({"warianty": [{"sygnal.ustawienia.nie_ma": 1}]}, "definicja.warianty"),
-        ({"warianty": [{"sygnal": {}}]}, "definicja.warianty"),
+        ({"warianty": [{"sygnal.ustawienia.nie_ma": 1}]}, "definicja.warianty.0"),
+        ({"warianty": [{"sygnal": {}}]}, "definicja.warianty.0"),
         ({"warianty": "x"}, "definicja.warianty"),
         ({"sl": {"typ": "nie-ma"}}, "definicja.sl"),
+        ({"sl": {"typ": "sygnal", "min": 30, "max": 10}}, "definicja.sl"),
+        (
+            {"warianty": [{"dni": ["wt"]}, {"sl": {"typ": "sygnal", "min": 0}}, {"dni": ["sr"]}]},
+            "definicja.warianty.1",
+        ),
+        ({"warianty": [{"dni": ["wt"]}, {"dni": ["wt"]}]}, "definicja.warianty.1"),
         ({"dni": ["so"]}, "definicja.dni"),
-        ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty"),
+        ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty.0"),
     ],
 )
 def test_blad_strategii_wskazuje_pole(k, zmiana, pole):

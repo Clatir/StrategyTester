@@ -1,6 +1,7 @@
 """One simple strategy all the way from synthetic candles to the report."""
 
 import json
+import re
 from dataclasses import fields
 from pathlib import Path
 
@@ -184,6 +185,128 @@ def test_dni_wejscia_ograniczaja_transakcje():
     wszystkie = policz_pare(s, d, Koszty()).transakcje
     czesc = policz_pare(wczytaj({**s.slownik(), "dni": ["wt", "cz"]}), d, Koszty()).transakcje
     assert set(dzien_tygodnia(wszystkie.wejscie_t)) > {1, 3} == set(dzien_tygodnia(czesc.wejscie_t))
+
+
+def test_granice_sl_i_tp_w_definicji():
+    d = strategia("5.3-rsi-na-wsparciu").slownik()
+
+    def z(**x):
+        return wczytaj({**d, **x})
+
+    # Without bounds nothing is added, so older strategies keep their fingerprints.
+    assert z(sl={"typ": "sygnal", "min": None, "max": None, "poza": "pomin"}).slownik() == d
+    sl, tp = {"typ": "sygnal", "min": 10, "max": 30}, {"typ": "r", "razy": 2, "max": 62.5, "poza": "pomin"}
+    s = z(sl={**sl, "poza": "przesun"}, tp=tp)
+    assert (s.slownik()["sl"], s.slownik()["tp"]) == (sl, tp) and wczytaj(s.slownik()) == s
+    assert skrot_definicji(s.slownik()) != skrot_definicji(d)
+    opis = opisz(s)
+    assert (
+        "Gdy SL wypada bliżej niż 10 albo dalej niż 30 pipsów od wejścia, przesuwam go do tej granicy."
+        in opis
+    )
+    assert "Gdy TP wypada dalej niż 62,5 pipsów od wejścia, nie ma transakcji." in opis
+    assert "Gdy SL wypada bliżej niż 5 albo dalej niż 9 pipsów od wejścia, nie ma transakcji." in opisz(
+        z(sl={"typ": "atr", "razy": 1, "min": 5, "max": 9, "poza": "pomin"})
+    )
+    for zle in (
+        {"min": 0.5},
+        {"max": 5001},
+        {"min": 20, "max": 10},
+        {"min": True},
+        {"min": "5"},
+        {"min": 5, "poza": "x"},
+    ):
+        for nazwa in ("sl", "tp"):
+            with pytest.raises(ZlaStrategia, match=f"^{nazwa.upper()}: "):
+                z(
+                    **{
+                        nazwa: {"typ": "sygnal", **zle},
+                        **({"tp": {"typ": "r", "razy": 2, **zle}} if nazwa == "tp" else {}),
+                    }
+                )
+
+
+def test_granic_tp_nie_mozna_podac_bez_tp():
+    d = strategia("5.3-rsi-na-wsparciu").slownik()  # leaves when RSI is back at 50
+    for typ in ("sygnal", "kontekst"):
+        with pytest.raises(ZlaStrategia, match="nie ma czego ograniczać"):
+            wczytaj({**d, "tp": {"typ": typ, "min": 10}})
+    # The version without its signal is made by the program, so it has to be accepted.
+    assert wczytaj({**d, "tp": {"typ": "sygnal", "min": 10}}, ablacja=True).tp["min"] == 10
+
+
+def test_opis_granic_nie_obiecuje_za_duzo():
+    """A bound stands in a sentence of its own, and a target from the chart does not follow a moved stop."""
+
+    def opis(nazwa, **x):
+        return opisz(wczytaj({**strategia(nazwa).slownik(), **x}))
+
+    sl = {"sl": {"typ": "sygnal", "min": 40}}
+    zostaje = "TP z wykresu zostaje wtedy na swoim miejscu, więc stosunek zysku do ryzyka może być inny niż w opisie."
+    ile = 0
+    for p in STRATEGIE.glob("*.*-*.json"):
+        s = strategia(p.stem)
+        tp = s.sygnal.klocek.opis_poziomu("tp", s.sygnal.ustawienia)
+        if s.tp["typ"] != "sygnal" or tp.startswith("brak"):
+            continue
+        z_wykresu = not re.match(r"[\d.]+ ?(× ryzyko|R)", tp)
+        assert (zostaje in opis(p.stem, **sl)) == z_wykresu, p.stem
+        ile += z_wykresu
+    assert ile > 3
+    assert zostaje not in opis(
+        "9.4-ict-kierunek-dnia-i-cel", sl={"typ": "sygnal", "max": 40, "poza": "pomin"}
+    )
+    assert zostaje not in opis("9.4-ict-kierunek-dnia-i-cel", **sl, tp={"typ": "r", "razy": 2})
+    okragle = opis("7.11-okragle-poziomy", tp={"typ": "sygnal", "max": 40})
+    assert (
+        "zamykam pozycję." in okragle
+        and "Gdy TP wypada dalej niż 40 pipsów od wejścia, przesuwam go do tej granicy." in okragle
+    )
+
+
+def test_najmniejszy_sl_nie_udaje_zmiany_przy_kroczacym_sl():
+    """The trailing stop starts where the signal put it, so a wider one would change nothing but the R."""
+    sl = {"typ": "sygnal", "min": 100}
+    d = strategia("8.2-supertrend").slownik()
+    for typ in (sl, {"typ": "atr", "razy": 2, "min": 100}):
+        with pytest.raises(ZlaStrategia, match=r"^SL: .*kroczący SL"):
+            wczytaj({**d, "sl": typ})
+    for dobre in (
+        {"sl": {**sl, "poza": "pomin"}}, {"sl": {"typ": "sygnal", "max": 100}},
+        {"sl": sl, "tp": {"typ": "r", "razy": 2}},
+    ):  # fmt: skip
+        wczytaj({**d, **dobre})
+    assert wczytaj({**d, "sl": sl}, ablacja=True).sl == sl
+    c = strategia("7.12-pierwsze-cofniecie").slownik()
+    wczytaj({**c, "sl": sl})
+    with pytest.raises(ZlaStrategia, match="kroczący SL"):
+        wczytaj(
+            {
+                **c,
+                "sl": sl,
+                "sygnal": {**c["sygnal"], "ustawienia": {**c["sygnal"]["ustawienia"], "kroczacy": 5}},
+            }
+        )
+
+
+def test_granice_dzialaja_w_calej_drodze():
+    s, d = strategia("5.3-rsi-na-wsparciu"), bladzenie(OD, 400, 3, krok=0.0002)
+
+    def odleglosci(**x):
+        w = policz_pare(wczytaj({**s.slownik(), **x}), d, Koszty()).transakcje
+        return w, w.kier * (w.wejscie - w.sl) / d.pip, w.kier * (w.tp1 - w.wejscie) / d.pip
+
+    bez, sl, _ = odleglosci()
+    dol, gora = np.percentile(sl, [30, 70]).round(1).tolist()
+    granice = {"min": dol, "max": gora}
+    r2 = {"typ": "r", "razy": 2}
+    w, sl, tp = odleglosci(sl={"typ": "sygnal", **granice}, tp={**r2, "max": 2 * gora - 5})
+    assert len(w) > 0.7 * len(bez) and sl.min() == pytest.approx(dol) and sl.max() == pytest.approx(gora)
+    assert tp.max() == pytest.approx(2 * gora - 5) and tp.min() == pytest.approx(2 * dol)
+    w, sl, _ = odleglosci(sl={"typ": "sygnal", **granice, "poza": "pomin"})
+    assert 0 < len(w) < len(bez) and dol - 1e-6 <= sl.min() and sl.max() <= gora + 1e-6
+    assert w.odrzucone["SL lub TP poza granicami"] > 0
+    assert not np.isin(sl.round(6), [dol, gora]).any()
 
 
 def test_klocki_nie_maja_pamieci_miedzy_wywolaniami():

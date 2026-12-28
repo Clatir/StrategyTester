@@ -55,11 +55,24 @@ def pelna(d: object, warianty: list | None = None) -> tuple[dict, Badana]:
     _sprawdz_warianty(d, zmiany)
     try:
         b = rozwin(d, zmiany)
-    except ValueError as e:  # the shape is checked above, so what is left was written for the user
-        raise ZlePole(str(e), "definicja.warianty") from e
-    except (KeyError, TypeError, IndexError, AttributeError) as e:
-        raise ZlePole("Wariant zmienia ustawienie, którego ta strategia nie ma.", "definicja.warianty") from e
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        # The shape is checked above, so what is left of the ValueErrors was written for the user.
+        tekst = (
+            str(e)
+            if isinstance(e, ValueError)
+            else "Wariant zmienia ustawienie, którego ta strategia nie ma."
+        )
+        raise ZlePole(tekst, f"definicja.warianty.{_pierwszy_zly(d, zmiany)}") from e
     return {**s.slownik(), "warianty": d.get("warianty") or []}, b
+
+
+def _pierwszy_zly(d: dict, zmiany: list[dict]) -> int:
+    for i in range(len(zmiany) - 1):
+        try:
+            rozwin(d, zmiany[: i + 1])
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            return i
+    return len(zmiany) - 1
 
 
 def _sprawdz_warianty(d: dict, zmiany: object) -> None:

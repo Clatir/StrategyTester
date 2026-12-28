@@ -13,7 +13,7 @@ from tester import badanie, czas, sciezki
 from tester.czas import DOBA, tekst_ny, z_ny
 from tester.klocki import REJESTR
 from tester.klocki.narzedzia import atr
-from tester.przyszlosc import sprawdz
+from tester.przyszlosc import sprawdz, wersje
 from tester.silnik import Koszty, Tasma, Zlecenia, symuluj
 from tester.silnik.stale import CENA, DYSTANS
 from tester.strategia import Rynek, opisz, wczytaj, zbuduj
@@ -503,7 +503,7 @@ def test_straznik_przyszlosci_przepuszcza_strategie(nazwa):
     s, r = wczytaj(d), Rynek(m)
     plan = zbuduj(s, r)
     assert len(plan.zlecenia) > 3
-    sprawdz(lambda x: zbuduj(s, Rynek(x)), m, plan, szybko=lambda t: zbuduj(s, r.do(t)), kroki=s.kroki)
+    sprawdz(wersje([s], r), r)
 
 
 @pytest.mark.parametrize("nazwa", STRATEGIE[:2])

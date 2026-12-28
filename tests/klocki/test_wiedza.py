@@ -1,12 +1,15 @@
 """Known_at of every block, checked at every candle close: nothing appears late, changes or vanishes."""
 
+from dataclasses import fields, replace
+
 import numpy as np
 import pytest
 from pomoc import bladzenie, z_makro, z_sasiadami, zdarzenia
 from test_harmoniczne import OD
 
 from tester.klocki import REJESTR
-from tester.swiece import zloz
+from tester.przyszlosc import DOTYKI, _z_dotykiem
+from tester.swiece import Gotowe, zloz
 
 WARIANTY = [
     *((k, {}) for k in REJESTR),
@@ -67,6 +70,67 @@ def test_kazde_zdarzenie_jest_znane_na_czas_i_nie_zmienia_sie(dane, klocek, p):
             n = len(b.znane)
             for x in ("znane", "long", "short", "sl_long", "sl_short"):
                 assert np.array_equal(getattr(a, x)[:n], getattr(b, x), equal_nan=x.startswith("sl"))
+
+
+@pytest.fixture(scope="module")
+def dziurawe(dane):
+    """Real data: minutes are missing, also many in a row, and every pair misses others and starts elsewhere."""
+
+    def dziury(d, ziarno, poczatek):
+        g, n = np.random.default_rng(ziarno), len(d)
+        zostaje = g.random(n) > 0.05
+        for i in g.integers(0, n, 25):
+            zostaje[i : i + int(g.integers(5, 900))] = False
+        zostaje[:poczatek] = False
+        ceny = {k: getattr(d, k)[zostaje] for k in ("t", "o", "h", "l", "c", "zakaz")}
+        return replace(d, **ceny, wiedza_od=int(ceny["t"][0]))  # in the middle of a candle
+
+    obok = tuple(dziury(x, 5 + i, 700 * i + 90) for i, x in enumerate(dane.obok))
+    return replace(dziury(dane, 4, 137), obok=obok)
+
+
+@pytest.mark.parametrize("interwal", ["H1", "H4"])
+@pytest.mark.parametrize(("klocek", "p"), WARIANTY, ids=lambda x: x if isinstance(x, str) else str(len(x)))
+def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dziurawe, klocek, p, interwal):
+    """The guard cuts what it has ready. The result has to be the same as from raw minutes, to the last bit."""
+    dane = dziurawe
+    k, gotowe, g = REJESTR[klocek], Gotowe(dane), np.random.default_rng(2)
+    p = k.ustawienia(p)
+    zamkniecia = zloz(dane, interwal).znane
+    # The made-up minute closes its candle, which must not be taken from the ready ones.
+    koncowe = np.intersect1d(zamkniecia - 60, dane.t)
+    for t in (
+        *g.choice(dane.t[2000:], 5),
+        *g.choice(zamkniecia[40:], 4),
+        int(zamkniecia[0]),
+        int(dane.t[0]) + 60,
+        *koncowe[g.integers(20, len(koncowe), 3)],
+    ):
+        surowe, szybkie = dane.do(int(t)), gotowe.do(int(t))
+        pary = [(surowe, szybkie)]
+        for gleboko, wraca in DOTYKI:  # one minute more, which the whole data do not have
+            cena = float(surowe.c[-1]) * 0.999
+            pary.append(tuple(_z_dotykiem(d, int(t), cena, 1, gleboko, wraca) for d in (surowe, szybkie)))
+        for a, b in pary:
+            x, y = (zdarzenia(k, zloz(d, interwal), d, p) for d in (a, b))
+            for f in fields(x):
+                u, v = getattr(x, f.name), getattr(y, f.name)
+                if isinstance(u, np.ndarray):
+                    assert np.array_equal(u, v, equal_nan=u.dtype.kind == "f"), (klocek, t, f.name)
+                else:
+                    assert u == v, (klocek, t, f.name)
+    # Whoever wrote into a ready array would change every later cut.
+    swieze = Gotowe(dane)
+    d = swieze.do(int(zamkniecia[50]))
+    zdarzenia(k, zloz(d, interwal), d, p)
+    for klucz, w in swieze._pamiec.items():
+        stare = gotowe._pamiec[klucz]
+        u, v = (
+            x if isinstance(x, tuple) else tuple(getattr(x, f.name) for f in fields(x)) for x in (w, stare)
+        )
+        assert all(
+            np.array_equal(a, b, equal_nan=np.asarray(a).dtype.kind == "f") for a, b in zip(u, v, strict=True)
+        )
 
 
 def test_probka_ma_zdarzenia_kazdego_klocka(dane):

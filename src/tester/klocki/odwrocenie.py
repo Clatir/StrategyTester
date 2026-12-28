@@ -660,7 +660,7 @@ zarejestruj(Klocek(
         Parametr("kroczacy", "Kroczący SL za dołkiem z ostatnich", 0, 0, 200, jednostka="świec",
                  podpowiedz="Większa wartość: SL podąża wolniej; 0 wyłącza."),
     ),
-    cofniecie, _cofniecie_opis, cofniecie_wyjscia,
+    cofniecie, _cofniecie_opis, cofniecie_wyjscia, kroczacy=lambda p: p["kroczacy"] > 0,
     opis_sl="za dołkiem cofnięcia (dla short za szczytem)",
     opis_tp=_cofniecie_tp,
 ))  # fmt: skip

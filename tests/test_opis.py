@@ -2,6 +2,7 @@
 
 import json
 
+import numpy as np
 import pytest
 from pomoc import bladzenie, z_sasiadami
 
@@ -9,7 +10,8 @@ from tester import sciezki
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.klocki.narzedzia import ZA_BLISKO
-from tester.strategia import Rynek, opisz, wczytaj, zbuduj
+from tester.silnik.stale import CENA
+from tester.strategia import Rynek, ZlaStrategia, opisz, wczytaj, zbuduj
 
 SYGNALY = [k for k in REJESTR.values() if "sygnal" in k.role]
 
@@ -35,6 +37,37 @@ def test_wlasny_tp_wylacza_wyjscia_klocka_takze_w_opisie(klocek, rynek):
     s = wczytaj(definicja(klocek, {"typ": "r", "razy": 2}))
     assert not len(zbuduj(s, rynek).wyjscia.znane)
     assert not any(x in opisz(s) for x in ("idzie za", "przesuwam", "wychodzę,", "wychodzę o"))
+
+
+@pytest.mark.parametrize("klocek", [k for k in SYGNALY if k.wyjscia], ids=lambda k: k.id)
+def test_klocek_mowi_ze_jego_sl_od_poczatku_idzie_za_cena(klocek, rynek):
+    """Found from what the block really does, so that a new block cannot forget to say it."""
+    for ust in ({}, {"kroczacy": 3}) if klocek.id == "cofniecie" else ({},):
+        p, s = klocek.ustawienia(ust), rynek.swiece("H1")
+        z, w = klocek.zdarzenia(s, rynek.m1, p), klocek.wyjscia(s, p)
+        od_razu = False
+        if len(z) and len(w.znane) and (z.sl_typ == CENA).all():
+            j = np.searchsorted(w.znane, z.znane, side="right") - 1
+            start = np.where(z.kier > 0, w.sl_long[j], w.sl_short[j])
+            od_razu = np.mean(z.kier * (start - z.sl) > -1e-9) > 0.5
+        assert od_razu == bool(klocek.kroczacy and klocek.kroczacy(p)), ust
+
+
+@pytest.mark.parametrize("klocek", SYGNALY, ids=lambda k: k.id)
+def test_opis_mowi_brak_wtedy_gdy_sygnal_nie_ma_tp(klocek, rynek):
+    """Bounds of TP are refused by this word."""
+    for p in (
+        {},
+        *({q.klucz: o} for q in klocek.parametry if isinstance(q.domyslna, str) for o, _ in q.opcje),
+    ):
+        try:
+            s = wczytaj(definicja(klocek, {"typ": "sygnal"}, **p))
+        except ZlaStrategia:  # settings that contradict each other
+            continue
+        z = zbuduj(s, rynek).zlecenia
+        if len(z):
+            brak = klocek.opis_poziomu("tp", s.sygnal.ustawienia).startswith("brak")
+            assert brak == np.isnan(z.tp1).all(), p
 
 
 @pytest.mark.parametrize("klocek", [k for k in SYGNALY if any(p.klucz == "min_sl" for p in k.parametry)], ids=lambda k: k.id)  # fmt: skip

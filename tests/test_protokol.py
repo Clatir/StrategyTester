@@ -14,7 +14,8 @@ from tester.dane.magazyn import BrakDanych
 from tester.klocki import REJESTR
 from tester.licznik import BezLicznika, licznik_programu
 from tester.przyszlosc import CzytaPrzyszlosc
-from tester.sejf import SEJF_OD, SejfZamkniety, sejf_programu
+from tester.sejf import SEJF_OD, SejfZamkniety, sejf_programu, skrot_definicji
+from tester.strategia import bez_klocka, klocki
 from tester.wersja import wersja_metody
 
 STRATEGIE = Path(__file__).parent.parent / "strategie"
@@ -217,14 +218,13 @@ def test_straznik_osobno_przed_badaniem(plan, tmp_path, monkeypatch, capsys):
         assert uzyty.pop() == ma_sprawdzac
 
 
-def test_wersja_z_samych_sprawdzonych_klockow_ma_krotsza_kontrole():
+def test_straznik_osobno_obejmuje_wszystko_co_badanie_moze_policzyc():
     p = protokol.wczytaj(STRATEGIE)
-    pelne, krotkie = cli._do_sprawdzenia(p)
-    assert len(pelne) >= sum(len(b.warianty) for b in p.badane) and not set(pelne) & set(krotkie)
-    znane = {json.dumps(x, sort_keys=True) for d in pelne.values() for x in cli._warunki(d)}
-    assert len(krotkie) > 50 and all(
-        json.dumps(x, sort_keys=True) in znane for d in krotkie.values() for x in cli._warunki(d)
-    )
+    w = cli._do_sprawdzenia(p)
+    assert list(w) == [b.nazwa for b in p.badane]
+    for b in p.badane:
+        bez = [bez_klocka(d, *k) for d in b.warianty for k in klocki(d)]
+        assert set(w[b.nazwa]) == {skrot_definicji(d) for d in (*b.warianty, *bez) if d}
 
 
 def test_straznik_osobno_lapie_oszusta(plan, tmp_path, monkeypatch):

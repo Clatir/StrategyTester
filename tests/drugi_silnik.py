@@ -34,6 +34,7 @@ TP_PRZED = "TP przed wejściem"
 CENA_ZA = "cena za SL lub TP"
 WYJSCIE_SPELNIONE = "warunek wyjścia już spełniony"
 JUZ_OTWARTA = "pozycja już otwarta"
+POZA_GRANICAMI = "SL lub TP poza granicami"
 POWODY_ODRZUCENIA = (
     WYGASLO,
     UNIEWAZNIONE,
@@ -42,6 +43,7 @@ POWODY_ODRZUCENIA = (
     CENA_ZA,
     WYJSCIE_SPELNIONE,
     JUZ_OTWARTA,
+    POZA_GRANICAMI,
 )
 
 
@@ -255,6 +257,15 @@ def _poziom_tp(typ, wartosc, cena_wejscia, kier, ryzyko):
     return cena_wejscia + kier * wartosc * ryzyko
 
 
+def _przekroczona_granica(odleglosc, najmniejsza, najwieksza):
+    """Zwraca granicę, poza którą leży odległość, albo None."""
+    if najmniejsza is not None and odleglosc - najmniejsza < -TOLERANCJA:
+        return najmniejsza
+    if najwieksza is not None and odleglosc - najwieksza > TOLERANCJA:
+        return najwieksza
+    return None
+
+
 # --- wejście ---
 
 
@@ -302,7 +313,20 @@ def _sprawdz_warunki(numer, zlecenie, i, m, cena, stany):
     kier = zlecenie["kier"]
     otwarcie = m.wyjscie[kier][0]
 
-    sl = zlecenie["sl"] if zlecenie["sl_typ"] == "cena" else cena - kier * zlecenie["sl"]
+    sl_na_wykresie = zlecenie["sl_typ"] == "cena"
+    sl = zlecenie["sl"] if sl_na_wykresie else cena - kier * zlecenie["sl"]
+    # A level that has already failed must not come back to life through a wider stop.
+    if sl_na_wykresie and _za_sl(kier, otwarcie, cena, sl):
+        return CENA_ZA
+    granica = _przekroczona_granica(kier * (cena - sl), zlecenie.get("sl_min"), zlecenie.get("sl_max"))
+    if granica is not None:
+        if zlecenie.get("sl_pomin", False):
+            return POZA_GRANICAMI
+        sl = cena - kier * granica
+        # The other side of the market is a whole spread away from the entry price in every minute.
+        if granica <= 2 * m.pol_spreadu + 1e-9:
+            return CENA_ZA
+    # Checked again, because a stop pulled closer can end up inside the spread.
     if _za_sl(kier, otwarcie, cena, sl):
         return CENA_ZA
 
@@ -313,6 +337,19 @@ def _sprawdz_warunki(numer, zlecenie, i, m, cena, stany):
         return CENA_ZA
     if tp1 is not None and tp2 is not None and _dotyka_straty(kier, tp2, tp1):
         return CENA_ZA
+
+    tp_min, tp_max = zlecenie.get("tp_min"), zlecenie.get("tp_max")
+    granica1 = None if tp1 is None else _przekroczona_granica(kier * (tp1 - cena), tp_min, tp_max)
+    granica2 = None if tp2 is None else _przekroczona_granica(kier * (tp2 - cena), tp_min, tp_max)
+    if zlecenie.get("tp_pomin", False) and (granica1 is not None or granica2 is not None):
+        return POZA_GRANICAMI
+    if granica1 is not None:
+        tp1 = cena + kier * granica1
+    if granica2 is not None:
+        tp2 = cena + kier * granica2
+    # Both targets can land on the same limit; then there is nothing left to split.
+    if tp2 is not None and _dotyka_straty(kier, tp2, tp1):
+        tp2 = None
 
     warunek_wyjscia, kroczacy = stany.w_chwili(m.t, kier)
     if warunek_wyjscia:

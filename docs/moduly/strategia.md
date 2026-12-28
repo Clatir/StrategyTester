@@ -13,6 +13,7 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
 5. **Unieważnienie** sygnału albo użytego potwierdzenia przed wejściem kasuje zlecenie.
 6. **Dotknięcie poziomu bez potwierdzeń:** zlecenie limit leży na poziomie od minuty dotknięcia, a kontekst musi być znany na początku tej minuty. Z potwierdzeniami: wejście rynkowe po ostatnim z nich.
 7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu. TP „kontekst” znaczy: bez TP, pozycja kończy się, gdy przestaje trwać którykolwiek kontekst w jej kierunku (strefa kontekstu się tu nie liczy).
+   Oba mogą mieć granice: `min`, `max` w pipsach od ceny wejścia i `poza` („pomin” = bez transakcji, brak = przesunięcie do granicy). Reguły są w `docs/moduly/silnik.md`. Zapis bez granic nie zmienia odcisku. Granice TP są błędem, gdy strategia nie ma TP; poznajemy to po opisie klocka, który zaczyna się od „brak”. „Najmniej” dla SL z przesunięciem jest błędem przy klocku z `kroczacy`: jego kroczący SL od pierwszej minuty stoi tam, gdzie SL z sygnału, więc zmieniłoby się tylko 1R, a nie transakcje. Czy klocek ma to pole, pilnuje `test_opis.py`, który patrzy na prawdziwe poziomy.
 8. **Trzymanie** (`trzymanie`: dni, weekend) jest w pliku tylko wtedy, gdy różni się od domyślnego (5 dni, zamknięcie w piątek). Tak samo dni wejścia (`dni`: nd, pn, wt, sr, cz, pt; brak pola = wszystkie) i ustawienie klocka z `dodany=True`: gdy ma wartość domyślną, znika z pełnej definicji. Dzięki temu odciski dawnych strategii się nie zmieniły.
 
 ## Ceny innych par
@@ -23,6 +24,10 @@ Klocek, który porównuje pary, ma w rejestrze `obok` z listą par. Świece sąs
 
 ## Strażnik przyszłości
 Przed każdym wynikiem strategia jest budowana jeszcze raz na danych uciętych w wielu chwilach: po 24 z każdego źródła (zlecenia, poznanie i unieważnienie zdarzeń, zmiany wyjść, losowe minuty) i po 48 kolejnych zamknięć świec każdego użytego interwału (dla H4 i D także co godzinę), żeby złapać sygnały kasowane wstecz. Wszystko, co miało być wtedy znane, musi wyjść identycznie, inaczej `CzytaPrzyszlosc` i nie ma wyniku. Dla zleceń na poziomie minuta dotknięcia jest zastępowana trzema sztucznymi (wraca nad poziom, zamyka się za nim, przebija go o 2%): zlecenie musi istnieć w każdej.
+
+Wersje jednej strategii idą przez strażnika razem (`Wersja`, `wersje`), bo dzielą klocki (T81). Zestaw chwil wersji nie może zależeć od innych wersji. Dlatego każda chwila ma stałą kolejność losową (`_kolejnosc`), a wersja bierze ze swoich 24 pierwsze; wspólne zdarzenia trafiają się wtedy razem. Gdy wersja brała najpierw chwile innych, zlecenia, które dokładał tylko wariant, nie były sprawdzane ani razu. `czesc=(i, n)` robi co n-te sprawdzenie; zestaw chwil jest zawsze ten sam.
+
+Ucięcia nie składają świec od nowa (T80). `Rynek.do()` podpina do uciętych minut `DaneM1.skrot`, a `zloz`, `po_minutach` i `po_swiecach` biorą z niego początek gotowych tablic. Wolno tam trzymać tylko to, czego późniejsze minuty nie zmienią: zamkniętą świecę, godzinę minuty, szczyt jednej świecy. Średnia, ATR ani swing tam nie trafiają. Sztuczną minutę dotknięcia skrót dolicza z surowych danych. `DaneM1.do()` skrótu nie ma i tak powstają trzy ucięcia i trzy dotknięcia każdej wersji. Zgodność obu dróg sprawdza `tests/klocki/test_wiedza.py` dla każdego klocka.
 
 Strażnik jest próbką, więc każdy klocek ma też test na każdym zamknięciu świecy: `tests/klocki/test_wiedza.py`. Klocki nie mogą trzymać pamięci między wywołaniami (test w `test_droga.py`), bo strażnik by tego nie zobaczył.
 
@@ -35,4 +40,4 @@ Historia sejfu ma taką samą ochronę jak licznik (`historia.py`). Zamrożenie,
 
 ## Pułapki
 - Wskaźnik musi dawać tę samą wartość niezależnie od tego, gdzie kończą się dane. Sumy kroczące z odejmowaniem gromadzą błąd i strażnik je odrzuci.
-- `Rynek` pamięta świece i zdarzenia jednej pary. Nie zmieniaj tablic, które zwraca.
+- `Rynek` pamięta świece i zdarzenia jednej pary. Nie zmieniaj tablic, które zwraca: przy strażniku są to początki tablic wspólnych dla wszystkich ucięć.

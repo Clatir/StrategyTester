@@ -51,6 +51,23 @@ def swiat(ziarno):
         sl_typ, np.where(sl_typ == 0, np.round(baza - kier * odl, 5), odl), tp_typ,
         np.where(ma1, tp1, np.nan), np.where(ma1 & ma2, dalej, np.nan), np.where(ma2, 0.5, 1.0), (g.random(n) < 0.5).astype(int),
     )  # fmt: skip
+    if ziarno % 4:  # every fourth world stays without bounds
+        dol, gora = (
+            np.where(g.random((2, n)) < 0.4, g.choice([0.0006, 0.0012, 0.0025], (2, n)), 0),
+            np.full((2, n), np.inf),
+        )
+        ma = g.random((2, n)) < 0.4
+        gora[ma] = (np.maximum(dol, 0.0002) + g.choice([0, 0.0004, 0.002], (2, n)))[ma]
+        pomin = (g.random((2, n)) < 0.3).astype(int)
+        z = replace(
+            z,
+            sl_min=dol[0],
+            sl_max=gora[0],
+            tp_min=dol[1],
+            tp_max=gora[1],
+            sl_pomin=pomin[0],
+            tp_pomin=pomin[1],
+        )
     h1 = zloz(d, "H1")
     wyj = Wyjscia.brak()
     if ziarno % 3:
@@ -78,6 +95,9 @@ def drugim(d, z, w, godziny, dni, k, trzymanie):
             limit=brak(z.limit[a]), sl_typ=("cena", "dystans")[z.sl_typ[a]], sl=float(z.sl[a]),
             tp_typ=("cena", "dystans", "r")[z.tp_typ[a]], tp1=brak(z.tp1[a]), tp2=brak(z.tp2[a]),
             udzial1=float(z.udzial1[a]), na_zero=bool(z.na_zero[a]),
+            sl_min=float(z.sl_min[a]) or None, sl_max=None if np.isinf(z.sl_max[a]) else float(z.sl_max[a]),
+            tp_min=float(z.tp_min[a]) or None, tp_max=None if np.isinf(z.tp_max[a]) else float(z.tp_max[a]),
+            sl_pomin=bool(z.sl_pomin[a]), tp_pomin=bool(z.tp_pomin[a]),
         )
         for a in range(len(z))
     ]  # fmt: skip
@@ -117,6 +137,7 @@ def test_oba_silniki_daja_te_sama_liste_transakcji(ziarno):
 def test_probka_obejmuje_wszystkie_przypadki():
     """Agreement means nothing if the sample never reached a rule."""
     powody, odrzucone, luki, czesciowe, ile, odwrocenia, na_zero = set(), {}, 0, 0, 0, 0, 0
+    na_granicy = np.zeros(4, int)
     for ziarno in range(24):
         d, z, wyj, godziny, dni, trzymanie, k = swiat(ziarno)
         w = symuluj(Tasma.z(d), z, k, wyj, godziny, dni=dni, trzymanie=trzymanie)
@@ -126,8 +147,15 @@ def test_probka_obejmuje_wszystkie_przypadki():
             - set(zip(bez.zlecenie, bez.wyjscie_t, strict=True))
         )
         powody |= {w.powod_tekst(i) for i in range(len(w))}
+        a, k_ = w.zlecenie, w.kier
+        for i, (odleglosc, granica) in enumerate((
+            (k_ * (w.wejscie - w.sl), z.sl_min[a]), (k_ * (w.wejscie - w.sl), z.sl_max[a]),
+            (k_ * (w.tp1 - w.wejscie), z.tp_min[a]), (k_ * (w.tp1 - w.wejscie), z.tp_max[a]),
+        )):  # fmt: skip
+            na_granicy[i] += (np.isclose(odleglosc, granica, atol=1e-12) & (granica > 0)).sum()
         odrzucone = {p: odrzucone.get(p, 0) + n for p, n in w.odrzucone.items()}
         luki, czesciowe, ile = luki + w.przez_luke.sum(), czesciowe + (w.wyjscie1_t > 0).sum(), ile + len(w)
         odwrocenia += np.isin(w.wejscie_t[1:], w.wyjscie_t[:-1]).sum()
     assert powody == {"SL", "SL kroczący", "TP", "weekend", "czas", "sygnał wyjścia"} and na_zero > 20
+    assert na_granicy.min() > 20, na_granicy
     assert min(odrzucone.values()) > 5 and luki > 5 and czesciowe > 20 and ile > 500 and odwrocenia > 2

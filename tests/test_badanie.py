@@ -2,6 +2,7 @@
 
 import itertools
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,10 +14,14 @@ from tester import badanie, ocena
 from tester import statystyka as st
 from tester.badanie import Liczenie, Ustawienia, okna_lat, rozwin, sklej, wybierz, zbadaj
 from tester.czas import z_ny
+from tester.klocki import REJESTR
 from tester.licznik import Licznik
+from tester.pracownik import policz, skontroluj
 from tester.przebieg import Zakres
+from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import skrot_definicji
 from tester.strategia import DO_PIATKU, ZlaStrategia, wczytaj
+from tester.wersja import wersja_metody
 
 OD, DO = z_ny("2018-01-07 17:00"), z_ny("2020-01-05 17:00")
 STRATEGIE = Path(__file__).parent.parent / "strategie"
@@ -261,6 +266,122 @@ def test_godzina_o_innej_zmiennosci_nie_wygrywa_szczesciem():
     los = [{"suma": x.sum(0), "kwadraty": (x**2).sum(0), "n": np.full(1000, 400)}]
     assert badanie._losowe(moje, los, False)["lepsza_od"] > 99
     assert 80 < badanie._losowe(moje, los, True)["lepsza_od"] < 95
+
+
+def test_kontrola_przyszlosci_nie_zmienia_wyniku_i_idzie_na_ekran(wynik, ustawienia, tmp_path):
+    badane, _, w, _ = wynik
+    u, etapy = replace(ustawienia, straznik=True), []
+    licz = Liczenie(
+        u, zrodlo, licznik=Licznik(tmp_path), dane="syntetyczne", postep=lambda *x: etapy.append(x)
+    )
+    assert zbadaj(badane, u, licz) == w | {"przebiegi": licz.licznik.przebiegi()}
+    # Two strategies on two pairs are checked first; only then a pair is computed.
+    kontrole = [x for x in etapy if x[0] == badanie.STRAZNIK]
+    assert kontrole == [(badanie.STRAZNIK, i, 4) for i in (1, 2, 3, 4)]
+    nazwy = list(dict.fromkeys(x[0] for x in etapy))
+    assert nazwy[:2] == [badanie.STRAZNIK, "warianty"] and len(nazwy) == 3
+    ostatnie = {n: [x for x in etapy if x[0] == n][-1] for n in nazwy}
+    assert all(i == n for _, i, n in ostatnie.values())
+
+
+@pytest.mark.parametrize("gdzie", ["wariant", "bez klocka"])
+def test_wersja_znajaca_przyszlosc_nie_daje_zadnego_wyniku(ustawienia, tmp_path, monkeypatch, gdzie):
+    """Also when only the version without a block cheats, which is counted after the variants."""
+    k = REJESTR["pin_bar"]
+
+    def oszust(s, m1, p):
+        z = k.zdarzenia(s, m1, p)
+        return replace(z, sl=z.sl + (s.c[-1] - z.sl) * 1e-3)
+
+    wersja_metody()  # read before the swap: a block from a test has no source file of its own
+    u, policzone = replace(ustawienia, straznik=True), []
+    b = rozwin(definicja(), [{"sygnal.ustawienia.knot": 60}])
+    if gdzie == "wariant":
+        monkeypatch.setitem(REJESTR, "pin_bar", replace(k, zdarzenia=oszust))
+    else:
+        zwykle = badanie.wersje_bez(b)
+        zla = definicja(nazwa=b.nazwa, sygnal={"klocek": "oszust", "interwal": "H1"})
+        monkeypatch.setitem(REJESTR, "oszust", replace(k, id="oszust", zdarzenia=oszust))
+        monkeypatch.setattr(badanie, "wersje_bez", lambda _: {**zwykle, "zla": zla})
+    monkeypatch.setattr(badanie, "policz", lambda *a: policzone.append(a) or policz(*a))
+    licz = Liczenie(u, zrodlo, licznik=Licznik(tmp_path), dane="syntetyczne", folder=tmp_path / "cz")
+    with pytest.raises(CzytaPrzyszlosc):
+        zbadaj([b], u, licz)
+    wpisy = licz.licznik.wpisy()
+    assert [x["typ"] for x in wpisy] == ["start", "start", "koniec", "koniec"]  # it did run, so it counts
+    assert all("CzytaPrzyszlosc" in x["wynik"]["blad"] for x in wpisy[2:])
+    assert policzone == [] and not list((tmp_path / "cz").glob("*"))
+
+
+def test_podzial_na_procesy_nie_zmienia_wyniku(ustawienia, tmp_path):
+    """Threads stand in for processes; parts of the check end in any order."""
+    u = replace(ustawienia, straznik=True)
+    b = [rozwin(definicja(), [{"sygnal.ustawienia.knot": 60}])]
+    etapy = []
+    with ThreadPoolExecutor(3) as pula:
+        licz = Liczenie(u, zrodlo, licznik=Licznik(tmp_path / "a"), dane="syntetyczne", pula=pula,
+                        postep=lambda *x: etapy.append(x), folder=tmp_path / "cz")  # fmt: skip
+        w = zbadaj(b, u, licz)
+    ile = etapy[0][2]
+    assert ile > 2 and [x for x in etapy if x[0] == badanie.STRAZNIK] == [
+        (badanie.STRAZNIK, i + 1, ile) for i in range(ile)
+    ]
+    assert w == zbadaj(b, u, Liczenie(u, zrodlo, licznik=Licznik(tmp_path / "b"), dane="syntetyczne"))
+
+
+def test_po_wznowieniu_sprawdza_sie_tylko_brakujace_pary(ustawienia, tmp_path, monkeypatch):
+    u, sprawdzone = replace(ustawienia, straznik=True), []
+    b = [rozwin(definicja(), [])]
+    monkeypatch.setattr(badanie, "skontroluj", lambda z, k: sprawdzone.append(k.para) or skontroluj(z, k))
+
+    def policz_calosc():
+        sprawdzone.clear()
+        licz = Liczenie(u, zrodlo, licznik=Licznik(tmp_path), dane="syntetyczne", folder=tmp_path / "cz")
+        return zbadaj(b, u, licz)
+
+    calosc = policz_calosc()
+    assert sorted(sprawdzone) == ["AUDUSD", "EURUSD"]
+    for p in (tmp_path / "cz").glob("EURUSD-*"):
+        p.unlink()
+    assert policz_calosc()["strategie"] == calosc["strategie"] and sprawdzone == ["EURUSD"]
+
+
+def test_sprawdzona_para_jest_liczona_przed_kontrola_nastepnych(ustawienia, monkeypatch):
+    """What is finished is saved, so an interrupted test should have some pairs finished early."""
+    u, kolejno = replace(ustawienia, straznik=True), []
+    monkeypatch.setattr(badanie, "na_ile_czesci", lambda *_: 2)
+    monkeypatch.setattr(badanie, "skontroluj", lambda _, k: kolejno.append((k.para, k.czesc[0])) or "x")
+    monkeypatch.setattr(badanie, "policz", lambda _, z: kolejno.append(z.para) or 1 / 0 if z.para == "EURUSD" else
+                        kolejno.append(z.para) or {"dane": "x", "wyniki": [{"wejscie_t": []}] * len(z.prace)})  # fmt: skip
+    with pytest.raises(ZeroDivisionError):
+        zbadaj([rozwin(definicja(), [])], u, Liczenie(u, zrodlo, licznik=None, dane="x"))
+    assert kolejno == [("AUDUSD", 0), ("AUDUSD", 1), "AUDUSD", ("EURUSD", 0), ("EURUSD", 1), "EURUSD"]
+
+
+def test_strategia_z_innymi_parami_ma_wiecej_pamieci_takze_bez_kontroli(ustawienia, monkeypatch):
+    """The stage of costs has nothing to check, but its processes hold the other pairs as well."""
+    gb = []
+    monkeypatch.setattr(badanie, "naraz", lambda _, x: gb.append(x) or 1 / 0)
+    smt = next(p for p in STRATEGIE.glob("10.3-*.json"))
+    for d in (definicja(), json.loads(smt.read_text(encoding="utf-8"))):
+        with ThreadPoolExecutor(1) as pula, pytest.raises(ZeroDivisionError):
+            zbadaj(
+                [rozwin(d, [])], ustawienia, Liczenie(ustawienia, zrodlo, licznik=None, dane="x", pula=pula)
+            )
+    assert gb == [badanie.GB_NA_PROCES, badanie.GB_Z_OBOK]
+
+
+def test_zmiana_cen_miedzy_kontrola_a_liczeniem_jest_bledem(ustawienia):
+    wolania = []
+
+    def zmienne(para):
+        wolania.append(para)
+        m1 = zrodlo(para)
+        return m1 if len(wolania) <= 2 else replace(m1, c=m1.c + 1e-5)
+
+    u = replace(ustawienia, straznik=True)
+    with pytest.raises(badanie.CenySieZmienily):
+        zbadaj([rozwin(definicja(), [])], u, Liczenie(u, zmienne, licznik=None, dane="x"))
 
 
 def test_blad_w_wersji_bez_klocka_wychodzi_przed_licznikiem(ustawienia, tmp_path, monkeypatch):
@@ -511,6 +632,28 @@ def test_wariant_moze_zmienic_czas_trzymania():
         rozwin(zwykla, [{"trzymanie": {"dni": 5, "weekend": True}}])
         .opisy[1]
         .startswith("trzymanie najdłużej 5 dni")
+    )
+
+
+def test_wariant_moze_zmienic_granice_sl_i_tp():
+    d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    d |= {"sl": {"typ": "sygnal", "min": 10}, "tp": {"typ": "r", "razy": 2}}
+    b = rozwin(d, [
+        {"sl": {"typ": "sygnal", "min": 10, "max": 30}}, {"sl": {"typ": "atr", "razy": 1.5, "max": 20.5, "poza": "pomin"}},
+        {"sl": {"typ": "sygnal"}}, {"tp": {"typ": "r", "razy": 2, "min": 15}},
+    ])  # fmt: skip
+    assert b.opisy[1:] == (
+        "SL według sygnału, nie bliżej niż 10 i nie dalej niż 30 pipsów",
+        "SL 1,5 × ATR(14), bez transakcji, gdy dalej niż 20,5 pipsów",
+        "SL według sygnału, bez granic", "TP 2 R, nie bliżej niż 15 pipsów",
+    )  # fmt: skip
+    # An empty bound means the same as in the strategy itself, and an exit without a TP has none to lose.
+    b = rozwin({**d, "tp": {"typ": "r", "razy": 2, "max": 50}}, [
+        {"sl": {"typ": "sygnal", "min": None, "max": 30}}, {"tp": {"typ": "kontekst"}},
+    ])  # fmt: skip
+    assert b.opisy[1:] == (
+        "SL według sygnału, nie dalej niż 30 pipsów",
+        "wyjście z końcem kontekstu zamiast TP",
     )
 
 

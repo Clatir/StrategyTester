@@ -16,11 +16,12 @@ from .klocki.narzedzia import ZA_BLISKO, atr, odmien
 from .silnik import Trzymanie, Wyjscia, Zlecenia
 from .silnik.stale import DYSTANS, NIGDY, R
 from .silnik.zlecenia import DO_PIATKU
-from .swiece import INTERWALY, DaneM1, Swiece, zloz
+from .swiece import INTERWALY, DaneM1, Gotowe, Swiece, zloz
 
 FORMAT = 1
 ROLE = {"kontekst": "Kontekst", "sygnal": "Sygnał", "potwierdzenie": "Potwierdzenie"}
 MAKS_DNI = 60
+GRANICE, MAKS_PIPSOW = ("min", "max"), 5000
 INTERWALY_KLOCKOW = ("M5", "M15", "M30", "H1", "H4", "D")
 # Calendar days in New York, in the order of the market week, with their numbers in `czas.dzien_tygodnia`.
 DNI = {
@@ -144,14 +145,35 @@ def nazwy_dni(dni: Iterable[str]) -> str:
 
 def _poziom(x: object, typy: dict[str, bool], nazwa: str) -> dict:
     """`typy`: allowed kinds and whether each needs a multiplier."""
-    if not isinstance(x, dict) or x.get("typ") not in typy or set(x) - {"typ", "razy"}:
+    if not isinstance(x, dict) or x.get("typ") not in typy or set(x) - {"typ", "razy", *GRANICE, "poza"}:
         raise ZlaStrategia(f"{nazwa}: nieznane ustawienie.")
     if not typy[x["typ"]]:
-        return {"typ": x["typ"]}
+        return {"typ": x["typ"], **_granice(x, nazwa)}
     razy = x.get("razy")
     if isinstance(razy, bool) or not isinstance(razy, int | float) or not 0.1 <= razy <= 20:
         raise ZlaStrategia(f"{nazwa}: podaj liczbę od 0,1 do 20.")
-    return {"typ": x["typ"], "razy": razy}
+    return {"typ": x["typ"], "razy": razy, **_granice(x, nazwa)}
+
+
+def _granice(x: dict, nazwa: str) -> dict:
+    """Smallest and largest distance from the entry, in pips. Only what is given, so that older
+    strategies keep their fingerprints."""
+    w = {k: x[k] for k in GRANICE if x.get(k) is not None}
+    for v in w.values():
+        if isinstance(v, bool) or not isinstance(v, int | float) or not 1 <= v <= MAKS_PIPSOW:
+            raise ZlaStrategia(f"{nazwa}: granice podaj w pipsach, od 1 do {MAKS_PIPSOW}.")
+    if len(w) == 2 and w["min"] > w["max"]:
+        raise ZlaStrategia(f"{nazwa}: „najmniej” nie może być większe niż „najwięcej”.")
+    if (poza := x.get("poza", "przesun")) not in ("przesun", "pomin"):
+        raise ZlaStrategia(f"{nazwa}: nieznane ustawienie.")
+    return {**w, "poza": "pomin"} if w and poza == "pomin" else w
+
+
+def opis_granic(x: dict, *, poza: bool) -> str:
+    """„bliżej niż 10 albo dalej niż 30 pipsów” (`poza`) or „nie bliżej niż 10 i nie dalej niż 30 pipsów”."""
+    slowa = ("bliżej niż", "dalej niż") if poza else ("nie bliżej niż", "nie dalej niż")
+    w = [f"{s} {x[k]:g}" for s, k in zip(slowa, GRANICE, strict=True) if k in x]
+    return f"{(' albo ' if poza else ' i ').join(w)} pipsów" if w else ""
 
 
 def _trzymanie(x: object) -> Trzymanie:
@@ -220,12 +242,31 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     tp = _poziom(d.get("tp", {"typ": "sygnal"}), {"sygnal": False, "r": True, "kontekst": False}, "TP")
     if tp["typ"] == "kontekst" and not kontekst and not ablacja:
         raise ZlaStrategia("TP: żeby wychodzić z końcem kontekstu, strategia musi mieć kontekst.")
+    # A version without its signal may end up with one that has no TP; there the bounds just do nothing.
+    if set(tp) & set(GRANICE) and not ablacja and (
+        tp["typ"] == "kontekst" or (tp["typ"] == "sygnal" and _bez_tp(sygnal))
+    ):  # fmt: skip
+        raise ZlaStrategia("TP: ta strategia nie ma TP, więc nie ma czego ograniczać. Usuń granice albo wybierz TP jako mnożnik × ryzyko.")  # fmt: skip
+    sl = _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL")
+    k = sygnal.klocek.kroczacy
+    # The trailing stop would close the trade where it always did, and only 1R would grow.
+    if (
+        "min" in sl
+        and sl.get("poza") != "pomin"
+        and tp["typ"] == "sygnal"
+        and k
+        and k(sygnal.ustawienia)
+        and not ablacja
+    ):
+        raise ZlaStrategia("SL: ta strategia ma kroczący SL, który od początku stoi tam, gdzie SL z sygnału, więc „najmniej” go nie odsunie. Wybierz „nie wchodź” albo TP jako mnożnik × ryzyko.")  # fmt: skip
     return Strategia(
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
-        (ile, waz["interwal"]), _scal(godziny),
-        _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL"),
-        tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
+        (ile, waz["interwal"]), _scal(godziny), sl, tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
     )  # fmt: skip
+
+
+def _bez_tp(w: Warunek) -> bool:
+    return w.klocek.opis_poziomu("tp", w.ustawienia).startswith("brak")
 
 
 def klocki(d: dict) -> list[tuple[str, int]]:
@@ -306,6 +347,13 @@ def opisz(s: Strategia) -> str:
     if s.trzymanie.weekend:
         tp = tp.removesuffix(", trzymam do piątku")  # how long it stays open is said below
     zdania.append(f"SL: {sl}. TP: {tp}.")
+    for nazwa, x in (("SL", s.sl), ("TP", s.tp)):
+        if g := opis_granic(x, poza=True):
+            skutek = "nie ma transakcji" if x.get("poza") == "pomin" else "przesuwam go do tej granicy"
+            zdania.append(f"Gdy {nazwa} wypada {g} od wejścia, {skutek}.")
+        # A target that is a multiple of the risk moves together with the stop. One from the chart does not.
+        if nazwa == "SL" and g and x.get("poza") != "pomin" and s.tp["typ"] == "sygnal" and not re.match(r"brak|[\d.]+ ?(× ryzyko|R)", tp):  # fmt: skip
+            zdania.append("TP z wykresu zostaje wtedy na swoim miejscu, więc stosunek zysku do ryzyka może być inny niż w opisie.")  # fmt: skip
     if p.get("min_sl"):
         zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")
     dni = f"{s.trzymanie.dni} {odmien(s.trzymanie.dni, 'dzień', 'dni', 'dni')}"
@@ -357,14 +405,13 @@ class Rynek:
         self._swiece: dict[str, Swiece] = {}
         self._zdarzenia: dict[tuple, Zdarzenia] = {}
         self._obok = {x.para: Rynek(x) for x in m1.obok}
+        self._gotowe: Gotowe | None = None
 
     def do(self, chwila: int) -> Rynek:
-        """The market as known at `chwila`. Ready candles are cut, not built again."""
-        r = Rynek(self.m1.do(chwila))
-        for caly, uciety in ((self, r), *((x, r._obok[p]) for p, x in self._obok.items())):
-            for i, s in caly._swiece.items():
-                uciety._swiece[i] = s.pierwsze(int(np.searchsorted(s.znane, chwila, side="right")))
-        return r
+        """The market as known at `chwila`. What closed candles say is cut, not computed again."""
+        if self._gotowe is None:
+            self._gotowe = Gotowe(self.m1)
+        return Rynek(self._gotowe.do(chwila))
 
     def swiece(self, interwal: str) -> Swiece:
         if interwal not in self._swiece:
@@ -555,8 +602,13 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
         wyjscia = s.sygnal.klocek.wyjscia(rynek.swiece(s.sygnal.interwal), s.sygnal.ustawienia)
     limit = np.where(z_poziomu, syg.limit, np.nan)
     z = Zlecenia(
-        kiedy, gotowe, wazne_do, niewazne, syg.kier, limit, sl_typ, sl, tp_typ, tp1, tp2, udzial1, na_zero
-    )
+        kiedy, gotowe, wazne_do, niewazne, syg.kier, limit, sl_typ, sl, tp_typ, tp1, tp2, udzial1, na_zero,
+        *(
+            np.full(len(syg), x.get(k, brak) * rynek.m1.pip)
+            for x in (s.sl, s.tp) for k, brak in zip(GRANICE, (0.0, np.inf), strict=True)
+        ),
+        *(np.full(len(syg), int(x.get("poza") == "pomin")) for x in (s.sl, s.tp)),
+    )  # fmt: skip
     nr = np.flatnonzero(ok)
     lejek["zlecenia"] = len(nr)
     return Plan(z.wybierz(nr), wyjscia, syg, konteksty, potw, nr, nr_k[nr], nr_p[nr], lejek)
@@ -565,11 +617,7 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
 Budowniczy = Callable[[DaneM1], Plan]
 
 
-def budowniczy(s: Strategia) -> Budowniczy:
-    return lambda m1: zbuduj(s, Rynek(m1))
-
-
 __all__ = [
-    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "budowniczy", "klocki",
+    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "klocki",
     "maski_kontekstu", "opisz", "tylko_godzina", "wczytaj", "zbuduj",
 ]  # fmt: skip

@@ -419,3 +419,79 @@ def test_sl_na_otwarciu_i_tp_nie_maja_gorszej_ceny():
     assert list(w.sl_gorzej) == [0]
     w = bieg(m1_z_cen(WTOREK, [*plasko(1.1, 5), (1.1, 1.1020, 1.1, 1.1)]), zlec(sl=1.099, tp1=1.101))
     assert list(w.sl_gorzej) == [0]
+
+
+# --- bounds of SL and TP. Entry of a long at 1.10015 (1 pip of spread, half a pip of slippage).
+
+
+def ruch(*pipsy):
+    """A quiet minute and then one minute per move, in pips from 1.1000."""
+    return m1_z_cen(WTOREK, [*plasko(1.1, 2), *((1.1 + x * P,) * 4 for x in pipsy), *plasko(1.1, 2)])
+
+
+@pytest.mark.parametrize(("sl", "granice", "wynik"), [
+    (1.0990, {"sl_min": 20 * P}, 1.10015 - 20 * P),  # 11.5 pips is too near
+    (1.0990, {"sl_max": 8 * P}, 1.10015 - 8 * P),  # and here too far
+    (1.0990, {"sl_min": 5 * P, "sl_max": 15 * P}, 1.0990),
+    (1.0990, {"sl_min": 11.5 * P, "sl_max": 11.5 * P}, 1.0990),  # exactly at the bound
+])  # fmt: skip
+def test_sl_przesuwa_sie_do_granicy(sl, granice, wynik):
+    w = jedna(bieg(ruch(30), zlec(sl=sl, tp_typ=2, tp1=1.0, **granice)))
+    assert w.sl[0] == pytest.approx(wynik)
+    # 1R is the moved stop, also for the target.
+    assert w.tp1[0] - w.wejscie[0] == pytest.approx(w.wejscie[0] - wynik)
+
+
+def test_strata_liczy_sie_od_przesunietego_sl():
+    # Stop 20 pips from 1.10015 = 1.09815. Filled half a pip lower: 20.5 pips lost on a risk of 20.
+    w = jedna(bieg(ruch(-15, -18.5), zlec(sl=1.0990, sl_min=20 * P)))
+    assert w.wyjscie_t[0] == WTOREK + 3 * 60 and w.r[0] == pytest.approx(-20.5 / 20)
+    short = jedna(bieg(ruch(17.5), zlec(-1, sl=1.1005, sl_min=19 * P)))  # 1.09995 + 19 pips, closed at ask
+    assert short.sl[0] == pytest.approx(1.10185) and short.r[0] == pytest.approx(-19.5 / 19)
+
+
+def test_tp_przesuwa_sie_do_granicy():
+    w = jedna(bieg(ruch(9, 40), zlec(sl=1.0990, tp1=1.1005, tp_min=10 * P)))
+    assert w.tp1[0] == pytest.approx(1.10115) and w.r[0] == pytest.approx(10 / 11.5)
+    w = jedna(bieg(ruch(40), zlec(sl=1.0990, tp1=1.1020, tp2=1.1030, udzial1=0.5, tp_max=25 * P)))
+    assert w.tp1[0] == pytest.approx(1.1020) and w.tp2[0] == pytest.approx(1.10265)
+    # Both beyond the bound: one target is left and it closes everything.
+    w = jedna(bieg(ruch(40), zlec(sl=1.0990, tp1=1.1020, tp2=1.1030, udzial1=0.5, tp_max=15 * P)))
+    assert np.isnan(w.tp2[0]) and w.wyjscie1_t[0] == 0 and w.r[0] == pytest.approx(15 / 11.5)
+
+
+def test_poza_granicami_mozna_nie_wchodzic():
+    poza = "SL lub TP poza granicami"
+    d = ruch(40)
+    assert bieg(d, zlec(sl=1.0990, sl_min=12 * P, sl_pomin=1)).odrzucone[poza] == 1
+    assert bieg(d, zlec(sl=1.0990, sl_max=11 * P, sl_pomin=1)).odrzucone[poza] == 1
+    assert bieg(d, zlec(sl=1.0990, sl_min=11 * P, sl_max=12 * P, sl_pomin=1)).otwarta_od == WTOREK
+    assert bieg(d, zlec(sl=1.0990, tp1=1.1005, tp_min=10 * P, tp_pomin=1)).odrzucone[poza] == 1
+    assert bieg(d, zlec(sl=1.0990, tp1=1.1020, tp2=1.1030, udzial1=0.5, tp_max=25 * P, tp_pomin=1)).odrzucone[poza] == 1  # fmt: skip
+
+
+def test_szerszy_sl_nie_ozywia_sygnalu_ktory_juz_przegral():
+    # The price is at the stop of the signal when the order is opened.
+    d = m1_z_cen(WTOREK, plasko(1.1, 5))
+    for pomin in (0, 1):
+        w = bieg(d, zlec(sl=1.1, sl_min=20 * P, sl_pomin=pomin))
+        assert len(w) == 0 and w.odrzucone["cena za SL lub TP"] == 1
+    # A distance is nothing on the chart: 1 pip would be inside the spread, 20 pips are fine.
+    assert bieg(d, zlec(sl_typ=1, sl=P)).odrzucone["cena za SL lub TP"] == 1
+    assert bieg(d, zlec(sl_typ=1, sl=P, sl_min=20 * P)).otwarta_od == WTOREK
+    # The largest stop smaller than the costs leaves no room at all.
+    assert bieg(d, zlec(sl=1.0990, sl_max=P)).odrzucone["cena za SL lub TP"] == 1
+
+
+def test_sl_przesuniety_w_glab_spreadu_odrzuca_tez_zlecenie_limit():
+    # Ask comes down to the limit within the minute, when bid is 3 pips lower: a stop 2 or 3 pips away
+    # has already been passed there, one 4 pips away has not.
+    d = m1_z_cen(WTOREK, [(1.1010, 1.1010, 1.0990, 1.0992), *plasko(1.0992, 3)])
+    for sl_max, wchodzi in ((2, False), (3, False), (4, True)):
+        w = bieg(d, zlec(limit=1.1, sl=1.0980, sl_max=sl_max * P), koszty=Koszty(spread={"EURUSD": 3.0}))
+        assert (w.odrzucone["cena za SL lub TP"] == 0) == wchodzi == bool(len(w) or w.otwarta_od), sl_max
+
+
+def test_sprzeczne_granice_sa_bledem():
+    with pytest.raises(ValueError, match="większa niż największa"):
+        bieg(ruch(1), zlec(sl=1.0990, sl_min=20 * P, sl_max=10 * P))

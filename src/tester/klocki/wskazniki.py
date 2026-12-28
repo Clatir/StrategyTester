@@ -598,7 +598,7 @@ zarejestruj(Klocek(
 zarejestruj(Klocek(
     "supertrend", NURT, "Supertrend zmienia kierunek", SYGNAL, (*SUPERTREND, MIN_SL), supertrend,
     lambda p: f"świeca zamyka się nad linią Supertrend({p['okres']}, {p['razy']:g}) i zmienia jej kierunek na wzrostowy (dla short odwrotnie)",
-    supertrend_wyjscia, opis_sl="na linii Supertrend", opis_tp=OPIS_TP_LINII,
+    supertrend_wyjscia, kroczacy=lambda _: True, opis_sl="na linii Supertrend", opis_tp=OPIS_TP_LINII,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "supertrend_kierunek", NURT, "Kierunek Supertrend", ("kontekst",), SUPERTREND, supertrend_kierunek,
@@ -661,7 +661,7 @@ zarejestruj(Klocek(
         MIN_SL,
     ), sar,
     lambda p: f"punkty Parabolic SAR({p['krok']:g}, {p['maks']:g}) przechodzą pod cenę (dla short nad nią)",
-    sar_wyjscia, sprawdz=_krok_sar, opis_sl="na punkcie SAR", opis_tp=OPIS_TP_LINII,
+    sar_wyjscia, kroczacy=lambda _: True, sprawdz=_krok_sar, opis_sl="na punkcie SAR", opis_tp=OPIS_TP_LINII,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "heikin", NURT, "Kolor świec Heikin-Ashi", ("kontekst",),

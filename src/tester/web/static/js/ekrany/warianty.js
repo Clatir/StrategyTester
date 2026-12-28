@@ -1,4 +1,4 @@
-import { el, wybor, nowyId, bladPola } from '../dom.js';
+import { el, pole, wybor, nowyId, bladPola } from '../dom.js';
 import { liczba, DNI_WEJSCIA } from '../format.js';
 
 const warunki = (d) => [
@@ -50,6 +50,36 @@ const tekstNaGodziny = (t) => t.split(',').map((x) => x.trim()).filter(Boolean).
 
 const dobreGodziny = (t) => tekstNaGodziny(t).every((x) => x.length === 2 && x.every((y) => /^([01]\d|2[0-3]):[0-5]\d$/.test(y)));
 
+const GRANICE = ['min', 'max'];
+
+/** A new kind of SL or TP keeps the bounds, unless nothing is left to bound. */
+export function zGranicami(nowy, stary) {
+  if (nowy.typ === 'kontekst') return nowy;
+  return { ...nowy, ...Object.fromEntries([...GRANICE, 'poza'].filter((k) => k in stary).map((k) => [k, stary[k]])) };
+}
+
+/** Smallest and largest distance in pips. They live in the level itself and leave it when the field is empty. */
+export function granice(x, { etykieta, idp, droga, liczbaPole, zmiana, krok }) {
+  if (x.typ === 'kontekst') return null;
+  // the saved order of the fields, so that a bound typed back is not taken for a change
+  const uloz = () => { for (const k of [...GRANICE, 'poza'].filter((g) => g in x)) { const v = x[k]; delete x[k]; x[k] = v; } };
+  const poza = pole(`Gdy ${etykieta} wypada poza`, el('select', {
+    id: `${idp}-poza`, value: x.poza || 'przesun', 'data-droga': `${droga}.poza`,
+    onchange: (e) => { if (e.target.value === 'pomin') x.poza = 'pomin'; else delete x.poza; uloz(); zmiana(krok); },
+  }, el('option', { value: 'przesun' }, 'przesuń do granicy'), el('option', { value: 'pomin' }, 'nie wchodź')));
+  const pokaz = () => { poza.hidden = !GRANICE.some((k) => k in x); };
+  pokaz();
+  return [
+    GRANICE.map((k, i) => pole(`${etykieta} ${i ? 'najwięcej' : 'najmniej'} pipsów`, liczbaPole({ min: 1, maks: 5000, krok: 1, puste: true }, x[k], (v) => {
+      if (v === undefined) delete x[k]; else x[k] = v;
+      if (!GRANICE.some((g) => g in x)) { delete x.poza; poza.querySelector('select').value = 'przesun'; }
+      uloz();
+      pokaz();
+    }, { id: `${idp}-${k}`, nazwa: `granice ${etykieta}`, droga: `${droga}.${k}`, placeholder: 'brak' }))),
+    poza,
+  ];
+}
+
 /** `maks`: how many variants the program accepts next to the basic version. */
 export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, maks }) {
   const lista = mozliwe(d, klocki);
@@ -84,9 +114,10 @@ export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, m
     if (klucz === 'sl' || klucz === 'tp') {
       const typ = klucz === 'sl' ? 'atr' : 'r';
       return [
-        el('select', { id: idp, 'aria-label': nazwa, value: v.typ, onchange: (e) => { ustaw(e.target.value === 'sygnal' ? { typ: 'sygnal' } : { typ, razy: 2 }); rysuj(null, krok); } },
+        el('select', { id: idp, 'aria-label': nazwa, value: v.typ, onchange: (e) => { ustaw(zGranicami(e.target.value === 'sygnal' ? { typ: 'sygnal' } : { typ, razy: 2 }, v)); rysuj(null, krok); } },
           el('option', { value: 'sygnal' }, 'według sygnału'), el('option', { value: typ }, klucz === 'sl' ? 'mnożnik × ATR(14)' : 'mnożnik × ryzyko')),
         v.typ === 'sygnal' ? null : liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, v.razy, (x) => { v.razy = x; }, { id: `${idp}-razy`, 'aria-label': 'Mnożnik', nazwa: `mnożnik w wariancie ${nr + 1}`, droga: `${droga}.razy` }),
+        granice(v, { etykieta: klucz.toUpperCase(), idp, droga, liczbaPole, zmiana, krok }),
       ];
     }
     const p = opcja?.p;
