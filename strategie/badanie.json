@@ -16,6 +16,23 @@
     "6.3-rsi-w-trendzie.json",
     "6.4-pin-bar-na-poziomie-d.json",
     "6.5-objecie-na-poziomie.json",
-    "6.6-dywergencja-na-poziomie.json"
+    "6.6-dywergencja-na-poziomie.json",
+    "7.1-wymiatanie-poprzedniego-dnia.json",
+    "7.2-luka-w-trendzie.json",
+    "7.3-wymiatanie-struktura-luka.json",
+    "7.4-blok-zlecen.json",
+    "7.5-turtle-soup.json",
+    "7.6-wybicie-po-scisnieciu.json",
+    "7.7-dzien-nietypowy.json",
+    "7.8-luka-weekendowa.json",
+    "7.9-bollinger-w-konsolidacji.json",
+    "7.10-powrot-po-przesadzie.json",
+    "7.11-okragle-poziomy.json",
+    "7.12-pierwsze-cofniecie.json",
+    "7.13-euro-przed-fixingiem-ebc.json",
+    "7.14-koniec-miesiaca-po-fixingu.json",
+    "7.15-przed-decyzja-fed.json",
+    "7.16-po-decyzji-ebc.json",
+    "7.17-momentum-tygodniowe.json"
   ]
 }
