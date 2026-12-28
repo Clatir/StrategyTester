@@ -1,6 +1,8 @@
 # Runda 1: nowe pomysły po pierwszym badaniu
 
-**Stan: projekt zasad, jeszcze niezamrożony.** Zamrożenie nastąpi przed pierwszym wynikiem i wpisze tu skrót zasad i metody.
+**Zamrożony 28.12.2026, przed pierwszym wynikiem tych strategii na prawdziwych cenach.** Dowodem kolejności jest data commita. Skrót zasad: `84ea609d30116b51`. Metoda: `f097574469f1`. Program odmawia badania, gdy zasady albo kod metody są inne. Każda późniejsza zmiana to aneks na końcu tego pliku, na zasadach z `docs/protokol.md`.
+
+Przed zamrożeniem przeszły dwie kontrole tej samej metody: strażnik przyszłości na prawdziwych cenach i kalibracja całej rundy na 100 zestawach sztucznych cen bez przewagi. Żadna strategia nie dostała na nich werdyktu „Obiecująca”.
 
 To osobne badanie. Pierwsze (27 strategii, `docs/protokol.md`) zostaje bez zmian i odtwarza się wydaniem 1.0.0. Wszystko, czego ten dokument nie zmienia, działa tak jak tam: dane, pary, koszty, okna testu, wybór wariantu, warunki werdyktu.
 
@@ -31,7 +33,9 @@ Zlecenie może mieć znacznik „po TP1 SL przechodzi na cenę wejścia”. Dzia
 Zamiast TP strategia może wychodzić wtedy, gdy przestaje być spełniony jej kontekst, na przykład kierunek z ostatnich miesięcy. Losowe strategie trzymają wtedy pozycję tyle samo czasu, ile trzymałaby prawdziwa, bez patrzenia na kontekst. Inaczej wchodziłyby tylko w ten sam kierunek i porównanie sprawdzałoby samą chwilę wejścia.
 
 ### Znane ograniczenie
-Na cenach bez przewagi błąd średniej w 9.1 i 9.3 wychodzi o ok. 5–10% mniejszy od prawdziwego rozrzutu. Przedział jest więc odrobinę za wąski, a wynik tuż nad zerem trzeba czytać jak wynik na granicy. Zmierzyliśmy to przed wynikiem na 111 zestawach sztucznych cen.
+Na cenach bez przewagi błąd średniej wychodzi mniejszy od prawdziwego rozrzutu: o ok. 8% w 9.1 i o ok. 15% w 9.3. W 9.2 się zgadza. Przedział jest więc trochę za wąski. Zmierzyliśmy to przed wynikiem na 180 zestawach sztucznych cen.
+
+Dlatego dla 9.1, 9.2 i 9.3 obowiązuje dodatkowy warunek. Jeśli któraś dostanie werdykt „Obiecująca”, zostaje kandydatem tylko wtedy, gdy warunki na przedział i p spełnia także z błędem średniej większym o 15%. Program tego nie liczy, więc sprawdzamy to osobno i podajemy oba wyniki. Warunek może tylko odebrać werdykt, nigdy go dać.
 
 ## Strategie
 | Nr | Nazwa | Skąd | Co ją obali |

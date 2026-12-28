@@ -155,3 +155,5 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T62** (28.12.2026) Dla strategii trzymających pozycję przez weekend liczy się ostrożniejszy z dwóch przedziałów i większe z dwóch p: z długiej serii tygodni i z serii po 4 tygodnie. | sama długa seria (T59) | Zostaje z niej tylko ok. 23 niezależnych kawałków i na cenach bez przewagi skrajnie małe p wychodziło trzy razy za często. Znalazł to niezależny przegląd zasad, przed pierwszym wynikiem. | `statystyka.bootstrap`.
 
 **T63** (28.12.2026) Kandydatów z rund sprawdzamy na USDJPY, USDCAD i złocie, w latach 2013–2020. | także GBPUSD | GBPUSD to iloraz EURUSD i EURGBP, które są w badaniu, więc potwierdzenie byłoby pozorne. | `docs/runda-1.md`.
+
+**T64** (28.12.2026) W 9.1–9.3 werdykt „Obiecująca” musi się obronić także z błędem średniej większym o 15%. | poprawka w kodzie | Kalibracja pokazała trochę za wąski przedział przy długim trzymaniu. Zasada zapisana przed wynikiem jest ostrzejsza i nie zmienia metody, więc kontrole zostają ważne. | `docs/runda-1.md`.

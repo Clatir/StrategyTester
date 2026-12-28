@@ -1,7 +1,7 @@
 # Postęp
 
 ## Teraz
-- **Trwa runda 1** (`docs/runda-1.md`, plan w `docs/plan.md`): silnik i klocki gotowe, żadnego nowego wyniku jeszcze nie policzono.
+- **Trwa runda 1** (`docs/runda-1.md`, plan w `docs/plan.md`): zasady zamrożone po przejściu strażnika i kalibracji, liczy się wynik.
 - **Program: wersja 1.0.0.** Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
