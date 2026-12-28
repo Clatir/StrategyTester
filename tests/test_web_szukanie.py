@@ -485,7 +485,9 @@ def test_zajety_program_proponuje_wstrzymanie_i_po_nim_przyjmuje_test(k, szukani
     z = {"strategie": [PROSTA], "pary": ["EURUSD"]}
     o = k.post("/api/test", json=z)
     assert (
-        o.status_code == 409 and "„Wstrzymaj przeszukiwanie”" in o.json()["blad"] and o.json()["pole"] is None
+        o.status_code == 409
+        and "Kliknij „Wstrzymaj” na pasku" in o.json()["blad"]
+        and o.json()["pole"] is None
     )
     assert k.post(f"/api/szukanie/{a}/wstrzymaj").json() == {"ok": True}
     # The next search does not take the place at once, so there is time for the test.

@@ -224,6 +224,8 @@ async function drogaJednejStrategii(strona, { adres, api }, a, wspolny) {
   if (a) {
     warunek(JSON.stringify(a.zlecenia.at(-1).strategie) === JSON.stringify([S]) && a.zlecenia.at(-1).limit.konfiguracje === 500, 'zlecenie dotyczy tej jednej strategii');
     await strona.goto(`${adres}/#/test`);
+    await strona.locator('#praca button', { hasText: 'Wstrzymaj' }).waitFor({ timeout: CZEKAJ });
+    warunek(!await strona.locator('#praca button', { hasText: 'Przerwij' }).count(), 'na innych ekranach pasek też mówi „Wstrzymaj”');
     a.skoncz(a.pozycje.at(-1).id, { jaki: 'dobry', notatka: 'Lata sprawdzianu nie są całkiem świeże: tę strategię testowano na nich już wcześniej. Traktuj werdykt ostrożniej, rozstrzyga sejf.' });
   } else await strona.goto(`${adres}/#/test`);
   klikniec = 0;

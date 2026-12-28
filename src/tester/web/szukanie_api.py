@@ -35,7 +35,7 @@ def dolacz(app: FastAPI, praca: Praca, *, probny: bool) -> szukania.Kolejka:
         tekst = po_ludzku(e)
         if s["stan"] == "trwa" and s["rodzaj"] == "szukanie":
             tekst = (
-                f"Trwa: {s['opis']}. Kliknij „Wstrzymaj przeszukiwanie” i spróbuj jeszcze raz. "
+                f"Trwa: {s['opis']}. Kliknij „Wstrzymaj” na pasku u góry i spróbuj jeszcze raz. "
                 "Gotowe części zostaną, a „Wznów” ruszy od nich."
             )
         return JSONResponse({"blad": tekst, "pole": None}, 409)

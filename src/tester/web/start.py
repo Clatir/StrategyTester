@@ -313,7 +313,9 @@ def sprawdz(plik: Path | None) -> int:
             wykres = k.get(f"/api/wyniki/{stan['wynik']}/0/transakcje/0/wykres").json()
             assert len(wykres["swiece"]["t"]) > 20
             assert k.get("/api/nowosci").json()["tekst"], "brak CHANGELOG.md w paczce"
+            konfiguracji = _przeszukaj(k, d)
             wynik |= {"wynik": "OK", "transakcje": x["n"], "sekundy": stan["sekundy"], "dane": w["dane"]}
+            wynik["konfiguracji"] = konfiguracji
     except Exception as e:
         log.exception("Tryb testowy")
         wynik |= {"wynik": "BŁĄD", "powod": f"{type(e).__name__}: {e}"}
@@ -325,6 +327,33 @@ def sprawdz(plik: Path | None) -> int:
     if plik:
         pliki.zapisz_tekst(plik, tekst)
     return 0 if wynik["wynik"] == "OK" else 1
+
+
+def _przeszukaj(k: httpx.Client, d: dict) -> int:
+    """A small search: its worker processes start differently in a built program than from the sources."""
+    s = (
+        k.post("/api/strategie", json={"definicja": {**d, "nazwa": "Samosprawdzenie", "warianty": []}})
+        .raise_for_status()
+        .json()["id"]
+    )
+    z = {
+        "strategie": [s],
+        "szablon": "wyjscia",
+        "pary": ["EURUSD"],
+        "limit": {"konfiguracje": 6},
+        "finalistow": 1,
+    }
+    id_ = k.post("/api/szukanie", json=z).raise_for_status().json()["id"]
+
+    def pozycja() -> dict | None:
+        x = next(x for x in k.get("/api/szukanie").json()["pozycje"] if x["id"] == id_)
+        return None if x["stan"] in ("czeka", "trwa") else x
+
+    x = _czekaj(pozycja, 900, "przeszukiwanie trwa za długo")
+    assert x["stan"] == "gotowe", x
+    w = k.get(f"/api/szukanie/{id_}").json()
+    assert w["policzono"] == w["planowano"] > 1 and w["werdykt"], w["policzono"]
+    return w["policzono"]
 
 
 def _czekaj(f: Callable[[], object], sekundy: float, co: str):  # type: ignore[no-untyped-def]
