@@ -9,11 +9,11 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
 1. **Sygnał** tworzy najwyżej jedno zlecenie.
 2. **Kontekst** musi być aktywny w chwili sygnału: `znane <= sygnał < niewazne`, ten sam kierunek, a strefa kontekstu i strefa sygnału mają część wspólną. Kontekst bez strefy (trend) pasuje do każdej ceny.
 3. **Potwierdzenie** to pierwsze zdarzenie w tym samym kierunku ściśle po sygnale i najpóźniej na koniec ważności. Przy kilku potwierdzeniach muszą przyjść wszystkie, a zlecenie jest gotowe przy ostatnim.
-4. **Ważność** liczymy w minutach otwartego rynku: 12 świec H1 od piątku 15:00 kończy się w poniedziałek o 3:00 NY. Obejmuje też czekanie na godziny wejścia.
+4. **Ważność** liczymy w minutach otwartego rynku: 12 świec H1 od piątku 15:00 kończy się w poniedziałek o 3:00 NY. Obejmuje też czekanie na godziny i dni wejścia.
 5. **Unieważnienie** sygnału albo użytego potwierdzenia przed wejściem kasuje zlecenie.
 6. **Dotknięcie poziomu bez potwierdzeń:** zlecenie limit leży na poziomie od minuty dotknięcia, a kontekst musi być znany na początku tej minuty. Z potwierdzeniami: wejście rynkowe po ostatnim z nich.
 7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu. TP „kontekst” znaczy: bez TP, pozycja kończy się, gdy przestaje trwać którykolwiek kontekst w jej kierunku (strefa kontekstu się tu nie liczy).
-8. **Trzymanie** (`trzymanie`: dni, weekend) jest w pliku tylko wtedy, gdy różni się od domyślnego (5 dni, zamknięcie w piątek). Tak samo ustawienie klocka z `dodany=True`: gdy ma wartość domyślną, znika z pełnej definicji. Dzięki temu odciski dawnych strategii się nie zmieniły.
+8. **Trzymanie** (`trzymanie`: dni, weekend) jest w pliku tylko wtedy, gdy różni się od domyślnego (5 dni, zamknięcie w piątek). Tak samo dni wejścia (`dni`: nd, pn, wt, sr, cz, pt; brak pola = wszystkie) i ustawienie klocka z `dodany=True`: gdy ma wartość domyślną, znika z pełnej definicji. Dzięki temu odciski dawnych strategii się nie zmieniły.
 
 ## Ceny innych par
 Klocek, który porównuje pary, ma w rejestrze `obok` z listą par. Świece sąsiadów niesie `DaneM1.obok`, a dokłada je `obok.z_obok(zrodlo, strategie)`, i to tylko wtedy, gdy którakolwiek strategia ich potrzebuje. Dzięki temu wyniki pozostałych strategii i ich odciski się nie zmieniły.

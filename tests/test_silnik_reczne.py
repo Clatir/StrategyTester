@@ -212,6 +212,28 @@ def test_godziny_wejsc():
     assert w.wejscie_t[0] == z_ny("2024-03-12 07:00")
 
 
+def test_dni_wejsc():
+    """The day is the one in the calendar of New York, at the moment of entry."""
+    od = z_ny("2024-03-12 10:00")  # Tuesday
+    d = m1_z_cen(od, [*plasko(1.1, 3 * 1440), (1.1, 1.103, 1.1, 1.1), *plasko(1.1, 2)])
+    zl = zlec(od=od, wazne_do=od + 3 * 86400, sl=1.099, tp1=1.102)
+    for dni, godziny, kiedy in (
+        ((), [], "2024-03-12 10:00"), ((1,), [], "2024-03-12 10:00"), ((3,), [], "2024-03-14 00:00"),
+        ((3,), [(420, 600)], "2024-03-14 07:00"), ((2, 4), [(1200, 120)], "2024-03-13 00:00"),
+    ):  # fmt: skip
+        assert jedna(bieg(d, zl, dni=dni, godziny=godziny)).wejscie_t[0] == z_ny(kiedy), (dni, godziny)
+    # Not on any day before the end of validity.
+    assert bieg(d, zlec(od=od, wazne_do=od + 3600, sl=1.099, tp1=1.102), dni=(3,)).odrzucone["wygasło"] == 1
+
+
+def test_niedziela_wieczorem_jest_osobnym_dniem():
+    od = z_ny("2024-03-10 17:00")
+    d = m1_z_cen(od, [*plasko(1.1, 1440), (1.1, 1.103, 1.1, 1.1), *plasko(1.1, 2)])
+    zl = zlec(od=od, wazne_do=od + 2 * 86400, sl=1.099, tp1=1.102)
+    assert jedna(bieg(d, zl, dni=(6,))).wejscie_t[0] == z_ny("2024-03-10 18:00")
+    assert jedna(bieg(d, zl, dni=(0,))).wejscie_t[0] == z_ny("2024-03-11 00:00")
+
+
 def test_sygnal_przepada_gdy_cena_dojdzie_do_sl_lub_tp_przed_wejsciem():
     okno = [(9 * 60 + 5, 12 * 60)]
     for ruch, powod in (

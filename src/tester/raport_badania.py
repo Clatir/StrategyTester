@@ -17,8 +17,8 @@ from .klocki import REJESTR
 OCENY_KLOCKOW = (
     "poprawia wynik",
     "pogarsza wynik",
-    "poprawia tylko przez mniejszy koszt w R",
-    "pogarsza tylko przez większy koszt w R",
+    f"poprawia wynik, {ocena.NIEPEWNE}",
+    f"pogarsza wynik, {ocena.NIEPEWNE}",
     "bez wyraźnego wpływu",
     "tylko zmniejsza liczbę transakcji",
 )
@@ -246,7 +246,7 @@ def _strategia(s: dict) -> str:
         )
     if s["losowe"]["lepsza_od"] is not None:
         zdania.append(
-            f"Lepsza od {_u(s['losowe']['lepsza_od'])}% losowych strategii, które dały średnio {r(s['losowe']['srednia'])}."
+            f"Lepsza od {_u(s['losowe']['lepsza_od'])}% losowych strategii, które dały średnio {r(s['losowe']['srednia'])} po kosztach."
         )
     if "bez" in k:
         zdania.append(
@@ -334,7 +334,7 @@ def html(w: dict, runda: int = 0) -> str:
         "<h1>Badanie strategii na parach walutowych</h1>", syntetyczne, f'<p class="odpowiedz">{escape(odpowiedz(w))}</p>',
         f"<p>Prób w liczniku: {w['proby']}. Sejf: {'otwarty raz' if w.get('sejf') else 'zamknięty'}. "
         "Wynik z przeszłości nie mówi, co będzie dalej.</p>",
-        f'<p class="uwaga">Runda {runda}. Te same lata były już użyte we wcześniejszym badaniu, więc „Obiecująca” znaczy tu tylko kandydata do sprawdzenia na parach, których jeszcze nie oglądano.</p>' if runda else "",
+        f'<p class="uwaga">Runda {runda}. Te same lata były już użyte we wcześniejszych badaniach, więc „Obiecująca” znaczy tu tylko kandydata do sprawdzenia na parach, których jeszcze nie oglądano.</p>' if runda else "",
         "<h2>Wszystkie strategie</h2>", tabela, "<h2>Średni wynik z przedziałem 95%</h2>",
         "<p>Kropka to średni wynik transakcji po kosztach, kreska to przedział 95%. Pionowa linia to 0R.</p>", _las(s),
         _klocki(s), "<h2>Każda strategia osobno</h2>", *map(_strategia, s), "<h2>Jak to policzono</h2>",

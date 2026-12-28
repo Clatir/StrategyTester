@@ -4,6 +4,8 @@
 
 Przed zamrożeniem przeszły dwie kontrole tej samej metody: strażnik przyszłości na prawdziwych cenach i kalibracja całej rundy na 100 zestawach sztucznych cen bez przewagi. Żadna strategia nie dostała na nich werdyktu „Obiecująca”.
 
+**Runda zamknięta 28.12.2026.** Wynik jest w folderze prywatnym i odtworzył się co do bitu. Niezależna kontrola policzyła własnym kodem wszystkie transakcje, wybór wersji, przedziały i losowe strategie i nie znalazła błędu, który zmienia werdykt. Poprawiony raport powstał z tego samego zapisanego wyniku. Badanie odtwarza się na commicie, w którym zamrożono zasady (`2876785`), bo późniejszy kod ma inną metodę.
+
 To osobne badanie. Wszystko, czego ten dokument nie zmienia, działa tak jak w `docs/runda-1.md` i `docs/protokol.md`: dane, pary, lata, koszty, okna testu, wybór wariantu, warunki werdyktu, nieoglądane rynki i zamknięty sejf. Dodatkowy warunek z T64 dotyczy tu wszystkich czterech strategii: werdykt „Obiecująca” musi się obronić także z błędem średniej większym o 15%. Miał dotyczyć tylko długiego trzymania, ale na sztucznych cenach średnia 10.3 wahała się o ok. 10% mocniej, niż mówi jej błąd.
 
 ## Dlaczego te pomysły

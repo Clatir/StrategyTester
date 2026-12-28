@@ -267,6 +267,7 @@ def symuluj(
     konflikt: str = "strata",
     ziarno: int = 0,
     trzymanie: Trzymanie = DO_PIATKU,
+    dni: tuple[int, ...] = (),
 ) -> Transakcje:
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
@@ -293,7 +294,7 @@ def symuluj(
         d.l,
         d_bid,
         d_ask,
-        tasma.dozwolone(godziny or []) & zdazy(tasma, trzymanie),
+        tasma.dozwolone(godziny or [], dni) & zdazy(tasma, trzymanie),
         posl,
         z_i,
         z_f,

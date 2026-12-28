@@ -1,5 +1,5 @@
 import { el, wybor, nowyId, bladPola } from '../dom.js';
-import { liczba } from '../format.js';
+import { liczba, DNI_WEJSCIA } from '../format.js';
 
 const warunki = (d) => [
   ...d.kontekst.map((w, i) => ['Kontekst', `kontekst.${i}`, w]),
@@ -18,6 +18,7 @@ function mozliwe(d, klocki) {
   }
   w.push({ klucz: 'waznosc.swiece', nazwa: 'Ważność ▸ liczba świec', p: { min: 1, maks: 500, krok: 1, opcje: [] }, teraz: d.waznosc.swiece },
     { klucz: 'godziny', nazwa: 'Godziny wejścia', teraz: d.godziny },
+    { klucz: 'dni', nazwa: 'Dni wejścia', teraz: d.dni || [] },
     { klucz: 'sl', nazwa: 'Stop loss', teraz: d.sl },
     { klucz: 'tp', nazwa: 'Take profit', teraz: d.tp });
   return w;
@@ -63,6 +64,13 @@ export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, m
       return el('input', { id: idp, value: godzinyNaTekst(v), size: 30, 'data-droga': droga, 'aria-label': 'Godziny w wariancie, puste pole to cała doba', placeholder: 'puste = cała doba, np. 07:00-10:00',
         oninput: (e) => { ustaw(tekstNaGodziny(e.target.value)); if (dobreGodziny(e.target.value)) bladPola(e.target, ''); zmiana(krok); },
         onchange: (e) => bladPola(e.target, dobreGodziny(e.target.value) ? '' : 'Wpisz godziny w postaci 07:00-10:00, kolejne po przecinku.') });
+    }
+    if (klucz === 'dni') {
+      return el('span', { class: 'formacje', role: 'group', 'aria-label': 'Dni w wariancie' }, DNI_WEJSCIA.map(([kod, n]) => wybor(n, { checked: (v || []).includes(kod), onchange: (e) => {
+        const s = new Set(wariant[klucz]);
+        if (e.target.checked) s.add(kod); else s.delete(kod);
+        ustaw(DNI_WEJSCIA.map(([k]) => k).filter((k) => s.has(k))); zmiana(krok);
+      } })), el('span', { class: 'maly cichy' }, 'Nic nie zaznaczone to wszystkie dni.'));
     }
     if (klucz === 'sl' || klucz === 'tp') {
       const typ = klucz === 'sl' ? 'atr' : 'r';

@@ -23,7 +23,7 @@ ZA_MALO, BRAK, OBIECUJACA, POTWIERDZONA = (
 
 def _w_dol(x: float) -> str:
     """One decimal, rounded down: 94.96 must not read as the 95 it did not reach."""
-    return f"{math.floor(x * 10) / 10:g}".replace(".", ",")
+    return f"{math.floor(round(x * 10, 6)) / 10:g}".replace(".", ",")
 
 
 PRZEZ_HOLMA = "wynik nie przechodzi poprawki Holma na liczbę strategii"
@@ -237,6 +237,9 @@ def ustawienia(warianty: list[dict], okna: list[dict]) -> dict:
     }  # fmt: skip
 
 
+NIEPEWNE = "ale bez kosztów różnica nie jest pewna"
+
+
 def wklad(n: int, bez_n: int, r: st.Niepewnosc, r_bez_kosztow: st.Niepewnosc | None = None) -> str:
     """Plain words for what a block adds, given the difference of mean results.
 
@@ -247,9 +250,9 @@ def wklad(n: int, bez_n: int, r: st.Niepewnosc, r_bez_kosztow: st.Niepewnosc | N
     if r.od is None or r.do is None or min(n, bez_n) < MIN_WKLADU:
         return "za mało transakcji, żeby ocenić"
     if r.od > 0:
-        return "poprawia wynik" if b is None or (b.od or 0) > 0 else "poprawia tylko przez mniejszy koszt w R"
+        return "poprawia wynik" if b is None or (b.od or 0) > 0 else f"poprawia wynik, {NIEPEWNE}"
     if r.do < 0:
-        return "pogarsza wynik" if b is None or (b.do or 0) < 0 else "pogarsza tylko przez większy koszt w R"
+        return "pogarsza wynik" if b is None or (b.do or 0) < 0 else f"pogarsza wynik, {NIEPEWNE}"
     if n < 0.9 * bez_n:
         return "tylko zmniejsza liczbę transakcji"
     return "bez wyraźnego wpływu"

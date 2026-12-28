@@ -162,6 +162,8 @@ def test_nazwy_plikow_gotowych_strategii_sa_rozne():
         ({"warianty": [{"sygnal": {}}]}, "definicja.warianty"),
         ({"warianty": "x"}, "definicja.warianty"),
         ({"sl": {"typ": "nie-ma"}}, "definicja.sl"),
+        ({"dni": ["so"]}, "definicja.dni"),
+        ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty"),
     ],
 )
 def test_blad_strategii_wskazuje_pole(k, zmiana, pole):

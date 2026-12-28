@@ -1,7 +1,7 @@
 {
   "format": 1,
   "nazwa": "10.4 Dywergencja par na H4 i zmiana struktury na H1",
-  "uzasadnienie": "Brak zgody między parami na szczytach i dołkach z H4 ma zapowiadać ruch na wiele dni. SL jest daleki, więc koszty ważą mało.",
+  "uzasadnienie": "Brak zgody między parami na szczytach i dołkach z H4 ma zapowiadać ruch na wiele dni. SL jest dalszy niż w wersji na jeden dzień, więc koszt jest mniejszą częścią ryzyka.",
   "kontekst": [
     {
       "klocek": "smt",

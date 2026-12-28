@@ -24,6 +24,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D17 | Dokładny przegląd strategii ilościowych z internetu i prac naukowych; wnioski wdrożyć, a strategie, których nie ma w pierwotnym wyborze, dodać do programu i badania | wiadomość z 28.12.2026 |
 | D18 | Artykuły naukowe tylko z arXiv albo z otwartego dostępu | wiadomość z 28.12.2026 |
 | D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
+| D21 | Obok godzin wejścia ma być wybór dni tygodnia | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -165,3 +166,9 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T67** (28.12.2026) Raport i ekran wyniku mówią, które wersje strategii grały w teście. | sam opis wersji podstawowej i tabela okien | W rundzie 1 opisana wersja prawie nigdy nie była tą, która dała wynik. Znalazła to niezależna kontrola. | `raport_badania._grajace`.
 
 **T68** (28.12.2026) Dywergencja między parami pomija szczyty i dołki z 16:45–18:00 NY. | zwykłe szczyty i dołki świec | Szeroki spread obniża wtedy bid na wszystkich parach naraz i na parach idących odwrotnie robił fałszywe sygnały long. Znalazł to niezależny przegląd zasad, przed pierwszym wynikiem. | `klocki/pary.smt`.
+
+**T69** (28.12.2026) Dzień wejścia to dzień kalendarza nowojorskiego w chwili wejścia, a niedziela od 17:00 jest osobnym dniem. | doba rynku od 17:00; dzień sygnału; dzień w Polsce | Tak samo dzieli transakcje wynik, więc grupa z wykresu i wybór w edytorze znaczą to samo. | `strategia.DNI`.
+
+**T70** (28.12.2026) Dni można zmieniać także w wariancie, a losowe strategie wchodzą w te same dni. | wybór dni tylko na ekranie testu, poza strategią | Dzień wybrany po obejrzeniu wyniku jest dopasowany do przeszłości. Jako wariant przechodzi przez test kroczący i trafia do licznika prób. | `losowe.losowe`.
+
+**T71** (28.12.2026) „Więcej niż losowe wejścia” w warunku rundy 3 czytamy jak w całym badaniu: lepiej od co najmniej 95% losowych strategii. | wystarczy sama wyższa średnia | Połowa strategii bez przewagi ma średnią wyższą niż losowe. Warunek w planie nie podawał progu, a doprecyzowaliśmy go po wyniku rundy 2, więc wybraliśmy próg ostrzejszy, który był w protokole od początku. | `docs/plan.md`.

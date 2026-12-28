@@ -73,7 +73,7 @@ const BEZ_FILTRA = () => ({ wynik: '' });
  * The list of trades. `naFiltr(filtr)` is called after each change; `ustaw(podzial, grupa)` of the returned
  * object shows only the trades of one group.
  */
-export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) {
+export function listaTransakcji(t, { adres, klucz, podzial, godziny, dni, naFiltr }) {
   const n = t.r?.length || 0;
   if (!n) return { wezel: el('p', { class: 'pusto', id: 'bez-transakcji' }, 'Strategia nie zawarła żadnej transakcji w tym zakresie. Sprawdź w „Okna testu i warianty”, na którym etapie odpadły sygnały, albo poluzuj warunki i przetestuj ponownie.') };
   const grupy = przypisz(t, podzial);
@@ -169,7 +169,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
         ikona('◂', 'Starsze świece', () => wykres?.przesun?.(-wykres.ileWidac() / 3), 'wykres-starsze'), ikona('▸', 'Nowsze świece', () => wykres?.przesun?.(wykres.ileWidac() / 3), 'wykres-nowsze'),
         ikona('+', 'Przybliż', () => wykres?.przybliz?.(1 / 1.4), 'wykres-blizej'), ikona('−', 'Oddal', () => wykres?.przybliz?.(1.4), 'wykres-dalej'), cala, kopia,
         el('label', { class: 'wybor' }, el('input', { type: 'checkbox', id: 'wykres-tlo', checked: tlo, onchange: (e) => { tlo = e.target.checked; zapamietaj('wykres_tlo', tlo); pokaz(); } }),
-          el('span', {}, godziny?.length ? 'Godziny wejścia i zakres poprzedniego dnia' : 'Zakres poprzedniego dnia')),
+          el('span', {}, godziny?.length || dni?.length ? 'Pora wejścia i zakres poprzedniego dnia' : 'Zakres poprzedniego dnia')),
         el('span', { class: 'maly cichy' }, 'Kółko myszy przybliża, przeciąganie przewija. Klawisze: ← → transakcja, Shift + ← → przewijanie, + − 0.')),
       blad, obraz],
     });
@@ -206,7 +206,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, naFiltr }) 
     }
     function pokaz() {
       if (!dane) return;
-      wykres = wykresTransakcji(dane, { wysokosc: Math.max(240, Math.round(window.innerHeight * 0.5)), widok, tlo, godziny, dociagnij });
+      wykres = wykresTransakcji(dane, { wysokosc: Math.max(240, Math.round(window.innerHeight * 0.5)), widok, tlo, godziny, dni, dociagnij });
       wymien(obraz, wykres.wezel);
       obraz.dataset.transakcja = widoczne[aktywny];
       obraz.dataset.swiec = dane.swiece.t.length;

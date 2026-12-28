@@ -300,17 +300,22 @@ def test_progi_werdyktu(n, x, p, los, stres, oczekiwany):
 def test_prawie_95_nie_wyglada_jak_95():
     _, powody = ocena.werdykt(100, niep(0.5, 0.3, 0.7, 0.001), 0.001, 94.96, 0.4)
     assert "94,9%" in powody[0]
+    # 118 of 1000, as the division of floats gives it.
+    _, powody = ocena.werdykt(100, niep(0.5, 0.3, 0.7, 0.001), 0.001, 11.799999999999999, 0.4)
+    assert "11,8%" in powody[0]
 
 
 def test_wklad_przy_malej_liczbie_transakcji_bez_oceny():
     r = niep(0.3, 0.1, 0.5, 0.001)
     assert ocena.wklad(200, 200, r) == "poprawia wynik"
     # A gain that disappears without costs comes from a wider SL, not from the block.
-    assert "mniejszy koszt" in ocena.wklad(200, 200, r, niep(0.0, -0.1, 0.1, 0.9))
+    # The part that is left without costs may still be large, so the words must not call it nothing.
+    niepewne = "ale bez kosztów różnica nie jest pewna"
+    assert ocena.wklad(200, 200, r, niep(0.1, -0.1, 0.3, 0.2)) == f"poprawia wynik, {niepewne}"
     assert ocena.wklad(200, 200, r, r) == "poprawia wynik"
     strata = niep(-0.3, -0.5, -0.1, 0.001)
     assert ocena.wklad(200, 200, strata, strata) == "pogarsza wynik"
-    assert "większy koszt" in ocena.wklad(200, 200, strata, niep(0.0, -0.1, 0.1, 0.9))
+    assert ocena.wklad(200, 200, strata, niep(0.0, -0.1, 0.1, 0.9)) == f"pogarsza wynik, {niepewne}"
     assert "za mało" in ocena.wklad(29, 200, r) and "za mało" in ocena.wklad(200, 29, r)
 
 
@@ -478,13 +483,22 @@ def test_prog_spreadu():
     assert ocena.prog_spreadu({0.0: 0.2, 3.0: 0.1}) == {"razy": 3.0, "wiecej": True}
 
 
+def test_wariant_moze_wrocic_do_wszystkich_dni():
+    d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
+    b = rozwin({**d, "dni": ["pn"]}, [{"dni": []}, {"dni": ["pn", "pt"], "godziny": []}])
+    assert b.opisy == ("bez zmian", "wszystkie dni", "tylko poniedziałki i piątki; cała doba")
+    assert [w.get("dni") for w in b.warianty] == [["pn"], None, ["pn", "pt"]]
+
+
 def test_wariant_opisany_slowami_edytora():
     d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
     b = rozwin(d, [
         {"sygnal.ustawienia.prog": 35, "sygnal.ustawienia.okres": 7}, {"kontekst.0.ustawienia.strefa": 0.5},
         {"godziny": []}, {"godziny": [["02:00", "10:00"]]}, {"waznosc.swiece": 24}, {"tp": {"typ": "r", "razy": 2}},
+        {"dni": ["wt", "sr", "cz"]},
     ])  # fmt: skip
     assert b.opisy == (
         "bez zmian", "RSI wraca z wyprzedania lub wykupienia H1: próg wyprzedania (wykupienie = 100 − próg) 35, okres RSI 7 świec",
         "Cena na wsparciu lub oporze H4: strefa wokół poziomu: ± 0,5 × ATR(14)", "cała doba", "godziny 02:00–10:00", "ważność 24 świece H1", "TP 2 R",
+        "tylko wtorki, środy i czwartki",
     )  # fmt: skip

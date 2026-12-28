@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -22,6 +22,11 @@ FORMAT = 1
 ROLE = {"kontekst": "Kontekst", "sygnal": "Sygnał", "potwierdzenie": "Potwierdzenie"}
 MAKS_DNI = 60
 INTERWALY_KLOCKOW = ("M5", "M15", "M30", "H1", "H4", "D")
+# Calendar days in New York, in the order of the market week, with their numbers in `czas.dzien_tygodnia`.
+DNI = {
+    "nd": (6, "niedziele (od 17:00)"), "pn": (0, "poniedziałki"), "wt": (1, "wtorki"),
+    "sr": (2, "środy"), "cz": (3, "czwartki"), "pt": (4, "piątki"),
+}  # fmt: skip
 
 
 class ZlaStrategia(ValueError):
@@ -50,6 +55,12 @@ class Strategia:
     sl: dict
     tp: dict
     trzymanie: Trzymanie = DO_PIATKU
+    dni: tuple[str, ...] = ()  # days of entry, empty for all
+
+    @property
+    def numery_dni(self) -> tuple[int, ...]:
+        """Days of entry as numbers of `czas.dzien_tygodnia`."""
+        return tuple(DNI[x][0] for x in self.dni)
 
     @property
     def okna(self) -> list[tuple[int, int]]:
@@ -81,6 +92,7 @@ class Strategia:
             "godziny": [list(x) for x in self.godziny], "sl": self.sl, "tp": self.tp,
             # Left out when it is the usual one, so that older strategies keep their fingerprints.
             **({} if self.trzymanie == DO_PIATKU else {"trzymanie": asdict(self.trzymanie)}),
+            **({"dni": list(self.dni)} if self.dni else {}),
         }  # fmt: skip
 
 
@@ -111,6 +123,21 @@ def _scal(okna: list[tuple[int, int]]) -> tuple[tuple[str, str], ...]:
     return tuple((g(int(a)), g(int(b))) for a, b in pary)
 
 
+def uloz_dni(x: object) -> tuple[str, ...]:
+    """The same days always written the same way: in the order of the week, and empty for all of them."""
+    if x is None:
+        return ()
+    if not isinstance(x, list | tuple) or not all(isinstance(d, str) and d in DNI for d in x):
+        raise ZlaStrategia(f"Dni wejścia podaj jako listę skrótów: {', '.join(DNI)}.")
+    return () if set(x) == set(DNI) else tuple(d for d in DNI if d in x)
+
+
+def nazwy_dni(dni: Iterable[str]) -> str:
+    """„poniedziałki, środy i piątki”."""
+    *przed, ostatni = [DNI[d][1] for d in dni]
+    return f"{', '.join(przed)} i {ostatni}" if przed else ostatni
+
+
 def _poziom(x: object, typy: dict[str, bool], nazwa: str) -> dict:
     """`typy`: allowed kinds and whether each needs a multiplier."""
     if not isinstance(x, dict) or x.get("typ") not in typy or set(x) - {"typ", "razy"}:
@@ -138,7 +165,7 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     """Checks a definition. `ablacja`: a version without one block may use a single interval."""
     if not isinstance(d, dict) or d.get("format", FORMAT) != FORMAT:
         raise ZlaStrategia("To nie jest plik strategii z tego programu.")
-    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "trzymanie", "warianty"}  # fmt: skip
+    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "trzymanie", "dni", "warianty"}  # fmt: skip
     if obce := set(d) - znane:
         raise ZlaStrategia(f"Nieznane pola w pliku strategii: {', '.join(sorted(map(str, obce)))}.")
 
@@ -193,7 +220,7 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
         (ile, waz["interwal"]), _scal(godziny),
         _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL"),
-        tp, _trzymanie(d.get("trzymanie")),
+        tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
     )  # fmt: skip
 
 
@@ -262,7 +289,10 @@ def opisz(s: Strategia) -> str:
     else:
         zdania.append(f"Sygnał jest ważny przez {n} {odmien(n, 'świecę', 'świece', 'świec')} {interwal}.")
     okna = " i ".join(f"{a}–{b}" for a, b in s.godziny)
-    zdania.append(f"Wchodzę w godzinach {okna} czasu nowojorskiego." if okna else "Wchodzę przez całą dobę.")
+    pora = f"w godzinach {okna} czasu nowojorskiego" if okna else "przez całą dobę"
+    zdania.append(
+        f"Wchodzę {pora}{f', tylko {"we" if s.dni[0] == "wt" else "w"} {nazwy_dni(s.dni)}' if s.dni else ''}."
+    )
     k, p = s.sygnal.klocek, s.sygnal.ustawienia
     sl = k.opis_poziomu("sl", p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
     tp = {

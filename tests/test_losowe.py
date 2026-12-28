@@ -7,7 +7,9 @@ import pytest
 from pomoc import bladzenie
 from test_droga import strategia
 
+from tester import pracownik
 from tester.czas import dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx, z_lokalnego, z_ny
+from tester.pracownik import Praca, Zadanie
 from tester.przebieg import policz_pare
 from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
 from tester.silnik import losowe as modul
@@ -41,7 +43,7 @@ def policz(dane, s, w, koszty=None, **k):
     k = {"od": OD, "do": OD + 500 * 86400, "ile": 200, **k}
     return losowe(
         Tasma.z(dane), x, z.udzial1[x.zlecenie], ~np.isnan(z.limit[x.zlecenie]), koszty or Koszty(),
-        w.plan.wyjscia, s.okna, **k,
+        w.plan.wyjscia, s.okna, dni=s.numery_dni, **k,
     )  # fmt: skip
 
 
@@ -64,6 +66,31 @@ def minuty(dane, s, w, monkeypatch, **k):
     monkeypatch.setattr(modul, "_policz", lambda m, *_: zebrane.update(m=m) or m * 0.0)
     policz(dane, s, w, **k)
     return zebrane["m"]
+
+
+def test_losowe_wchodza_w_te_same_dni_co_strategia(dane, monkeypatch):
+    s = strategia("5.2-fibo-w-trendzie")
+    s = type(s)(**{**s.__dict__, "kontekst": (), "potwierdzenie": (), "dni": ("wt", "cz")})
+    w = policz_pare(s, dane, Koszty())
+    assert len(w.transakcje) > 15
+    m = minuty(dane, s, w, monkeypatch)
+    assert set(dzien_tygodnia(dane.t[m]).ravel()) == {1, 3}
+    # Also when the random one keeps the context and draws from all minutes of the hour.
+    wolne = np.ones(len(dane), bool)
+    m = minuty(dane, s, w, monkeypatch, maski={1: wolne, -1: wolne})
+    assert set(dzien_tygodnia(dane.t[m]).ravel()) == {1, 3}
+
+
+@pytest.mark.parametrize("rodzaj", ["losowe", "kontekst"])
+def test_badanie_daje_losowym_dni_strategii(dane, monkeypatch, rodzaj):
+    s = strategia("5.4-przeciecie-srednich")
+    s = type(s)(**{**s.__dict__, "dni": ("wt", "cz")})
+    we, zebrane = policz_pare(s, dane, Koszty()).transakcje.wejscie_t, []
+    monkeypatch.setattr(modul, "_policz", lambda m, *_: zebrane.append(m) or m * 0.0)
+    praca = Praca(rodzaj, s.slownik(), Koszty(), wejscia={dane.para: we})
+    pracownik.policz(lambda _: dane, Zadanie(dane.para, (praca,), OD, dane.wiedza_do, OD, 50))
+    (m,) = zebrane
+    assert len(m) == len(we) > 3 and set(dzien_tygodnia(dane.t[m]).ravel()) == {1, 3}
 
 
 def test_losowe_minuty_maja_te_sama_godzine_z_calego_okresu(dane, bez_stanu, monkeypatch):
@@ -216,6 +243,29 @@ def test_strategia_zegarowa_bez_godziny_wyjscia_tez():
     maski = {i: np.ones(len(d), bool) for i in (1, -1)}
     los = losowe(tasma, x, np.ones(n), np.zeros(n, bool), k, Wyjscia.brak(), [], maski=maski, **dane)
     assert not np.isclose(los, x.r[:, None]).all()
+
+
+def test_strategia_zegarowa_w_wybrane_dni(monkeypatch):
+    """Another hour of the same FX day: for a Monday also Sunday evening, which is not a chosen day."""
+    d, we = zegarowy_swiat()
+    zl = Zlecenia.z_listy([
+        {"sygnal": int(t), "wazne_do": int(t) + 300, "kier": -1, "sl_typ": DYSTANS, "sl": 0.0015, "tp_typ": DYSTANS, "tp1": 0.0015}
+        for t in we
+    ])  # fmt: skip
+    tasma, wy, k, zebrane = Tasma.z(d), Wyjscia.brak(), Koszty(), []
+    x = symuluj(tasma, zl, k, wy, [], dni=(0,))
+    assert len(x) > 40 and set(dzien_tygodnia(x.wejscie_t)) == {0}
+    monkeypatch.setattr(modul, "_policz", lambda m, *_: zebrane.append(d.t[m]) or m * 0.0)
+    for maski in (None, {i: np.ones(len(d), bool) for i in (1, -1)}):
+        losowe(
+            tasma, x, np.ones(len(x)), np.zeros(len(x), bool), k, wy, [], dni=(0,), maski=maski,
+            od=OD, do=OD + 700 * 86400, ile=300, ziarno=3, zegar=True,
+        )  # fmt: skip
+    inna_godzina, w_kontekscie = zebrane
+    doba = (lokalny(inna_godzina) // 3600 + 7) // 24
+    assert ((doba + 3) % 7 == 0).mean() > 0.99 and 6 in dzien_tygodnia(inna_godzina)
+    assert len(np.unique(minuta_doby(inna_godzina))) > 100
+    assert set(dzien_tygodnia(w_kontekscie).ravel()) == {0}
 
 
 def test_wspolna_godzina_nie_zalezy_od_pary():

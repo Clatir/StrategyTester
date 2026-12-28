@@ -168,6 +168,7 @@ def losowe(
     na_czas: bool = False,
     na_zero: np.ndarray | None = None,
     trzymanie: Trzymanie = DO_PIATKU,
+    dni: tuple[int, ...] = (),
     blok: int = 1,
     przepustka: sejf.Przepustka | None = None,
     skrot: str | None = None,
@@ -201,7 +202,9 @@ def losowe(
     d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
     # Close to the end of the data a random trade could not be followed to its exit.
     do = min(do, d.wiedza_do - trzymanie.sekundy - 86400)
-    wolno = tasma.dozwolone([] if zegar else godziny) & (d.t >= od) & (d.t < do)
+    # Moved to another hour, a trade keeps its FX day, which may be another day of the calendar.
+    dni = () if zegar and maski is None else dni
+    wolno = tasma.dozwolone([] if zegar else godziny, dni) & (d.t >= od) & (d.t < do)
     godz = np.zeros(len(d), np.int64) if zegar else tasma.minuta // 60
     maks = np.full(len(x), trzymanie.sekundy)
     if zegar:

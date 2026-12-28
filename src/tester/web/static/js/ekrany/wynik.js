@@ -1,6 +1,6 @@
 import { pobierz, wyslij, wyslijPlik } from '../api.js';
 import { el, wymien, potwierdz, laduje, pole, bladPola, wybor, raz, ogloś } from '../dom.js';
-import { liczba, r, okres, chwila, transakcji, prob, dzien, odmien, naLiczbe, doPola, procent, przedzial } from '../format.js';
+import { liczba, r, okres, chwila, transakcji, prob, dzien, odmien, naLiczbe, doPola, procent, przedzial, DNI_WEJSCIA } from '../format.js';
 import { krzywe, slupki, przedzialObraz, osPrzedzialu, zakresOsi, liniaSpreadow } from '../wykresy.js';
 import { MIARY, WERDYKTY, znak, opisDanych, miara, zMiary } from '../miary.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
@@ -380,6 +380,7 @@ function zalozenia(w, s) {
       poz('Ceny ze świec M1', k.wykres === 'mid' ? 'środek widełek (mid)' : 'bid'),
       poz('SL i TP w jednej świecy M1', 'liczone jako strata'),
       poz('Godziny wejścia (NY)', g.length ? g.map((x) => x.join('–')).join(' i ') : 'cała doba'),
+      poz('Dni wejścia (NY)', s.definicja.dni ? DNI_WEJSCIA.filter(([kod]) => s.definicja.dni.includes(kod)).map(([, n]) => n.toLowerCase()).join(', ') : 'wszystkie'),
       poz('Koniec pozycji', 'najpóźniej piątek 16:00 NY'),
       poz('Policzono', `${chwila(w.kiedy)}, ziarno ${w.ziarno}, wersja zasad ${w.kod}`)),
     el('p', { class: 'maly cichy' }, 'Koszty to założenia, a nie dane brokera. Wynik z przeszłości niczego nie obiecuje.'));
@@ -402,6 +403,7 @@ function zmianyWariantu(baza, w) {
   }
   for (const k of ['swiece', 'interwal']) if (w.waznosc[k] !== baza.waznosc[k]) z[`waznosc.${k}`] = w.waznosc[k];
   for (const k of ['godziny', 'sl', 'tp']) if (slad(w[k]) !== slad(baza[k])) z[k] = w[k];
+  if (slad(w.dni) !== slad(baza.dni)) z.dni = w.dni || [];
   return z;
 }
 
@@ -526,7 +528,7 @@ async function jeden(miejsce, id, nr, ctx) {
         el('button', { type: 'button', class: 'maly', id: 'do-listy', onclick: () => { const x = document.getElementById('transakcje'); x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); } }, 'Pokaż listę'),
         el('button', { type: 'button', class: 'maly', id: 'wszystkie-transakcje', onclick: () => { lista.wyczysc(); ogloś('Lista pokazuje znowu wszystkie transakcje.'); } }, 'Pokaż wszystkie transakcje')] : null);
     };
-    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, godziny: s.definicja.godziny, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
+    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, godziny: s.definicja.godziny, dni: s.definicja.dni, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
     wymien(transakcjeMiejsce, lista.wezel);
     if (!lista.filtr) return;
     podzielone = podzial(s, lista);

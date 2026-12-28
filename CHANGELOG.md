@@ -1,6 +1,7 @@
 # Zmiany
 
-## W przygotowaniu
+## 1.1.0 (2026-12-28)
+- Obok godzin wejścia można wybrać dni tygodnia, w strategii i w wariancie.
 - Pozycję można trzymać przez weekend, do 60 dni, a po pierwszej części zysku przenieść SL na cenę wejścia.
 - Zamiast TP strategia może wychodzić wtedy, gdy kończy się jej kontekst.
 - Nowe klocki: korekty mierzone falami (1:1, AB=CD, złoty środek), sekwencja szczytów i dołków, kierunek dnia oraz cel na nietkniętym szczycie albo dołku.

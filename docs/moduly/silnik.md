@@ -28,6 +28,8 @@ Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji.
 
 **Godziny wejść:** lista przedziałów czasu nowojorskiego `[od, do)` w minutach doby. Pusta lista = cała doba. Przedział może przechodzić przez północ (20:00–02:00).
 
+**Dni wejść:** dni kalendarza nowojorskiego w chwili wejścia, a nie sygnału. Pusta lista = wszystkie. Niedziela od 17:00 jest osobnym dniem, tak jak w podziale wyniku. Otwartą pozycję prowadzimy także w pozostałe dni.
+
 ## Koszty
 - `spread` pary w pipsach, trzy razy większy w minutach 16:45–17:59 NY (początek minuty w `[16:45, 18:00)`).
 - Wykres bid: `bid = cena`, `ask = cena + spread`. Wykres mid: po pół spreadu w każdą stronę.
@@ -37,7 +39,7 @@ Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji.
 
 ## Kiedy wolno wejść
 Minuta nadaje się do wejścia, gdy jednocześnie:
-1. początek minuty mieści się w godzinach wejść,
+1. początek minuty mieści się w godzinach i w dniach wejść,
 2. nie jest to 16:45–17:59 NY,
 3. nie jest to piątek od 16:00 NY,
 4. `zakaz` jest wyłączony,

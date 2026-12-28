@@ -1,5 +1,5 @@
 import { el, svg, wymien, nowyId } from './dom.js';
-import { cena, czasNY, czasPL, dzienNY, dobaNY, rozbijNY, liczba } from './format.js';
+import { cena, czasNY, czasPL, dzienNY, dobaNY, rozbijNY, liczba, DNI_WEJSCIA } from './format.js';
 import { kroki, dopasuj, dymek, legenda } from './wykresy.js';
 
 const ROLE = { kontekst: 'Kontekst', sygnal: 'Sygnał', potwierdzenie: 'Potwierdzenie' };
@@ -18,7 +18,7 @@ const wGodzinach = (m, godziny) => godziny.some(([a, b]) => (a < b ? m >= a && m
  * `widok`: { lewo, prawo }, candles in view counted from the entry; it is kept by the caller, so older
  * candles can come in without moving the picture. `dociagnij()` is called when the view nears the oldest one.
  */
-export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dociagnij, naZmiane }) {
+export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni = [], dociagnij, naZmiane }) {
   const { transakcja: tr, swiece: s, pip } = dane;
   const n = s.t.length;
   if (!n) return { wezel: el('p', { class: 'pusto' }, 'Brak świec dla tej transakcji.') };
@@ -56,9 +56,11 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
   const wyjscie = swieca(tr.wyjscie_t);
   if (!Number.isFinite(widok.lewo)) { widok.lewo = -wejscie; widok.prawo = n - wejscie; }
 
-  // Entry hours of the strategy and the range of the day before the entry: background, on request.
+  // Entry hours and days of the strategy and the range of the day before the entry: background, on request.
   const godz = godziny.map((g) => g.map(minuty));
-  const czyGodziny = tlo && godz.length && KROKI[dane.interwal] <= 3600 ? s.t.map((t) => wGodzinach(rozbijNY(t).minuta, godz)) : null;
+  const nrDni = DNI_WEJSCIA.filter(([kod]) => dni.includes(kod)).map(([, , nr]) => nr);
+  const wPorze = ({ minuta, dzien }) => (!godz.length || wGodzinach(minuta, godz)) && (!nrDni.length || nrDni.includes(dzien));
+  const czyPora = tlo && (godz.length || nrDni.length) && KROKI[dane.interwal] <= 3600 ? s.t.map((t) => wPorze(rozbijNY(t))) : null;
   let poprzedni = null;
   if (tlo && KROKI[dane.interwal] <= 14400) {
     const doby = s.t.map(dobaNY);
@@ -113,11 +115,11 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
       svg('clipPath', { id: przyciecie }, svg('rect', { x: L, y: 0, width: ilePola, height: G + H })));
     const pole = svg('g', { 'clip-path': `url(#${przyciecie})` });
 
-    if (czyGodziny) {
+    if (czyPora) {
       for (let i = a; i < b; i++) {
-        if (!czyGodziny[i]) continue;
+        if (!czyPora[i]) continue;
         let j = i;
-        while (j + 1 < b && czyGodziny[j + 1] && s.t[j + 1] - s.t[j] === KROKI[dane.interwal]) j++;
+        while (j + 1 < b && czyPora[j + 1] && s.t[j + 1] - s.t[j] === KROKI[dane.interwal]) j++;
         pole.append(svg('rect', { x: x(i) - pas / 2, y: G, width: pas * (j - i + 1), height: H, fill: 'var(--zaznaczenie)', 'fill-opacity': 0.75 }));
         i = j;
       }
@@ -300,7 +302,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], doc
     tr.warunki.some((w) => w.rola === 'potwierdzenie') && { nazwa: 'potwierdzenie (linia przerywana)', kolor: 'var(--tekst)' },
     { nazwa: kroczacy.length ? 'SL (przerywana) i SL kroczący (schodki)' : 'SL', kolor: 'var(--seria2)' },
     jest(tr.tp1) && { nazwa: 'TP', kolor: 'var(--seria3)' },
-    czyGodziny && { nazwa: 'godziny wejścia', kolor: 'var(--zaznaczenie)', pole: true },
+    czyPora && { nazwa: 'pora wejścia', kolor: 'var(--zaznaczenie)', pole: true },
   ].filter(Boolean)), el('p', { class: 'maly cichy' }, 'Świeca pusta: zamknięcie nad otwarciem. Pełna: pod otwarciem. Pionowe kreski pokazują, od kiedy program znał każdy warunek; wejście następuje dopiero po ostatniej z nich.'),
   el('ul', { class: 'maly' }, tr.warunki.map((w) => el('li', {}, `${ROLE[w.rola]} ${w.interwal}: ${w.nazwa}${w.rodzaj ? ` (${w.rodzaj})` : ''}, znany ${czasNY(w.znane)} NY`,
     w.strefa && w.rola !== 'sygnal' ? `, strefa ${cena(w.strefa[0], pip)}–${cena(w.strefa[1], pip)}` : ''))),

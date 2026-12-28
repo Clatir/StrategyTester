@@ -32,7 +32,7 @@ from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty
 from .silnik.realizacja import POWODY
 from .silnik.zlecenia import DO_PIATKU
-from .strategia import bez_klocka, klocki, opisz, tylko_godzina, wczytaj
+from .strategia import bez_klocka, klocki, nazwy_dni, opisz, tylko_godzina, uloz_dni, wczytaj
 from .wersja import wersja_kodu, wersja_metody
 
 MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is better
@@ -87,6 +87,8 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             czesci.setdefault(f"{klocek.nazwa} {w['interwal']}: ", []).append(tekst.strip())
         elif sciezka == "godziny":
             czesci[f"godziny {' i '.join('–'.join(o) for o in v)}" if v else "cała doba"] = []
+        elif sciezka == "dni":
+            czesci[f"tylko {nazwy_dni(dni)}" if (dni := uloz_dni(v)) else "wszystkie dni"] = []
         elif sciezka == "waznosc.swiece":
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
@@ -125,8 +127,8 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
             x = d
             for k in droga:
                 x = x[int(k)] if isinstance(x, list) else x[k]
-            znane = set(x)
-            if droga[-1:] == ["ustawienia"]:  # some settings are left out while they have their default
+            znane = set(x) if droga else {*x, "dni"}
+            if droga[-1:] == ["ustawienia"]:  # like the days, some are left out while they have their default
                 w = d[droga[0]][int(droga[1])] if len(droga) == 3 else d[droga[0]]
                 znane |= {p.klucz for p in REJESTR[w["klocek"]].parametry}
             if ostatni not in znane:

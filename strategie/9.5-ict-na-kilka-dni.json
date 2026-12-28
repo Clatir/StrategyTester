@@ -1,7 +1,7 @@
 {
   "format": 1,
   "nazwa": "9.5 Wymiatanie swingu H4 i zmiana struktury na H1",
-  "uzasadnienie": "Zebranie SL za ostatnim swingiem z H4 i zmiana struktury na H1 mają zaczynać ruch na wiele dni. SL jest daleki, więc koszty ważą mało.",
+  "uzasadnienie": "Zebranie SL za ostatnim swingiem z H4 i zmiana struktury na H1 mają zaczynać ruch na wiele dni. SL jest dalszy niż w wersji na jeden dzień, więc koszt jest mniejszą częścią ryzyka.",
   "kontekst": [
     {"klocek": "wymiatanie", "interwal": "H4", "ustawienia": {"zrodlo": "swing", "poziom_z": "H4", "aktywne": 72, "maks_gl": 1, "min_sl": 0}}
   ],

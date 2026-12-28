@@ -4,14 +4,14 @@
 
 **2. Pobierz ceny.** Ekran **Dane**: wklej klucz EODHD i kliknij „Zapisz i sprawdź”, potem „Pobierz braki”. Pięć par od 2009 roku to kilka minut i ok. 1400 z 20 000 dziennych wywołań. Klucz zostaje na tym komputerze.
 
-**3. Wybierz albo ułóż strategię.** Ekran **Strategie**: są gotowe: klasyczne, ICT, godzinowe i popularne wskaźniki. Własna składa się z kontekstu (kiedy wolno grać), jednego sygnału i potwierdzeń. Pod edytorem widać zdanie, które opisuje całość. Jeśli brzmi inaczej, niż myślisz o tej strategii, popraw warunki.
+**3. Wybierz albo ułóż strategię.** Ekran **Strategie**: są gotowe: klasyczne, ICT, godzinowe i popularne wskaźniki. Własna składa się z kontekstu (kiedy wolno grać), jednego sygnału i potwierdzeń. Wybierasz też godziny i dni tygodnia, w których wolno wejść. Pod edytorem widać zdanie, które opisuje całość. Jeśli brzmi inaczej, niż myślisz o tej strategii, popraw warunki.
 
 **4. Uruchom test.** Ekran **Test**: pary, daty, koszty, start. Lata od 2021 do lipca 2024 mają w EODHD zepsute ceny, a ostatnie trzy lata są w sejfie. Każdy uruchomiony wariant zostaje w liczniku prób na zawsze, bo im więcej prób, tym łatwiej o wynik z przypadku.
 
 **5. Czytaj wynik od góry.**
 - **Werdykt.** „Obiecująca” znaczy: przedział wyniku nad zerem, lepsza od 95% losowych wejść, odporna na wyższe koszty i na liczbę prób. „Brak przewagi” podaje powód. „Za mało danych” to mniej niż 100 transakcji.
 - **Średni R** to wynik jednej transakcji w jednostkach ryzyka. 0,1R przy ryzyku 100 zł to 10 zł. Trafność bez średniego R nic nie mówi.
-- **Kiedy przestać.** Spadek większy niż podany, liczony od początku roku, zdarza się tej strategii raz na 20 lat. Po takim spadku przestań grać i sprawdź ją od nowa.
+- **Kiedy przestać** (tylko przy strategii, która wykazała przewagę). Spadek większy niż podany, liczony od początku roku, zdarza się tej strategii raz na 20 lat. Po takim spadku przestań grać i sprawdź ją od nowa.
 - **Wkład klocka** pokazuje, o ile zmienia się wynik po jego usunięciu.
 - **Transakcje.** Kliknięcie otwiera wykres z zaznaczoną formacją i chwilą, w której każdy warunek był znany.
 

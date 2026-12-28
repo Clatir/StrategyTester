@@ -19,7 +19,7 @@ Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, go
 - Minuta pochodzi z całego okresu testu, a nie z okolic transakcji. Tuż przed sygnałem cena robi ruch, który ten sygnał wywołuje, więc bliskie losowania zarabiałyby na wiedzy z przyszłości.
 - Gdy trafiona minuta jest niedozwolona (weekend, SL kroczący już za ceną, warunek wyjścia spełniony), brana jest pierwsza dozwolona minuta tej godziny **później**. Najbliższa wymagałaby wiedzy, kiedy warunek się skończy.
 - Wyjście na sygnał działa na losowej transakcji tak samo jak na prawdziwej.
-- Strategia, która jest samą godziną, dostaje losowe strategie o innych godzinach. Godzina jest wspólna dla wszystkich par i transakcji jednej losowej strategii. Pozycja bez godziny wyjścia może zacząć się o każdej porze doby. Średnie porównywane są po podzieleniu przez swój błąd (T37).
+- Strategia, która jest samą godziną, dostaje losowe strategie o innych godzinach. Godzina jest wspólna dla wszystkich par i transakcji jednej losowej strategii. Pozycja bez godziny wyjścia może zacząć się o każdej porze doby. Zostaje ta sama doba rynku, więc przy wybranych dniach poniedziałek może zacząć się też w niedzielę wieczorem. Średnie porównywane są po podzieleniu przez swój błąd (T37).
 - Porównanie do werdyktu nie patrzy na kontekst, tak jak mówi zlecenie. Dopiero przy liczeniu wkładu sygnału losowane są tylko minuty, w których kontekst był spełniony. Dla poziomów (wsparcie, opór, Fibo) kontekst oznacza „cena jest w strefie”, a wejście pada zwykle już po odbiciu, więc losowe wejścia stoją bliżej poziomu niż prawdziwe. Raport o tym mówi.
 
 ## Strategie, które trzymają pozycję przez weekend
@@ -32,7 +32,7 @@ Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, go
 
 ## Wkład klocka
 Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych samych wylosowanych tygodniach, osobno z kosztami i bez nich.
-- „Poprawia tylko przez mniejszy koszt w R” znaczy, że bez kosztów różnicy nie widać: klocek odsuwa SL, więc ten sam spread jest mniejszą częścią ryzyka.
+- „Poprawia wynik, ale bez kosztów różnica nie jest pewna” znaczy, że część poprawy może pochodzić z samego kosztu: klocek odsuwa SL, więc ten sam spread jest mniejszą częścią ryzyka.
 - Bez sygnału jego rolę przejmuje potwierdzenie z najwyższego interwału. Gdy potwierdzeń nie ma, sygnał zastępują losowe chwile, w których kontekst był spełniony.
 - Klocek, który bez sygnału traci punkt odniesienia, podaje w `Klocek.bez_sygnalu`, czym go zastąpić (Fibo mierzone od harmonicznej wraca do zwykłego odbicia).
 

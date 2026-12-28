@@ -80,13 +80,22 @@ def tygodni_razem(t: Trzymanie) -> int:
 def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
     plan = zbuduj(s, rynek).od(z.od)
     wspolne: dict = dict(przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba)
-    x = symuluj(tasma, plan.zlecenia, p.koszty, plan.wyjscia, s.okna, trzymanie=s.trzymanie, **wspolne)
+    x = symuluj(
+        tasma,
+        plan.zlecenia,
+        p.koszty,
+        plan.wyjscia,
+        s.okna,
+        trzymanie=s.trzymanie,
+        dni=s.numery_dni,
+        **wspolne,
+    )
     x = _wybierz(x, np.isin(x.wejscie_t, p.wejscia[z.para]))
     zlec = plan.zlecenia.wybierz(x.zlecenie)
     r = losowe(
         tasma, x, zlec.udzial1, ~np.isnan(zlec.limit), p.koszty, plan.wyjscia, s.okna, od=z.test_od, do=z.do,
         ile=z.ile, ziarno=p.ziarno, zegar=bool(s.sygnal.klocek.zegar and s.sygnal.klocek.zegar(s.sygnal.ustawienia)),
-        na_czas=s.tp["typ"] == "kontekst", na_zero=zlec.na_zero, trzymanie=s.trzymanie, blok=tygodni_razem(s.trzymanie),
+        na_czas=s.tp["typ"] == "kontekst", na_zero=zlec.na_zero, trzymanie=s.trzymanie, dni=s.numery_dni, blok=tygodni_razem(s.trzymanie),
         maski=maski_kontekstu(plan, rynek.m1) if p.rodzaj == "kontekst" else None,
         **wspolne,
     )  # fmt: skip

@@ -91,6 +91,7 @@ def symuluj_wolno(
     koszty,
     trzymanie=DOMYSLNE_TRZYMANIE,
     wiedza_do=None,
+    dni_wejsc=(),
 ):
     for numer, zlecenie in enumerate(zlecenia):
         if zlecenie["tp1"] is None and zlecenie["tp2"] is not None:
@@ -105,7 +106,7 @@ def symuluj_wolno(
         wiedza_do = swiece[-1][0] + MINUTA if len(swiece) else 0
     wejscia_przed = wiedza_do - limit_czasu - ZAPAS_PRZED_KONCEM if przez_weekend else math.inf
 
-    minuty = _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed)
+    minuty = _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed, dni_wejsc)
     czasy = [m.t for m in minuty]
     stany = Stany(wyjscia)
 
@@ -138,7 +139,7 @@ def symuluj_wolno(
 # --- świece, czas i koszty ---
 
 
-def _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed):
+def _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed, dni_wejsc):
     minuty = []
     poprzedni_t = None
     koniec_luki = -math.inf
@@ -167,6 +168,7 @@ def _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed):
             koniec_luki = t
         m.wolno_wejsc = (
             _w_godzinach(minuta_doby, godziny)
+            and (not dni_wejsc or czas.weekday() in dni_wejsc)
             and not przy_1700
             and not (czas.weekday() == PIATEK and minuta_doby >= G16_00)
             and not zakaz
