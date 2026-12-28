@@ -187,6 +187,19 @@ def sprawdz_przerwane(u: Uzytkownik) -> None:
     slad = u.slad()
     powiedz("Dwa instalatory naraz: drugi odmawia, pierwszy kończy.")
 
+    # „Install now” while the window of an installer stands open: the program has closed, so it comes back.
+    kernel, wpis = ctypes.WinDLL("kernel32"), u.dane / "dane" / "program.json"  # type: ignore[attr-defined]
+    zajety = kernel.CreateMutexW(None, False, "TesterStrategii-Instalator")
+    wpis.unlink(missing_ok=True)
+    polecenie = f'"{INSTALATOR}" /S /AKTUALIZACJA /URUCHOM /D={u.program}'
+    assert subprocess.run(polecenie, env=u.env, check=False, timeout=60).returncode == 2
+    kernel.CloseHandle(zajety)
+    czekaj(u.dziala, 180, "powrót po odmowie")
+    u.api("zamknij", {})
+    czekaj(lambda: not u.dziala(), 60, "zamknięcie")
+    assert slad == u.slad()
+    powiedz("Otwarte okno instalatora: odmowa, program wraca.")
+
     # Python opens files without the right to move them, exactly like an antivirus program that reads one.
     # The .exe is the second thing to be moved, so the first one has to come back.
     trzymane = [u.program / NAZWA]

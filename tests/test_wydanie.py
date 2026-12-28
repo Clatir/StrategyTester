@@ -54,7 +54,8 @@ def test_brak_nowego_pliku_nie_uchodzi_za_przeniesiony():
     s, funkcja = _sekcja(), _kod(NSI).split("Function przenies")[1].split("FunctionEnd")[0]
     assert "IfFileExists" not in funkcja, "brak pliku to błąd"
     podmiana = s.index('StrCpy $5 "_stara\\_internal"')
-    assert s.index("${ILE_PLIKOW}") < podmiana and s.index("--version") < podmiana
+    # The first start is when such a program looks at the files, so they are counted after it.
+    assert s.index("--version") < s.index("${ILE_PLIKOW}") < podmiana
 
 
 def test_dwa_instalatory_nie_dziela_folderu():

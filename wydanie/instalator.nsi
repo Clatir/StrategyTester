@@ -36,23 +36,6 @@ VIAddVersionKey /LANG=1045 "LegalCopyright" ""
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Polish"
 
-; Two installers at once would unpack into the same folder and take away each other's files.
-!macro JEDEN_NARAZ
-  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "TesterStrategii-Instalator") p .r1 ?e'
-  Pop $0
-  StrCmp $0 "183" 0 jedyny
-    SetErrorLevel 2
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Instalacja programu już trwa, być może w tle. Poczekaj minutę i sprawdź numer wersji na dole strony programu." /SD IDOK
-    Abort
-  jedyny:
-!macroend
-Function .onInit
-  !insertmacro JEDEN_NARAZ
-FunctionEnd
-Function un.onInit
-  !insertmacro JEDEN_NARAZ
-FunctionEnd
-
 ; „yes” when the program was running at the moment when the installer needed its files.
 Var dzialal
 
@@ -133,6 +116,25 @@ FunctionEnd
     Exec '"$INSTDIR\TesterStrategii.exe"'
   bez_powrotu:
 !macroend
+
+; Two installers at once would unpack into the same folder and take away each other's files.
+!macro JEDEN_NARAZ ODMOWA
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "TesterStrategii-Instalator") p .r1 ?e'
+  Pop $0
+  StrCmp $0 "183" 0 jedyny
+    SetErrorLevel 2
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Instalacja programu już trwa, być może w tle. Poczekaj minutę i sprawdź numer wersji na dole strony programu." /SD IDOK
+    ${ODMOWA}
+    Abort
+  jedyny:
+!macroend
+Function .onInit
+  !insertmacro JEDEN_NARAZ "!insertmacro WROC"
+FunctionEnd
+Function un.onInit
+  !insertmacro JEDEN_NARAZ ""
+FunctionEnd
+
 Function .onInstSuccess
   !insertmacro WROC
 FunctionEnd
@@ -160,13 +162,13 @@ Section
   ClearErrors
   File /r "${PLIKI}"
   IfErrors nierozpakowane
-  ; An antivirus program can take a file away a moment later. So the files are counted, and the new version
-  ; has to start on this very computer before the old one gives up its place.
-  ${GetSize} "$INSTDIR\_nowa" "/S=0K" $0 $1 $3
-  StrCmp $1 "${ILE_PLIKOW}" 0 nierozpakowane
-  nsExec::Exec '"$INSTDIR\_nowa\TesterStrategii.exe" --version'
+  ; The new version has to start on this very computer before the old one gives up its place. An antivirus
+  ; program looks at files when they are used and can take one away, so they are counted after that.
+  nsExec::Exec /TIMEOUT=300000 '"$INSTDIR\_nowa\TesterStrategii.exe" --version'
   Pop $0
-  StrCmp $0 "0" rozpakowane
+  StrCmp $0 "0" 0 nierozpakowane
+  ${GetSize} "$INSTDIR\_nowa" "/S=0K" $0 $1 $3
+  IntCmp $1 ${ILE_PLIKOW} rozpakowane nierozpakowane rozpakowane
   nierozpakowane:
     SetErrorLevel 2
     MessageBox MB_OK|MB_ICONEXCLAMATION "Nowa wersja nie rozpakowała się w całości albo nie chce się uruchomić, więc nic nie zostało zmienione. Sprawdź wolne miejsce na dysku i to, czy program antywirusowy nie zabrał któregoś pliku. Potem zacznij jeszcze raz." /SD IDOK
