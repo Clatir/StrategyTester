@@ -434,7 +434,7 @@ def test_opis_nowych_klockow_granic_i_list():
     h = gotowa("5.1")
     # Joined as they are, without looking up what the options are called.
     assert all(a == b for k in REJESTR.values() for p in k.parametry if isinstance(p.domyslna, list) for a, b in p.opcje)  # fmt: skip
-    assert opis(h, {"sygnal.ustawienia.formacje": ["Bat"]}) == "Formacja harmoniczna H4: formacje „Bat”"
+    assert opis(h, {"sygnal.ustawienia.formacje": ["Bat"]}) == "Formacja harmoniczna H4: formacje Bat"
 
 
 def test_opisy_i_nazwy_osi():

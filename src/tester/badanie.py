@@ -96,7 +96,11 @@ def opis_zmian(d: dict, zmiany: dict, podstawa: dict) -> str:
             w = d[rola][int(nr)] if nr else d[rola]
             klocek = REJESTR[w["klocek"]]
             p = next(x for x in klocek.parametry if x.klucz == klucz)
-            liczba = f"„{dict(p.opcje).get(v, v)}”" if isinstance(v, str) else f"{v:g}".replace(".", ",")
+            liczba = (
+                f"„{dict(p.opcje).get(v, v)}”" if isinstance(v, str)
+                else ", ".join(str(dict(p.opcje).get(x, x)) for x in v) if isinstance(v, list)
+                else f"{v:g}".replace(".", ",")
+            )  # fmt: skip
             tekst = f"{p.nazwa[0].lower() if p.nazwa[1:2].islower() else p.nazwa[0]}{p.nazwa[1:]} {liczba}{'' if p.jednostka.startswith('%') else ' '}{p.jednostka}"
             czesci.setdefault(f"{klocek.nazwa} {w['interwal']}: ", []).append(tekst.strip())
         elif sciezka == "godziny":

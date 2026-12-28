@@ -47,8 +47,6 @@ def opis(d: dict, zmiany: dict, podstawa: dict) -> str:
             zwykle[gdzie] = d[gdzie]
         elif ostatni == "interwal" and f"{gdzie}.klocek" in zmiany:
             continue  # said together with the new block
-        elif gdzie.endswith("ustawienia") and isinstance(v, list):
-            zwykle[sciezka] = ", ".join(v)
         else:
             zwykle[sciezka] = d[sciezka] if sciezka in ("sl", "tp") else v
     if d["waznosc"] != podstawa["waznosc"]:  # also when a new confirmation made it longer
