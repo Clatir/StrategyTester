@@ -2,6 +2,7 @@
 
 ## Teraz
 - **Rundy 1 i 2 zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
+- **Runda 3 zamrożona** (`docs/runda-3.md`): zasady i metoda są zapisane przed wynikiem. Następny krok: `tester badanie --runda 3`, potem `--odtworz` i niezależna kontrola.
 - **Program: wersja 1.1.0**, z wyborem dni tygodnia (D21). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).

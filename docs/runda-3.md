@@ -1,6 +1,8 @@
 # Runda 3: stopy procentowe i pozycje dużych graczy
 
-**Projekt z 28.12.2026, zapisany przed jakimkolwiek wynikiem tych strategii.** Zamrożenie, skrót zasad i metoda trafią tutaj przed pierwszym liczeniem na prawdziwych cenach.
+**Zamrożony 28.12.2026, przed pierwszym wynikiem tych strategii na prawdziwych cenach.** Dowodem kolejności jest data commita. Skrót zasad: `db30b0399463247b`. Metoda: `db0f86ce5be7`. Program odmawia badania, gdy zasady albo kod metody są inne. Każda późniejsza zmiana to aneks na końcu tego pliku, na zasadach z `docs/protokol.md`.
+
+Przed zamrożeniem przeszły trzy kontrole: drugie wykonanie klocków, napisane tylko z tego dokumentu, daje na prawdziwych danych te same sygnały; strażnik przyszłości nie znalazł strategii, która czyta przyszłość; kalibracja całej rundy na 100 zestawach sztucznych cen, stóp i raportów bez przewagi nie dała żadnego fałszywego odkrycia.
 
 To osobne badanie i ostatnia runda (T56). Wszystko, czego ten dokument nie zmienia, działa tak jak w `docs/runda-2.md`, `docs/runda-1.md` i `docs/protokol.md`: ceny, pary, lata, koszty, okna testu, wybór wariantu, warunki werdyktu i zamknięty sejf. Warunek z błędem średniej większym o 15% (T64) dotyczy wszystkich czterech strategii.
 
