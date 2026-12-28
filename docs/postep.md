@@ -1,16 +1,11 @@
 # Postęp
 
 ## Teraz
-- **Fazy 0–4** zamknięte (PR #1–#5). Kalibracja na końcowym kodzie spełnia punkty 4.1 i 4.2.
-- **Faza 5** zamknięta: strażnik sprawdził 317 wersji strategii na pięciu parach, protokół wypchnięty przed wynikami, badanie policzone i odtworzone co do bitu. Wyniki w folderze prywatnym.
-- **Faza 7:** przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`).
-- **Faza 6:** instalator 1.0.0 zbudowany lokalnie i wysłany właścicielowi (D15). Zostało wydanie z GitHub Actions i raport końcowy.
-- **D16:** wnioski z trzech wcześniejszych programów wdrożone, serwer i instalator przeszły dodatkowy przegląd.
-- **D17–D19:** przegląd w `docs/przeglad.md`. Lista badania jest zamknięta: 27 strategii, 160 wariantów. Strategie 8.1–8.8 są tylko w programie (T44).
-- Ryzyka: zmiana silnika, klocków, statystyki albo `dane/magazyn.py` unieważnia kalibrację i wyniki częściowe. Protokół musi być wypchnięty przed pierwszym wynikiem na prawdziwych cenach.
+- **Projekt zakończony, wersja 1.0.0.** Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- Badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
+- Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
+- Zmiana silnika, klocków, statystyki albo `dane/magazyn.py` zmienia metodę. Wymaga nowej kalibracji, aneksu w protokole i nowych prób.
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
-- Wyniki prywatne: folder z `TESTER_WYNIKI` (w tej sesji scratchpad `tester-strategii`).
-- D14: co pół godziny stan prac w rozmowie, z szacowanym końcem etapu i całości.
 
 ## Czas: szacunek i wykonanie
 | Faza | Szacunek | Wykonanie |
@@ -21,8 +16,8 @@
 | 3. Klocki | 1,5–2 h | 1,2 h, razem z początkiem fazy 4 |
 | 4. Łączenie i statystyka | 1–1,5 h | 4,8 h, razem z D16–D19 i większością fazy 6 |
 | 5. Badanie | 1–1,5 h | 1,0 h, z tego 50 min strażnik przyszłości |
-| 6. Interfejs i wydanie | 1,5–2,5 h | |
-| 7. Przegląd końcowy | 1–1,5 h | |
+| 6. Interfejs i wydanie | 1,5–2,5 h | 1,0 h, reszta w czasie fazy 4 |
+| 7. Przegląd końcowy | 1–1,5 h | 0,7 h |
 
 ## Do przejrzenia
 Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniejszej, najwyżej 15.
