@@ -41,7 +41,7 @@ process.on('exit', zatrzymajWszystko);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { zatrzymajWszystko(); process.exit(1); });
 
 /** Starts the program. `probny: false` is the real one, with an empty folder for prices. */
-async function uruchom({ probny = true } = {}) {
+async function uruchom({ probny = true, srodowisko = {} } = {}) {
   // TESTER_PROGRAM: the built .exe instead of the sources
   const gotowy = process.env.TESTER_PROGRAM;
   const python = process.env.PYTHON || path.join(KORZEN, '.venv', 'bin', 'python');
@@ -56,6 +56,7 @@ async function uruchom({ probny = true } = {}) {
       TESTER_WYNIKI: path.join(folder, 'wyniki'),
       TESTER_DANE: path.join(folder, 'dane'),
       TESTER_STRATEGIE: path.join(folder, 'strategie'),
+      ...srodowisko,
     },
   });
   const s = { proces, folder, adres: `http://127.0.0.1:${port}`, dziennik: '' };

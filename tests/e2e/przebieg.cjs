@@ -1,10 +1,10 @@
 'use strict';
 // End-to-end pass over the interface on made-up prices: node tests/e2e/przebieg.cjs --zrzuty <folder>
-// One part only: --czesc droga | odpornosc | bez-danych | widoki; in „odpornosc” also --przypadek <name of the function>
+// One part only: --czesc droga | odpornosc | bez-danych | aktualizacja | widoki; in „odpornosc” also --przypadek <name of the function>
 const { chromium } = require('playwright');
 const { ZRZUTY, argument, bledy, uruchom, zatrzymajWszystko, zrzut } = require('./wspolne.cjs');
 
-const CZESCI = { droga: './droga.cjs', odpornosc: './odpornosc.cjs', widoki: './widoki.cjs', 'bez-danych': './bez-danych.cjs' };
+const CZESCI = { droga: './droga.cjs', odpornosc: './odpornosc.cjs', widoki: './widoki.cjs', 'bez-danych': './bez-danych.cjs', aktualizacja: './aktualizacja.cjs' };
 
 async function main() {
   const wybrana = argument('--czesc');
@@ -14,7 +14,7 @@ async function main() {
     for (const [nazwa, plik] of Object.entries(CZESCI)) {
       if (wybrana && wybrana !== nazwa) continue;
       console.log(`\n== ${nazwa}`);
-      const serwer = nazwa === 'bez-danych' ? await uruchom({ probny: false }) : (wspolny.serwer ??= await uruchom());
+      const serwer = nazwa === 'bez-danych' ? await uruchom({ probny: false }) : nazwa === 'aktualizacja' ? null : (wspolny.serwer ??= await uruchom());
       try { await require(plik)({ przegladarka, serwer, wspolny }); } catch (e) {
         bledy.push(`${nazwa}: ${e.stack || e.message}`);
         const strona = przegladarka.contexts().at(-1)?.pages().at(-1);

@@ -73,6 +73,24 @@ VIAddVersionKey /LANG=1045 "LegalCopyright" ""
   gotowe:
 !macroend
 
+; The program updates itself with „/S /URUCHOM” and is gone by now, so it has to come back: the new one,
+; or after a failure the old one, which then tells the user about it.
+!macro WROC
+  IfSilent 0 bez_powrotu
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/URUCHOM" $1
+  IfErrors bez_powrotu
+  Exec '"$INSTDIR\TesterStrategii.exe"'
+  bez_powrotu:
+!macroend
+Function .onInstSuccess
+  !insertmacro WROC
+FunctionEnd
+Function .onInstFailed
+  !insertmacro WROC
+FunctionEnd
+
 Section
   ; Someone who removed the icon from the desktop does not want it back with every update.
   ReadRegStr $2 HKCU "${KLUCZ}" "DisplayVersion"

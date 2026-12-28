@@ -26,9 +26,19 @@ def test_program_znika_przed_swoimi_plikami():
     m = _kod(NSI).split("!macro USUN_PROGRAM")[1].split("!macroend")[0]
     kolej = [m.index(x) for x in ("zamknij'", 'Delete "$INSTDIR\\TesterStrategii.exe"', "Abort", "RMDir /r")]
     assert kolej == sorted(kolej)
-    instalacja, usuwanie = _kod(NSI).split("!macroend")[1].split('Section "Uninstall"')
+    instalacja, usuwanie = _kod(NSI).split("\nSection\n")[1].split('Section "Uninstall"')
     assert instalacja.index("USUN_PROGRAM") < instalacja.index("File /r")
     assert usuwanie.index("USUN_PROGRAM") < usuwanie.index("Odinstaluj.exe")
+
+
+def test_po_aktualizacji_z_programu_program_wraca():
+    """Also after a failure, because the one who asked for the update has already closed."""
+    kod = _kod(NSI)
+    for f in ("Function .onInstSuccess", "Function .onInstFailed"):
+        assert kod.split(f)[1].split("FunctionEnd")[0].strip() == "!insertmacro WROC"
+    wroc = kod.split("!macro WROC")[1].split("!macroend")[0]
+    # An installer started by hand has its own „run now” on the last page.
+    assert wroc.index("IfSilent 0 bez_powrotu") < wroc.index("/URUCHOM") < wroc.index("Exec ")
 
 
 def test_skoki_ida_do_nazwanych_miejsc():

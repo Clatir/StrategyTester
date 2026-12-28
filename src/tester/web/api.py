@@ -34,6 +34,7 @@ from ..silnik.koszty import SPREADY
 from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, po_polsku, wczytaj
 from ..wersja import wersja_kodu, wersja_metody
 from . import bledy, dane, nowosci, pamiec, strategie, system, testy, wykres, wyniki
+from .aktualizacja import Aktualizacja
 from .praca import Praca, Zajete
 
 log = logging.getLogger(__name__)
@@ -81,13 +82,18 @@ def _protokol(w: dict) -> protokol.Protokol:
 
 
 def utworz(
-    *, probny: bool = False, praca: Praca | None = None, zamknij: Callable[[], None] | None = None
+    *,
+    probny: bool = False,
+    praca: Praca | None = None,
+    zamknij: Callable[[], None] | None = None,
+    aktualizacja: Aktualizacja | None = None,
 ) -> FastAPI:
     _typy_plikow()
     app = FastAPI(
         title="Tester strategii", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
     )
     praca = praca or Praca()
+    nowa = aktualizacja or Aktualizacja(probny=probny)
     app.state.praca, app.state.ostatnie = praca, time.monotonic()
 
     @app.middleware("http")
@@ -149,6 +155,7 @@ def utworz(
             licznik = {"proby": None, "przebiegi": None, "blad_licznika": bledy.po_ludzku(e)}
         return {
             "wersja": __version__, "kod": wersja_kodu(), "probny": probny, "praca": praca.stan(), **licznik,
+            "aktualizacja": nowa.stan(),
         }  # fmt: skip
 
     @app.post("/api/praca/przerwij")
@@ -161,6 +168,23 @@ def utworz(
         """`gdy_bezczynny`: asked by another copy or the installer, which must not break a running test."""
         if (z or {}).get("gdy_bezczynny") and praca.stan()["stan"] == "trwa":
             raise Zajete(f"Trwa: {praca.stan()['opis']}. Poczekaj na koniec albo przerwij to w programie.")
+        if zamknij:
+            # The one who asks politely is another copy or an installer: a second installer would get in its way.
+            if not (z or {}).get("gdy_bezczynny"):
+                nowa.zlec(uruchom=False)
+            zamknij()
+        return {"zamykam": bool(zamknij)}
+
+    @app.post("/api/aktualizacja/sprawdz")
+    def sprawdz_aktualizacje() -> dict:
+        nowa.sprawdz_w_tle()
+        return nowa.stan()
+
+    @app.post("/api/aktualizacja/zainstaluj")
+    def zainstaluj() -> dict:
+        if praca.stan()["stan"] == "trwa":
+            raise Zajete(f"Trwa: {praca.stan()['opis']}. Nowa wersja poczeka na koniec.")
+        nowa.zlec(uruchom=True)
         if zamknij:
             zamknij()
         return {"zamykam": bool(zamknij)}

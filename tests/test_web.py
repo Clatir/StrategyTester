@@ -94,7 +94,7 @@ def test_strategie_startowe_sa_na_liscie_z_opisem(k):
     assert len(s) >= 10 and all(x["opis"] and len(x["warianty"]) >= 1 for x in s)
     assert s[0]["definicja"]["nazwa"].startswith("5.1") and s[0]["ostatni"] is None
     numery = [tuple(map(int, x["definicja"]["nazwa"].split()[0].split("."))) for x in s]
-    assert numery == sorted(numery) and numery[-1][0] == 10
+    assert numery == sorted(numery) and numery[-1][0] == 11
 
 
 def test_zapis_zmiana_i_usuniecie_strategii(k):

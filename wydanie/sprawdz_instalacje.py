@@ -5,13 +5,16 @@ Folders have a space and Polish letters in their names, as on a real account.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
@@ -132,11 +135,69 @@ def sprawdz(u: Uzytkownik) -> None:
     assert moje <= u.pliki_danych(), "dane zostają"
     powiedz(f"Aktualizacja działającego programu (proces {pid}): udana, dane zostały.")
 
+    sprawdz_aktualizacje(u, exe)
+    assert moje <= u.pliki_danych(), "aktualizacja z programu nie rusza danych"
+
     u.uruchom()
     assert u.odinstaluj() == 0
     assert not u.dziala() and not exe.exists() and not (u.program / "_internal").exists()
     assert moje <= u.pliki_danych(), "odinstalowanie nie rusza danych"
     powiedz("Odinstalowanie: program usunięty, dane zostały.")
+
+
+class Wydanie(BaseHTTPRequestHandler):
+    """Pretends to be GitHub with a newer version. The installer behind it is the one just built."""
+
+    def do_GET(self) -> None:
+        tresc = INSTALATOR.read_bytes()
+        if self.path == "/wydanie":
+            plik = {
+                "name": INSTALATOR.name, "size": len(tresc), "digest": f"sha256:{hashlib.sha256(tresc).hexdigest()}",
+                "browser_download_url": f"http://127.0.0.1:{self.server.server_address[1]}/plik",
+            }  # fmt: skip
+            tresc = json.dumps({"tag_name": "v99.0.0", "assets": [plik]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(tresc)))
+        self.end_headers()
+        self.wfile.write(tresc)
+
+    def log_message(self, *_: object) -> None: ...
+
+
+def sprawdz_aktualizacje(u: Uzytkownik, exe: Path) -> None:
+    """The program downloads its successor, closes, is replaced and comes back by itself."""
+    serwer = ThreadingHTTPServer(("127.0.0.1", 0), Wydanie)
+    threading.Thread(target=serwer.serve_forever, daemon=True).start()
+    u.env["TESTER_AKTUALIZACJE"] = f"http://127.0.0.1:{serwer.server_address[1]}"
+    pid = u.uruchom()
+    u.api("aktualizacja/sprawdz", {})
+    stan = czekaj(
+        lambda: (x := u.api("stan")["aktualizacja"])["faza"] in ("gotowa", "nowa", "blad") and x, 180, "pobieranie"
+    )  # fmt: skip
+    assert stan["faza"] == "gotowa" and not stan["nieudana"], stan
+    smiec = u.program / "_internal" / "stary-plik.txt"
+    smiec.write_text("x", encoding="utf-8")
+    u.api("aktualizacja/zainstaluj", {})
+    wpis = u.dane / "dane" / "program.json"
+    czekaj(
+        lambda: json.loads(wpis.read_text(encoding="utf-8"))["pid"] != pid and u.dziala(),
+        300,
+        "powrót programu",
+    )
+    assert exe.exists() and not smiec.exists(), "program jest podmieniony cały"
+    powiedz("Aktualizacja z programu: pobrana, zainstalowana, program wrócił sam.")
+    # The same installer has only pretended to be newer, so to the program this looks like a failure.
+    stan = czekaj(
+        lambda: (x := u.api("stan")["aktualizacja"])["faza"] == "gotowa" and x, 60, "stan po powrocie"
+    )
+    assert stan["nieudana"], stan
+    u.api("zamknij", {})
+    czekaj(lambda: not u.dziala(), 60, "zamknięcie")
+    time.sleep(3)
+    assert exe.exists() and not u.dziala(), "nieudana instalacja nie powtarza się sama"
+    del u.env["TESTER_AKTUALIZACJE"]
+    serwer.shutdown()
+    powiedz("Nieudana aktualizacja: powiedziana, niepowtarzana.")
 
 
 def main() -> None:

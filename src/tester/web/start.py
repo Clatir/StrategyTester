@@ -26,6 +26,7 @@ from ..dane.maskowanie import FiltrKlucza
 from ..wersja import wersja_kodu
 from ..zamek import BezBlokad, ZajetyPlik, zamek
 from . import system
+from .aktualizacja import Aktualizacja
 from .api import utworz
 from .bledy import po_ludzku
 from .praca import Praca
@@ -103,7 +104,10 @@ class Program:
         self.gniazdo = _gniazdo(port)
         self.adres = f"http://{ADRES}:{self.gniazdo.getsockname()[1]}/"
         self.praca = Praca(procesy)
-        self.app = utworz(probny=probny, praca=self.praca, zamknij=self.zamknij)
+        self.aktualizacja = Aktualizacja(probny=probny)
+        self.app = utworz(
+            probny=probny, praca=self.praca, zamknij=self.zamknij, aktualizacja=self.aktualizacja
+        )
         self.port: int = self.gniazdo.getsockname()[1]
         # A page asking for something slow must not keep a closed program alive.
         self.serwer = uvicorn.Server(
@@ -129,6 +133,7 @@ class Program:
                 bylo = teraz
                 if cisza > minuty * 60:
                     log.info("Nikt nie używa programu, zamykam.")
+                    self.aktualizacja.zlec(uruchom=False)
                     self.zamknij()
 
         threading.Thread(target=pilnuj, daemon=True).start()
@@ -215,7 +220,9 @@ def _prowadz(port: int, probny: bool, przegladarka: bool, procesy: int | None) -
     if przegladarka:
         threading.Thread(target=_otworz_strone, args=(p,), daemon=True).start()
         p.zamknij_gdy_nieuzywany(BEZCZYNNY)
+    p.aktualizacja.zacznij()
     p.dzialaj()
+    p.aktualizacja.po_zamknieciu()
     if _czeka_na_siec(p, przed):
         # A request to EODHD can hang for a minute. Without the lock it would write next to a new copy
         # of the program; every write is whole or none, so ending here breaks nothing.
