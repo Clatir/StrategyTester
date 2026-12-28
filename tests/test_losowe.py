@@ -94,6 +94,16 @@ def test_transakcje_z_jednego_tygodnia_ida_razem_na_wszystkich_parach(dane, bez_
     assert np.mean(np.abs(d - (oryginal[i + 1] - oryginal[i])) < 600) > 0.9
 
 
+def test_tydzien_losowych_zaczyna_sie_w_niedziele_a_nie_w_dniu_startu_badania():
+    """The study starts on a Tuesday. Counted from it, Monday and Tuesday moved to different weeks."""
+    od, do = z_ny("2013-01-01 00:00"), z_ny("2021-01-08 00:00")
+    t = np.array([z_ny("2013-01-14 23:00"), z_ny("2013-01-15 01:00")])
+    m = modul._inne_tygodnie(t, od, do, 500, 1)
+    assert (m[1] - m[0] == 7200).all()
+    assert (m >= lokalny(np.array([od]))).all() and (m < lokalny(np.array([do]))).all()
+    assert len(np.unique(m[0])) > 250
+
+
 def test_wyjscie_na_sygnal_jest_takie_jak_w_strategii(dane, monkeypatch):
     """Cut to the time of the original, random trades would end earlier and spread too little."""
     s = strategia("5.4-przeciecie-srednich")

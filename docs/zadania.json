@@ -111,7 +111,7 @@
       "opis": "Dla każdego klocka narysowano 20 losowo wybranych przykładów z prawdziwych danych, z zaznaczonymi punktami i chwilą known_at; obrazy obejrzane, ocena każdego zapisana, sprawdzone też przypadki pominięte. Wykresy w folderze prywatnym",
       "polecenie": "tester przyklady",
       "passes": true,
-      "dowod": "28.12.2026: tester przyklady → po 20 losowych przykładów każdego klocka i interwału obejrzanych w czterech rundach; błędne z pierwszych rund doprowadziły do poprawek detektorów z testami, a po poprawkach nie ma błędnych. Harmoniczne, Fibonacci, objęcie i dywergencja narysowane i ocenione ponownie po ostatniej zmianie. Przypadki pominięte sprawdzone drugim, niezależnym skryptem. Obrazy i oceny każdego przykładu: folder prywatny, przyklady/ocena_*.md"
+      "dowod": "28.12.2026: tester przyklady → po 20 losowych przykładów każdego klocka i interwału obejrzanych w czterech rundach; błędne z pierwszych rund doprowadziły do poprawek detektorów z testami, a po poprawkach nie ma błędnych. Harmoniczne, Fibonacci, objęcie i dywergencja narysowane i ocenione ponownie po ostatniej zmianie. Przypadki pominięte sprawdzone drugim, niezależnym skryptem. Klocki dodane po fazie 3: 620 przykładów obejrzanych i przeliczonych osobnym skryptem, żadnego złego. Obrazy i oceny każdego przykładu: folder prywatny, przyklady/ocena_*.md i przyklady2/ocena_*.md"
     },
     {
       "id": "4.1",

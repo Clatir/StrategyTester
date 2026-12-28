@@ -173,12 +173,15 @@ def _azja(minuta, doba, h, l):
 
 @njit(cache=True)
 def _skrajny_z_dni(x, n, k):
-    """Candle with the highest (k = 1) or lowest value of the last n; of equal ones the last. -1: too few."""
+    """Candle with the highest (k = 1) or lowest value of the last n; of equal ones the last. -1: too few.
+
+    A day without a value of its own, NaN, is skipped.
+    """
     w = np.full(len(x), -1)
     for i in range(n - 1, len(x)):
-        e = i - n + 1
-        for q in range(e + 1, i + 1):
-            if not k * (x[q] - x[e]) < 0:
+        e = -1
+        for q in range(i - n + 1, i + 1):
+            if not np.isnan(x[q]) and (e < 0 or k * (x[q] - x[e]) >= 0):
                 e = q
         w[i] = e
     return w
@@ -726,14 +729,20 @@ def _opis_struktury(p: dict) -> str:
     luka = {"zamkniecie": "", "luka": "luki", "srodek": "połowy luki"}[p["wejscie"]]
     return (
         f"świeca z korpusem co najmniej {p['korpus']:g} × ATR(14) zamyka się nad ostatnim {ktory}"
-        + (f", a potem cena wraca do {luka}, którą zostawił ten ruch" if luka else "")
+        + (
+            f", a potem cena wraca do {luka}, którą zostawił ten ruch (luka co najmniej {LUKA_WYSOKOSC:g} × ATR(14), "
+            f"najdalej {_ile(NOWE_LUKI, 'świecę', 'świece', 'świec')} po przełamaniu; powrót najpóźniej "
+            f"{_ile(KROTKO, 'świecę', 'świece', 'świec')} po przełamaniu)"
+            if luka
+            else ""
+        )
         + " (dla short odwrotnie)"
     )
 
 
 def _opis_bloku(p: dict) -> str:
     ktora = (
-        "ostatniej przeciwnej świecy przed ruchem"
+        f"ostatniej przeciwnej świecy przed ruchem (do {WSTECZ_DO_BLOKU} świec przed jego początkiem)"
         if p["wybor"] == "przeciwna"
         else "świecy z początkiem ruchu"
     )
@@ -743,7 +752,7 @@ def _opis_bloku(p: dict) -> str:
     )
     return (
         f"cena wraca do {'połowy ' if p['wejscie'] == 'srodek' else ''}bloku zleceń, czyli {ktora}, który przełamał "
-        f"strukturę{z_luka} (korpus przełamania co najmniej {p['korpus']:g} × ATR(14)){przebity}, najpóźniej "
+        f"strukturę{z_luka} (korpus przełamania co najmniej {p['korpus']:g}, a wysokość bloku najwyżej {MAKS_BLOK:g} × ATR(14)){przebity}, najpóźniej "
         f"{_ile(p['waznosc'], 'świecę', 'świece', 'świec')} później"
     )
 

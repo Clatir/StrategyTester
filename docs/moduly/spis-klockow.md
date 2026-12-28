@@ -60,9 +60,9 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 - Ustawienia: Rynek: silny trend w stronę transakcji; Próg ADX: 25; Okres ADX: 14 świec.
 
 **Pierwsze cofnięcie do średniej** (`cofniecie`; sygnał, potwierdzenie)
-- Warunek: w silnym trendzie wzrostowym (przed cofnięciem ADX(14) jest powyżej 30 i rośnie) cena pierwszy raz od co najmniej 10 świec wraca do średniej EMA 20 i w ciągu 3 świec przebija jej szczyt (dla short odwrotnie).
+- Warunek: w silnym trendzie wzrostowym (na szczycie ruchu ADX(14) jest powyżej 30 i rośnie) cena pierwszy raz od co najmniej 10 świec wraca do średniej EMA 20 i w ciągu 3 świec przebija jej szczyt (dla short odwrotnie).
 - SL: za dołkiem cofnięcia (dla short za szczytem). TP: szczyt sprzed cofnięcia, a gdy jest bliżej niż SL: 2 × ryzyko.
-- Ustawienia: Najmniejszy ADX(14): 30; ADX oceniany: na szczycie przed cofnięciem; Średnia EMA: 20 świec; Ile świec bez dotknięcia średniej: 10 świec; Ile świec czekać na wejście: 3 świec; Wejście: po przebiciu szczytu świecy cofnięcia; TP, gdy szczyt jest za blisko: 2 × ryzyko; Najmniejszy SL: 10 pipsów; Kroczący SL za dołkiem z ostatnich: 0 świec.
+- Ustawienia: Najmniejszy ADX(14): 30; ADX oceniany: na szczycie ruchu; Średnia EMA: 20 świec; Ile świec bez dotknięcia średniej: 10 świec; Ile świec czekać na wejście: 3 świec; Wejście: po przebiciu szczytu świecy cofnięcia; TP, gdy szczyt jest za blisko: 2 × ryzyko; Najmniejszy SL: 10 pipsów; Kroczący SL za dołkiem z ostatnich: 0 świec.
 
 **Kierunek trendu ze średnich** (`trend`; kontekst)
 - Warunek: trend ze średnich SMA 50 i 200 (szybka nad wolną i zamknięcie nad szybką; dla short odwrotnie).
@@ -166,7 +166,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 **Okrągłe poziomy** (`okragle`; sygnał, potwierdzenie)
 - Warunek: cena zamyka się 5–20 pipsów nad okrągłym poziomem (co 100 pipsów), pod którym była od co najmniej 24 świec H1 (dla short pod poziomem).
 - SL: za poziomem: 10 pipsów albo 0,5 × ATR(14) z H1, zależnie co dalej. TP: 1,5 × ryzyko, a najpóźniej o 16:00 NY zamykam pozycję.
-- Ustawienia: Gra: za ruchem, gdy cena minie poziom; Odstęp poziomów: 100 pipsów; Poziom nietknięty od: 24 świec H1; Zamknięcie za poziomem od: 5 pipsów; Zamknięcie za poziomem do: 20 pipsów; SL: najmniej za poziomem: 10 pipsów; SL: ile razy ATR(14) z H1 za poziomem: 0,5; TP: wielokrotność ryzyka; TP: ile razy ryzyko: 1,5; Zamknięcie pozycji: o 16:00 NY.
+- Ustawienia: Gra: za ruchem, gdy cena minie poziom; Odstęp poziomów: 100 pipsów; Poziom nieprzebity zamknięciem od: 24 świec H1; Zamknięcie za poziomem od: 5 pipsów; Zamknięcie za poziomem do: 20 pipsów; SL: najmniej za poziomem: 10 pipsów; SL: ile razy ATR(14) z H1 za poziomem: 0,5; TP: wielokrotność ryzyka; TP: ile razy ryzyko: 1,5; Zamknięcie pozycji: o 16:00 NY.
 
 ## Price action
 
@@ -202,7 +202,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 - Ustawienia: Rodzaj: zmiana struktury (MSS): szczyt sprzed dołka ruchu; MSS najpóźniej po dołku: 24 świec; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Wejście: na zamknięciu świecy przełamania; Najbliższy dozwolony SL: 10 pipsów.
 
 **Blok zleceń** (`blok`; sygnał, kontekst)
-- Warunek: cena wraca do bloku zleceń, czyli ostatniej przeciwnej świecy przed ruchem, który przełamał strukturę (korpus przełamania co najmniej 1 × ATR(14)), najpóźniej 120 świec później.
+- Warunek: cena wraca do bloku zleceń, czyli ostatniej przeciwnej świecy przed ruchem (do 5 świec przed jego początkiem), który przełamał strukturę (korpus przełamania co najmniej 1, a wysokość bloku najwyżej 1 × ATR(14)), najpóźniej 120 świec później.
 - SL: za blokiem i początkiem ruchu. TP: 2 × ryzyko.
 - Ustawienia: Rodzaj bloku: zwykły; Która świeca jest blokiem: ostatnia przeciwna przed ruchem; Ruch musi zostawić lukę (FVG): nie; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Wejście: zlecenie na bliższej krawędzi; Blok działa przez: 120 świec; Najbliższy dozwolony SL: 10 pipsów.
 

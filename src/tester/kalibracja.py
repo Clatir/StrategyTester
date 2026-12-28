@@ -43,7 +43,8 @@ def _strategia(nazwa: str, kontekst: tuple, sygnal: tuple, **reszta: object) -> 
 def badane() -> tuple[Badana, ...]:
     """Busy strategies with variants, so that choosing the best one is tested too.
 
-    The last one is only an hour, because such strategies are compared with random ones in another way.
+    The gap waits with an order at a price, so its random entries pay no slippage. The last one is only
+    an hour, because such strategies are compared with random ones in another way.
     """
     trend = ("trend", "H4", {"szybka": 20, "wolna": 50})
     return (
@@ -52,6 +53,7 @@ def badane() -> tuple[Badana, ...]:
         rozwin(_strategia("poziom", ("poziom", "H4"), ("objecie", "H1")), [{"kontekst.0.ustawienia.odbicia": 3}, {"tp": {"typ": "r", "razy": 1}}]),
         rozwin(_strategia("średnie", trend, ("przeciecie", "H1", {"szybka": 10, "wolna": 30})), [{"sygnal.ustawienia.wolna": 50}, {"sygnal.ustawienia.sl_atr": 3}]),
         rozwin(_strategia("rsi", ("poziom", "H4"), ("rsi", "H1", {"prog": 40})), [{"sygnal.ustawienia.prog": 35}, {"sygnal.ustawienia.okres": 7}]),
+        rozwin(_strategia("luka", trend, ("luka", "H1")), [{"sygnal.ustawienia.wejscie": "srodek"}, {"sygnal.ustawienia.sl": "strefa"}]),
         rozwin(_strategia("godzina", ("dzien", "D"), ("pora", "H1")), [{"sygnal.ustawienia.wyjscie_g": 17}, {"sygnal.ustawienia.sl_atr": 2}]),
     )  # fmt: skip
 

@@ -18,8 +18,9 @@ WSPOLNE = (
     "dane/magazyn.py", "dane/dostep.py", "silnik/*.py",
     "klocki/baza.py", "klocki/narzedzia.py",
 )  # fmt: skip
-# Screens, commands and made-up prices: changing them cannot change a result on real prices.
+# Screens, commands, made-up prices and the release number: changing them cannot change a result on real prices.
 POZA_METODA = (
+    "__init__.py",
     "web",
     "cli.py",
     "klucz.py",

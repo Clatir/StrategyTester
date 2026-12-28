@@ -204,6 +204,17 @@ def _strategia(s: dict) -> str:
         zdania.append(
             f"Bez żadnych kosztów: {r(k['bez'])}. Przy kosztach większych o połowę: {r(k['razy_1_5'])}."
         )
+    if y := k.get("prog_spreadu"):
+        zdania.append(
+            "Ta strategia traci nawet bez spreadu."
+            if y["razy"] == 0 else f"Strategia zarabia jeszcze przy spreadzie {_u(y['razy'])} razy większym od założonego."
+            if y["wiecej"] else f"Strategia przestaje zarabiać przy spreadzie {_u(y['razy'], 2)} raza większym od założonego."
+            if y["razy"] > 1 else f"Strategia przestaje zarabiać już przy {_u(y['razy'], 2)} założonego spreadu."
+        )  # fmt: skip
+    if s.get("dsr") is not None:
+        zdania.append(
+            f"Deflated Sharpe Ratio: {_u(s['dsr'], 2)} w skali od 0 do 1. Uwzględnia liczbę prób: im bliżej 1, tym mniej wynik wygląda na szczęśliwy traf."
+        )
     if k.get("sl_najgorzej") is not None:
         zdania.append(
             f"Gdyby każdy SL wypełnił się po najgorszej cenie swojej minuty: {r(k['sl_najgorzej'])}."
@@ -231,7 +242,7 @@ def _strategia(s: dict) -> str:
         cz += ["<h3>Wkład klocków</h3>", _tabela(
             ["Klocek", "Interwał", "Bez niego", "Transakcje bez niego", "Różnica", "Przedział różnicy", "Ocena"],
             [[REJESTR[x["klocek"]].nazwa if x["klocek"] in REJESTR else x["klocek"], x["interwal"],
-              r(x["bez_srednia"]), x["bez_n"], r(x["roznica"]["srednia"]), _przedzial(x["roznica"]), x["ocena"]] for x in s["wklad"]], (1, 6),
+              r(x["bez_srednia"]) + (" (porównanie z losowymi chwilami wejścia)" if x["losowo"] else ""), x["bez_n"], r(x["roznica"]["srednia"]), _przedzial(x["roznica"]), x["ocena"]] for x in s["wklad"]], (1, 6),
         )]  # fmt: skip
     cz += ["<h3>Okna testu</h3>", _tabela(
         ["Okno", "Wybrany wariant", "W nauce", "W teście", "Transakcje"],

@@ -352,7 +352,8 @@ def _cofniecia(h, l, ema, adx, plus, minus, prog, seria, na_szczycie):
     """Candles that come back to the average after at least `seria` candles away from it.
 
     `na_szczycie`: the trend is judged at the furthest price of the series, because the pullback itself
-    lowers ADX. Otherwise at the candle of the pullback.
+    lowers ADX. That can be the pullback candle itself, when it made the furthest price before it came
+    back. Otherwise at the candle of the pullback.
     Rows: candle, direction, candle of the furthest price since the series began.
     """
     w = np.empty((2 * len(h), 3), np.int64)
@@ -579,7 +580,7 @@ zarejestruj(Klocek(
                  podpowiedz="Za ruchem liczy na zlecenia SL tuż za poziomem, odbicie na zlecenia TP na samym poziomie."),
         Parametr("siatka", "Odstęp poziomów", 100, 10, 1000, 10, jednostka="pipsów",
                  podpowiedz="Mniejsza wartość: więcej poziomów i sygnałów, ale mniej okrągłe liczby."),
-        Parametr("swiezosc", "Poziom nietknięty od", 24, 2, 500, jednostka="świec H1",
+        Parametr("swiezosc", "Poziom nieprzebity zamknięciem od", 24, 2, 500, jednostka="świec H1",
                  podpowiedz="Większa wartość: tylko poziomy, przy których ceny dawno nie było."),
         Parametr("bufor", "Zamknięcie za poziomem od", 5.0, 0, 100, 0.5, jednostka="pipsów",
                  podpowiedz="Większa wartość: mniej fałszywych przebić, ale gorsza cena wejścia. Działa tylko przy grze za ruchem."),
@@ -625,7 +626,7 @@ def _cofniecie_opis(p: dict) -> str:
         if p["wejscie"] == "wybicie"
         else f"i w ciągu {_swiec(p['czekaj'])} zamyka się z powrotem nad średnią"
     )
-    kiedy = "przed cofnięciem" if p["ocena"] == "szczyt" else "także w świecy cofnięcia"
+    kiedy = "na szczycie ruchu" if p["ocena"] == "szczyt" else "także w świecy cofnięcia"
     return (
         f"w silnym trendzie wzrostowym ({kiedy} ADX(14) jest powyżej {p['adx']:g} i rośnie) cena pierwszy raz od co najmniej {p['seria']} świec "
         f"wraca do średniej EMA {p['srednia']} {jak} (dla short odwrotnie)"
@@ -642,7 +643,7 @@ zarejestruj(Klocek(
     (
         Parametr("adx", "Najmniejszy ADX(14)", 30.0, 5, 80, 1,
                  podpowiedz="Większa wartość: tylko bardzo silne trendy, więc mniej sygnałów."),
-        Parametr("ocena", "ADX oceniany", "szczyt", opcje=(("szczyt", "na szczycie przed cofnięciem"), ("cofniecie", "w świecy cofnięcia")),
+        Parametr("ocena", "ADX oceniany", "szczyt", opcje=(("szczyt", "na szczycie ruchu"), ("cofniecie", "w świecy cofnięcia")),
                  podpowiedz="Samo cofnięcie obniża ADX, więc ocena w świecy cofnięcia daje kilka razy mniej sygnałów."),
         Parametr("srednia", "Średnia EMA", 20, 3, 400, jednostka="świec",
                  podpowiedz="Większa wartość: cofnięcie musi być głębsze."),

@@ -6,7 +6,7 @@ import numpy as np
 from numba import njit
 
 from .. import czas, licznik, sejf
-from ..czas import lokalny
+from ..czas import lokalny, numer_tygodnia_fx
 from ..swiece import DaneM1
 from .koszty import Koszty
 from .realizacja import EPS, MAKS_CZAS, Transakcje, _prowadz
@@ -93,12 +93,16 @@ def _inne_tygodnie(t: np.ndarray, od: int, do: int, ile: int, ziarno: int) -> np
     The weeks do not depend on the pair, so trades opened together on several pairs stay together. Moved
     one by one they would lose what the pairs have in common, and random strategies would spread too
     little: a strategy that opens one idea on three pairs would look better than 95% of them too often.
+
+    A week is the one of the market, from Sunday 17:00. Counted from `od`, which can be any day, it would
+    split a Monday from the Tuesday after it. Only weeks that lie wholly in [od, do) are drawn.
     """
-    pocz, lok = int(lokalny(np.array([od]))[0]), lokalny(t)
-    tygodni = max(1, (do - od) // czas.TYDZIEN)
-    skad = (lok - pocz) // czas.TYDZIEN
-    dokad = np.random.default_rng(ziarno).integers(0, tygodni, (tygodni + 2, ile))
-    return (lok - skad * czas.TYDZIEN)[:, None] + dokad[skad] * czas.TYDZIEN
+    przed, koniec = numer_tygodnia_fx(np.array([od - 1, do])).tolist()
+    skad = numer_tygodnia_fx(t)
+    # Drawn row by row, so the number of rows does not change the weeks of the earlier ones.
+    los = np.random.default_rng(ziarno)
+    dokad = los.integers(przed + 1, max(koniec, przed + 2), (int(skad.max()) - przed + 1, ile))
+    return lokalny(t)[:, None] + (dokad[skad - przed] - skad[:, None]) * czas.TYDZIEN
 
 
 # Minutes of the FX day in which a position may live without touching 17:00 or the close on Friday.

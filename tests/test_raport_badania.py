@@ -53,6 +53,35 @@ def test_ostrzezenie_gdy_losowanie_seriami_zmienia_wniosek(holm, holm_seriami, d
     assert ("Traktuj go ostrożniej" in h, "chodzą tu seriami" in h) == (mowi, serie)
 
 
+@pytest.mark.parametrize(
+    ("zmiana", "zdanie"),
+    [
+        ({"prog_spreadu": {"razy": 1.37, "wiecej": False}}, "przestaje zarabiać przy spreadzie 1,37 raza większym od założonego"),
+        ({"prog_spreadu": {"razy": 0.4, "wiecej": False}}, "przestaje zarabiać już przy 0,40 założonego spreadu"),
+        ({"prog_spreadu": {"razy": 0.0, "wiecej": False}}, "traci nawet bez spreadu"),
+        ({"prog_spreadu": {"razy": 3.0, "wiecej": True}}, "zarabia jeszcze przy spreadzie 3,0 razy większym"),
+    ],
+)  # fmt: skip
+def test_raport_podaje_spread_przy_ktorym_strategia_przestaje_zarabiac(zmiana, zdanie):
+    w = maly_wynik((20, 0.4))
+    w["strategie"][0]["koszty"] |= zmiana
+    assert zdanie in raport_badania.html(w)
+
+
+def test_raport_podaje_dsr_i_mowi_z_czym_porownano_sygnal():
+    w = maly_wynik((20, 0.4))
+    w["strategie"][0]["dsr"] = 0.37
+    wklad = {
+        "rola": "sygnal", "klocek": "przeciecie", "interwal": "H1", "bez_srednia": 0.0, "bez_n": 90, "ocena": "za mało danych",
+        "roznica": {"srednia": 0.1, "od": -0.1, "do": 0.3, "p": 0.2},
+    }  # fmt: skip
+    w["strategie"][0]["wklad"] = [wklad | {"losowo": True}]
+    assert "Deflated Sharpe Ratio" in raport_badania.html(w) and "0,37" in raport_badania.html(w)
+    assert "porównanie z losowymi chwilami wejścia" in raport_badania.html(w)
+    w["strategie"][0]["wklad"] = [wklad | {"losowo": False}]
+    assert "porównanie z losowymi chwilami wejścia" not in raport_badania.html(w)
+
+
 def test_zero_nie_ma_znaku():
     assert [raport_badania.r(x) for x in (-0.004, 0.0, 0.006, -0.2, None)] == [
         "0,00R",

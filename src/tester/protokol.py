@@ -14,6 +14,7 @@ from . import czas, ocena, pliki, sciezki
 from . import statystyka as st
 from .badanie import (
     MIN_NAUKI,
+    OPOZNIENIA,
     SPREADY,
     STRES,
     Badana,
@@ -86,7 +87,7 @@ def wczytaj(folder: Path) -> Protokol:
     tresc = {
         "strategie": [[skrot_definicji(w) for w in b.warianty] for b in badane], "zakres": zakres.slownik(),
         "okna": u.okna, "koszty": u.koszty.slownik(), "losowe": u.ile_losowych, "ziarno": u.ziarno,
-        "wybor": [MIN_NAUKI, u.przerwa], "kontrole": [STRES, SPREADY], "sejf": [SEJF_OD, SEJF_DO],
+        "wybor": [MIN_NAUKI, u.przerwa], "kontrole": [STRES, SPREADY, OPOZNIENIA], "sejf": [SEJF_OD, SEJF_DO],
         "progi": [ocena.PROG_TRANSAKCJI, ocena.PROG_LOSOWYCH, ocena.PROG_SEJFU, ocena.MIN_WKLADU, st.UFNOSC, st.PROBKI],
     }  # fmt: skip
     return Protokol(badane, u, skrot(tresc)[:16])

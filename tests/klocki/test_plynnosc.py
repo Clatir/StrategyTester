@@ -9,7 +9,7 @@ from test_harmoniczne import OD
 from test_price_action import zdarzenia
 
 from tester import czas
-from tester.klocki import REJESTR
+from tester.klocki import REJESTR, plynnosc
 from tester.klocki.narzedzia import BUFOR, NIGDY, atr
 from tester.swiece import zloz
 
@@ -206,6 +206,30 @@ def test_turtle_soup_plus_one():
     m1 = dni(29, d22=dolek, d26=[(10, 1.099), (12, 1.096), (24, 1.0985)], d27=jutro)
     z = zdarzenia("wymiatanie", m1, "H1", **ust)
     assert len(z.wybierz(z.znane > godzina(OD, 24 * 26))) == 0
+
+
+def test_doba_bez_spokojnych_minut_nie_skraca_okna():
+    """A holiday with trading only around 17:00 has no low of its own; the days before it still count."""
+    x = np.array([1.30, 1.10, 1.25, np.nan, 1.28, 1.27, 1.26])
+    assert plynnosc._skrajny_z_dni(x, 6, -1).tolist() == [-1, -1, -1, -1, -1, 1, 1]
+    assert plynnosc._skrajny_z_dni(-x, 6, 1).tolist() == [-1, -1, -1, -1, -1, 1, 1]
+    assert plynnosc._skrajny_z_dni(np.full(3, np.nan), 2, 1).tolist() == [-1, -1, -1]
+
+
+def test_opis_podaje_takze_stale_reguly():
+    s = REJESTR["struktura"]
+    z_luka = s.opis(s.ustawienia({"wejscie": "luka"}))
+    assert (
+        "0.25 × ATR(14)" in z_luka
+        and "2 świece po przełamaniu" in z_luka
+        and "24 świece po przełamaniu" in z_luka
+    )
+    assert "luki" not in s.opis(s.ustawienia({}))
+    b = REJESTR["blok"]
+    assert "najwyżej 1 × ATR(14)" in b.opis(b.ustawienia({}))
+    assert "do 5 świec" in b.opis(b.ustawienia({})) and "do 5 świec" not in b.opis(
+        b.ustawienia({"wybor": "skrajna"})
+    )
 
 
 def test_filtr_80_20():

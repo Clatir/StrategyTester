@@ -42,6 +42,16 @@ def test_skrot_zasad_zmienia_sie_tylko_z_zasadami(kopia):
         a = b
 
 
+def test_nowy_numer_wersji_nie_uniewaznia_starych_wynikow(kopia):
+    def metoda(*zmiana):
+        kopia(*zmiana)
+        return wersja.wersja_metody(), wersja.wersja_metody_dla(["trend"])
+
+    a = metoda()
+    assert metoda("__init__.py", '__version__ = "', '__version__ = "9.') == a
+    assert metoda("klocki/__init__.py", "from ", "NOWA = 1\nfrom ") != a
+
+
 def test_wydanie_bez_zrodel_ma_ten_sam_skrot(kopia):
     a, w = kopia(), wersja.wersja_kodu()
     wersja.zapisz_do_wydania()

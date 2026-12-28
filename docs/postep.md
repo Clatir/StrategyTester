@@ -1,7 +1,7 @@
 # Postęp
 
 ## Teraz
-- **Fazy 0–3** zamknięte (PR #1–#4). **Faza 4** po trzech rundach przeglądu: wszystkie znaleziska poprawione, trwa pełna kalibracja (200 + 200 + 200 + 50 + 40 zestawów) i świeże oko.
+- **Fazy 0–3** zamknięte (PR #1–#4). **Faza 4** po trzech rundach przeglądu: wszystkie znaleziska poprawione, świeże oko nie znalazło błędu zmieniającego werdykt (T53), trwa pełna kalibracja na końcowym kodzie (200 + 200 + 200 + 50 + 40 zestawów).
 - **D16:** wnioski z trzech wcześniejszych programów wdrożone, serwer i instalator przeszły dodatkowy przegląd.
 - **D17–D19:** przegląd w `docs/przeglad.md`. Lista badania jest zamknięta: 27 strategii, 160 wariantów. Strategie 8.1–8.8 są tylko w programie (T44).
 - Ryzyka: zmiana silnika, klocków, statystyki albo `dane/magazyn.py` unieważnia kalibrację i wyniki częściowe. Protokół musi być wypchnięty przed pierwszym wynikiem na prawdziwych cenach.
