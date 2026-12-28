@@ -11,7 +11,9 @@ from pomoc import bladzenie
 from tester import cli, ocena, protokol
 from tester.czas import z_ny, z_utc
 from tester.dane.magazyn import BrakDanych
+from tester.klocki import REJESTR
 from tester.licznik import BezLicznika, licznik_programu
+from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import SEJF_OD, SejfZamkniety, sejf_programu
 from tester.wersja import wersja_metody
 
@@ -27,6 +29,9 @@ def zrodlo(*_, **__):
 def _udawane(para):
     m1 = bladzenie(OD, (SEJF_DO - OD) / 86400, len(para) + ord(para[0]), para, krok=0.0002, w_minucie=2)
     return replace(m1, prawdziwe=True)
+
+
+_udawane.odcisk = lambda para: f"świece {para}"
 
 
 @pytest.fixture
@@ -180,6 +185,51 @@ def test_polecenie_badanie(plan, tmp_path, monkeypatch, capsys):
     plik.write_text(json.dumps({**w, "sejf": {}}), encoding="utf-8")
     assert cli.main(polecenie) == 2
     assert json.loads(plik.read_text(encoding="utf-8"))["sejf"] == {}
+
+
+def test_straznik_osobno_przed_badaniem(plan, tmp_path, monkeypatch, capsys):
+    """The guard gives no result, so it can run before the rules are frozen and only once for them."""
+    p, _ = plan
+    monkeypatch.setattr(cli, "pula", lambda _: nullcontext())
+    polecenie = ["badanie", "--repo", str(tmp_path)]
+    assert cli.main([*polecenie, "--straznik"]) == 0
+    assert licznik_programu().proby() == 0 and not (tmp_path / "wyniki/badanie/wynik.json").exists()
+    zapis = tmp_path / "wyniki/badanie/straznik.json"
+    pelny = json.loads(zapis.read_text(encoding="utf-8"))
+    # Both variants and the version without the context, on both pairs.
+    assert {k: len(v["sprawdzone"]) for k, v in pelny["pary"].items()} == {"EURUSD": 4, "USDCHF": 4}
+
+    uzyty = []
+    monkeypatch.setattr(protokol, "wykonaj", lambda p, *_: uzyty.append(p.ustawienia.straznik) or 1 / 0)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/protokol.md").write_text(f"{p.skrot} {wersja_metody()}", encoding="utf-8")
+    para = pelny["pary"]["EURUSD"]
+    for zmiana, ma_sprawdzac in (
+        ({}, False),
+        ({"metoda": "inna"}, True),
+        ({"pary": {"USDCHF": pelny["pary"]["USDCHF"]}}, True),
+        ({"pary": {**pelny["pary"], "EURUSD": {**para, "odcisk": "inne świece"}}}, True),
+        ({"pary": {**pelny["pary"], "EURUSD": {**para, "sprawdzone": para["sprawdzone"][1:]}}}, True),
+    ):
+        zapis.write_text(json.dumps({**pelny, **zmiana}), encoding="utf-8")
+        with pytest.raises(ZeroDivisionError):
+            cli.main(polecenie)
+        assert uzyty.pop() == ma_sprawdzac
+
+
+def test_straznik_osobno_lapie_oszusta(plan, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "pula", lambda _: nullcontext())
+    k = REJESTR["donchian"]
+
+    def oszust(s, m1, p):
+        z = k.zdarzenia(s, m1, p)
+        return replace(z, sl=z.sl + (s.c[-1] - z.sl) * 1e-3)
+
+    wersja_metody()  # read before the swap: a block from a test has no source file of its own
+    monkeypatch.setitem(REJESTR, "donchian", replace(k, zdarzenia=oszust))
+    with pytest.raises(CzytaPrzyszlosc):
+        cli.main(["badanie", "--repo", str(tmp_path), "--straznik"])
+    assert not (tmp_path / "wyniki/badanie/straznik.json").exists()
 
 
 def test_porownanie_wynikow_pokazuje_miejsce_roznicy():

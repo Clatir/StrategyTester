@@ -7,14 +7,21 @@ import datetime as dt
 import json
 import sys
 import tempfile
+from concurrent.futures import Executor, as_completed
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import __version__, sciezki
 from .dane.eodhd import MAKS_DNI, BladEODHD, KlientEODHD, LicznikWywolan
 from .dane.magazyn import BrakDanych, Magazyn
 from .licznik import BezLicznika
 from .rownolegle import pula
-from .sejf import SejfZamkniety
+from .sejf import SejfZamkniety, skrot_definicji
+
+if TYPE_CHECKING:
+    from .protokol import Protokol
 
 PARY = ("EURUSD", "AUDUSD", "EURAUD", "EURGBP", "USDCHF")
 
@@ -110,6 +117,90 @@ def kalibracja(a: argparse.Namespace) -> int:
     return int(bool(zle)) if not a.zepsuta else int(not zle)  # a spoiled method must not pass
 
 
+PACZKA = 6  # versions checked by one process at a time, so that an interrupted check loses little
+
+
+def _bez_wiedzy(p: Protokol, para: str, definicje: list[dict]) -> str:
+    """The check that `przebieg.policz_pare` does before each result, without the result. Returns the pair."""
+    from . import protokol
+    from .przyszlosc import sprawdz
+    from .strategia import Rynek, budowniczy, wczytaj, zbuduj
+
+    u = p.ustawienia
+    m1 = protokol.Prawdziwe(sciezki.dane(), u.zakres.od, u.zakres.do)(para).do(u.zakres.do)
+    rynek = Rynek(m1)
+    for d in definicje:
+        s = wczytaj(d, ablacja=True)
+        szybko = partial(lambda s, chwila: zbuduj(s, rynek.do(chwila)), s)
+        sprawdz(budowniczy(s), m1, zbuduj(s, rynek), szybko=szybko, kroki=s.kroki)
+    return para
+
+
+def _do_sprawdzenia(p: Protokol) -> dict[str, dict]:
+    """Every version the study may count: all variants, each also without any single block."""
+    from .strategia import bez_klocka, klocki
+
+    pelne = [d for b in p.badane for d in b.warianty]
+    bez = [x for d in pelne for k in klocki(d) if (x := bez_klocka(d, *k))]
+    return {skrot_definicji(d): d for d in (*pelne, *bez)}
+
+
+def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
+    """Only the guard against knowing the future. It takes most of the time of a study and shows no result,
+    so it can run before the rules are frozen."""
+    from . import protokol
+    from .wersja import wersja_metody
+
+    ceny = protokol.Prawdziwe(sciezki.dane(), p.ustawienia.zakres.od, p.ustawienia.zakres.do)
+    wszystkie = _do_sprawdzenia(p)
+    zapis = json.loads(plik.read_text(encoding="utf-8")) if plik.exists() else {}
+    if zapis.get("metoda") != wersja_metody():
+        zapis = {"metoda": wersja_metody(), "pary": {}}
+    prace = []
+    for para in p.ustawienia.zakres.pary:
+        x = zapis["pary"].get(para)
+        if not x or x["odcisk"] != ceny.odcisk(para):
+            x = zapis["pary"][para] = {"odcisk": ceny.odcisk(para), "sprawdzone": []}
+        zostaly = [s for s in wszystkie if s not in x["sprawdzone"]]
+        prace += [(para, zostaly[i : i + PACZKA]) for i in range(0, len(zostaly), PACZKA)]
+
+    def gotowe(i: int, para: str, skroty: list[str]) -> None:
+        zapis["pary"][para]["sprawdzone"] += skroty
+        protokol.zapisz(plik, json.dumps(zapis, indent=1))
+        print(f"strażnik: {i}/{len(prace)} {para}", flush=True)
+
+    if procesy is None:
+        for i, (para, skroty) in enumerate(prace):
+            gotowe(i + 1, _bez_wiedzy(p, para, [wszystkie[s] for s in skroty]), skroty)
+    else:
+        w_toku = {
+            procesy.submit(_bez_wiedzy, p, para, [wszystkie[s] for s in skroty]): skroty
+            for para, skroty in prace
+        }
+        for i, f in enumerate(as_completed(w_toku)):
+            gotowe(i + 1, f.result(), w_toku[f])
+    print(f"Żadna z {len(wszystkie)} wersji strategii nie czyta przyszłości.")
+    return 0
+
+
+def _sprawdzone(p: Protokol, plik: Path) -> bool:
+    """Did the guard already pass everything here, with this very method and on these very candles?"""
+    from . import protokol
+    from .wersja import wersja_metody
+
+    if not plik.exists():
+        return False
+    zapis = json.loads(plik.read_text(encoding="utf-8"))
+    ceny = protokol.Prawdziwe(sciezki.dane(), p.ustawienia.zakres.od, p.ustawienia.zakres.do)
+    wszystkie = set(_do_sprawdzenia(p))
+    return zapis["metoda"] == wersja_metody() and all(
+        (x := zapis["pary"].get(para))
+        and x["odcisk"] == ceny.odcisk(para)
+        and wszystkie <= set(x["sprawdzone"])
+        for para in p.ustawienia.zakres.pary
+    )
+
+
 def badanie(a: argparse.Namespace) -> int:
     """The frozen study. Results stay in the private folder."""
     from . import protokol, raport_badania
@@ -118,6 +209,10 @@ def badanie(a: argparse.Namespace) -> int:
 
     repo = Path(a.repo)
     p = protokol.wczytaj(repo / "strategie")
+    folder = sciezki.wyniki() / "badanie"
+    if a.straznik:
+        with pula(a.procesy or None) as procesy:
+            return _straznik(p, folder / "straznik.json", procesy)
     dokument = repo / "docs/protokol.md"
     p.pilnuj(dokument)
     if wersja_metody() not in dokument.read_text(encoding="utf-8"):
@@ -125,8 +220,12 @@ def badanie(a: argparse.Namespace) -> int:
         raise protokol.NieZamrozone(
             f"Protokół w {dokument} opisuje inną wersję metody niż ta ({wersja_metody()}). Zmiana metody to aneks."
         )
-    folder = sciezki.wyniki() / "badanie"
     plik = folder / "wynik.json"
+    # Only for the study itself: versions going to the vault are always checked again.
+    q = p
+    if _sprawdzone(p, folder / "straznik.json"):
+        print("Strażnik przyszłości sprawdził te strategie i ceny wcześniej.")
+        q = replace(p, ustawienia=replace(p.ustawienia, straznik=False))
 
     def postep(etap: str, i: int, n: int) -> None:
         print(f"{etap}: {i}/{n} par", flush=True)
@@ -151,7 +250,7 @@ def badanie(a: argparse.Namespace) -> int:
         if a.odtworz:
             dawny = json.loads(plik.read_text(encoding="utf-8"))
             with tempfile.TemporaryDirectory() as t:
-                nowy = protokol.wykonaj(p, Path(t), procesy, postep, dawny["proby"])
+                nowy = protokol.wykonaj(q, Path(t), procesy, postep, dawny["proby"])
                 if "sejf" in dawny:
                     nowy = protokol.otworz_sejf(p, nowy, Path(t), powtorka=True)
             roznice = protokol.te_same(json.loads(json.dumps(nowy)), dawny)
@@ -175,7 +274,7 @@ def badanie(a: argparse.Namespace) -> int:
             raise SejfZamkniety(
                 "To badanie ma już otwarty sejf, więc jego wynik jest ostateczny. Powtórka: --odtworz."
             )
-        zapisz(protokol.wykonaj(p, folder / "czesciowe", procesy, postep))
+        zapisz(protokol.wykonaj(q, folder / "czesciowe", procesy, postep))
     protokol.zapisz(folder / "licznik_publiczny.json", json.dumps(licznik_programu().bez_wynikow(), indent=1))
     return 0
 
@@ -231,6 +330,11 @@ def main(argv: list[str] | None = None) -> int:
     x = pod.add_parser("badanie", help="całe badanie według zamrożonego protokołu")
     x.add_argument(
         "--odtworz", action="store_true", help="policz wszystko od nowa i porównaj z zapisanym wynikiem"
+    )
+    x.add_argument(
+        "--straznik",
+        action="store_true",
+        help="sprawdź tylko, czy żadna strategia nie czyta przyszłości; bez wyników, można przed badaniem",
     )
     x.add_argument("--zamroz", action="store_true", help="zamroź ostateczne wersje strategii obiecujących")
     x.add_argument("--sejf", action="store_true", help="otwórz sejf, jeden raz, dla strategii obiecujących")
