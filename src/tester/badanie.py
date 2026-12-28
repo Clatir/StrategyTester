@@ -78,6 +78,10 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             liczba = f"„{dict(p.opcje).get(v, v)}”" if isinstance(v, str) else f"{v:g}".replace(".", ",")
             tekst = f"{p.nazwa[0].lower() if p.nazwa[1:2].islower() else p.nazwa[0]}{p.nazwa[1:]} {liczba}{'' if p.jednostka.startswith('%') else ' '}{p.jednostka}"
             czesci.setdefault(f"{klocek.nazwa} {w['interwal']}: ", []).append(tekst.strip())
+        elif sciezka.endswith(".interwal"):
+            czesci[
+                f"interwał sygnału {v}" if sciezka == "sygnal.interwal" else f"interwał {v} ({sciezka})"
+            ] = []
         elif sciezka == "godziny":
             czesci[f"godziny {' i '.join('–'.join(o) for o in v)}" if v else "cała doba"] = []
         elif sciezka == "waznosc.swiece":

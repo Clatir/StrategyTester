@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 
 SPREADY = {"EURUSD": 1.0, "AUDUSD": 1.4, "EURAUD": 2.5, "EURGBP": 1.6, "USDCHF": 1.6}
+# Pairs that only a separate study uses. Kept apart, so that the costs of the first study stay as frozen.
+DODATKOWE = {"GBPUSD": 1.5}
 
 
 @dataclass(frozen=True)
@@ -21,6 +24,11 @@ class Koszty:
         if min([self.poslizg, self.swap, *self.spread.values()]) < 0 or self.mnoznik_1700 < 1:
             raise ValueError("Koszty nie mogą być ujemne.")
 
+    @staticmethod
+    def dla(pary: Collection[str]) -> Koszty:
+        """Default costs, with the spread of every pair that is not among the default ones."""
+        return Koszty(SPREADY | {p: DODATKOWE[p] for p in pary if p not in SPREADY})
+
     def razy(self, k: float) -> Koszty:
         """All costs multiplied, for the stress test."""
         return replace(
@@ -36,7 +44,7 @@ class Koszty:
     @staticmethod
     def zero(wykres: str = "bid") -> Koszty:
         """Only for control tests and for a figure shown next to the result with costs."""
-        return Koszty(dict.fromkeys(SPREADY, 0.0), 0.0, 0.0, 1.0, wykres)
+        return Koszty(dict.fromkeys(SPREADY | DODATKOWE, 0.0), 0.0, 0.0, 1.0, wykres)
 
     def slownik(self) -> dict:
         return {

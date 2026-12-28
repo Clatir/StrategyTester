@@ -67,7 +67,7 @@ def kontrola_danych(a: argparse.Namespace) -> int:
     from .dane.przeglad import przejrzyj
 
     with pula(3) as procesy:
-        p = przejrzyj(sciezki.dane(), PARY, _dzien(a.do), procesy)
+        p = przejrzyj(sciezki.dane(), tuple(a.pary), _dzien(a.do), procesy)
     _zapisz("kontrola_danych.md", p.raport)
     print(
         "Zegar M1 i H1 zgodny we wszystkich tygodniach."
@@ -224,7 +224,7 @@ def badanie(a: argparse.Namespace) -> int:
 
     repo = Path(a.repo)
     p = protokol.wczytaj(repo / "strategie")
-    folder = sciezki.wyniki() / "badanie"
+    folder = sciezki.wyniki() / a.folder
     if a.straznik:
         with pula(a.procesy or None) as procesy:
             return _straznik(p, folder / "straznik.json", procesy)
@@ -326,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--do", default="2026-12-26")
     x.set_defaults(f=pobierz)
     x = pod.add_parser("kontrola-danych", help="zasięg, luki, zgodność z H1, bid czy mid")
+    x.add_argument("--pary", nargs="+", default=list(PARY))
     x.add_argument("--do", default="2026-12-26")
     x.set_defaults(f=kontrola_danych)
     x = pod.add_parser("przyklady", help="losowe przykłady każdego klocka na prawdziwych świecach")
@@ -354,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--zamroz", action="store_true", help="zamroź ostateczne wersje strategii obiecujących")
     x.add_argument("--sejf", action="store_true", help="otwórz sejf, jeden raz, dla strategii obiecujących")
     x.add_argument("--repo", default=".", help="folder z plikami strategie/ i docs/protokol.md")
+    x.add_argument("--folder", default="badanie", help="nazwa folderu na wyniki, osobna dla każdego badania")
     x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
     x.set_defaults(f=badanie)
     x = pod.add_parser("serwer", help="program w przeglądarce")

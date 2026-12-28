@@ -29,6 +29,11 @@ WARIANTY = [
     ("wymiatanie", {"zrodlo": "asia", "min_sl": 0}), ("wymiatanie", {"zrodlo": "swing", "poziom_z": "H1", "maks_gl": 1}), ("wymiatanie", {"zrodlo": "swieca", "min_sl": 0}),
     ("wymiatanie", {"zrodlo": "swing", "powrot": "cena", "maks_gl": 1}), ("wymiatanie", {"powrot": "nastepny_dzien", "maks_gl": 5, "min_gl": 0, "min_sl": 0}),
     ("luka", {"wejscie": "zamkniecie"}), ("luka", {"rodzaj": "odwrocona", "korpus": 0.5}), ("struktura", {"rodzaj": "bos"}), ("struktura", {"wejscie": "luka", "korpus": 0.5}),
+    ("rowne_fale", {"wejscie": "zamkniecie", "fibo": "nie", "fala": 0, "min_zr": 0}), ("rowne_fale", {"korekta": "prosta", "wejscie": "drugi_test", "fibo": "nie", "swing": 3, "min_zr": 0}),
+    ("overbalance", {"wejscie": "dotyk", "fala": 0, "min_zr": 0}), ("overbalance", {"swing": 3, "fala": 0, "min_zr": 0}), ("zloty_srodek", {"klaster": 30, "swing": 3, "fala": 0, "min_zr": 0}),
+    ("pok", {"klaster": 20, "swing": 3, "min_zr": 0}), ("spoznione", {"zniesienie": 50, "swing": 3, "wejscie": "zamkniecie", "min_zr": 0}), ("reakcja", {"klaster": 15, "swing": 3, "wejscie": "drugi_test"}),
+    ("xabcd", {"tolerancja": 10, "swing": 3, "fala": 0, "min_zr": 0, "czas": "nie"}), ("xabcd", {"tolerancja": 10, "swing": 3, "fala": 0, "min_zr": 0, "wejscie": "zamkniecie"}),
+    ("schody", {"szczyty": 3, "swing": 3, "fala": 0}), ("markowanie", {"ruch": 10, "korpus": 50}),
     ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
 ]  # fmt: skip
 

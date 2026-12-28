@@ -33,7 +33,7 @@ PROBNE_OD, PROBNE_DO = "2012-01-02", "2018-01-01"
 PROBNE_CENY = Syntetyczne(7, True, czas.z_utc(PROBNE_OD), czas.z_utc(PROBNE_DO))
 LATA_NAUKI = 3
 MIN_DNI = 180
-MAKS_STRATEGII = 40  # all the shipped ones fit in one test
+MAKS_STRATEGII = 60  # all the shipped ones fit in one test
 MIN_SPREAD, MAKS_KOSZT = 0.1, 50
 CZESCIOWE_DNI = 14  # an interrupted test can be taken up again for so long
 

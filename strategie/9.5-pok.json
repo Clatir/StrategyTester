@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "nazwa": "9.5 Pomiar ostatniej korekty (POK)",
+  "uzasadnienie": "Zniesienia zewnętrzne dwóch korekt w jednym miejscu mają wskazywać koniec trendu.",
+  "kontekst": [
+    {
+      "klocek": "dzien",
+      "interwal": "D",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "pok",
+    "interwal": "H1",
+    "ustawienia": {}
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:40",
+      "11:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.miary": "161"
+    },
+    {
+      "sygnal.ustawienia.wejscie": "zamkniecie"
+    },
+    {
+      "sygnal.ustawienia.bufor": 10
+    },
+    {
+      "sygnal.ustawienia.klaster": 5
+    },
+    {
+      "sygnal.interwal": "M15"
+    }
+  ]
+}

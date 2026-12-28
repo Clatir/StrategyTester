@@ -1,0 +1,28 @@
+{
+  "opis": "Drugie badanie: układy Łukasza Fijołka. Zakres zamrożony w ../docs/protokol.md, warianty są w plikach strategii.",
+  "od": "2009-09-25",
+  "do": "2021-01-08",
+  "pierwszy_rok_testu": 2013,
+  "pary": [
+    "EURUSD",
+    "GBPUSD",
+    "AUDUSD",
+    "EURAUD",
+    "EURGBP",
+    "USDCHF"
+  ],
+  "losowe": 1000,
+  "ziarno": 20261228,
+  "wczesniej": 27,
+  "strategie": [
+    "../../../strategie/9.1-onetoone.json",
+    "../../../strategie/9.2-ab-cd.json",
+    "../../../strategie/9.3-zloty-srodek.json",
+    "../../../strategie/9.4-overbalance.json",
+    "../../../strategie/9.5-pok.json",
+    "../../../strategie/9.6-spoznione-wejscie.json",
+    "../../../strategie/9.7-markowanie.json",
+    "../../../strategie/9.8-xabcd.json",
+    "../../../strategie/9.9-reakcja.json"
+  ]
+}

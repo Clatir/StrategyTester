@@ -23,6 +23,8 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - **Popularne wskaźniki** (`wskazniki.py`): Supertrend, SAR, Heikin-Ashi i KAMA liczone są tylko do przodu. Chmura Ichimoku pochodzi z danych sprzed 26 świec. Heikin-Ashi daje tylko kierunek, a ceny wejścia są prawdziwe.
 - **Płynność** (`plynnosc.py`): poziom, luka i blok są znane dopiero po zamknięciu świecy, która je tworzy, a zlecenie oczekujące czeka na dotknięcie.
 
+- **Geometria Fibonacciego** (`geometria.py`): wszystkie układy czytają jeden zygzak i czekają, aż cena dojdzie od C do poziomu D. Zygzak pamięta stan z chwili potwierdzenia każdego punktu, a wcześniejszych wierszy nie poprawia. Założenia, których nie ma w źródle, są w `badania/fijolek/docs/protokol.md`.
+
 ## Pułapki
 - Wyjście o godzinie nie zależy od cen, więc siatka wyjść sięga 31 dni za ostatnią świecę. Inaczej strażnik przyszłości zgłasza różnicę.
 - Klocek nie może niczego pamiętać między wywołaniami (`lru_cache`, zmienne modułu). Taka pamięć mogłaby trzymać późniejsze świece, a strażnik by tego nie zobaczył.

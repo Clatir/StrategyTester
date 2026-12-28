@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "nazwa": "9.1 OneToOne",
+  "uzasadnienie": "Druga fala korekty równa pierwszej ma kończyć cofnięcie, a trend po wybiciu A ma iść dalej.",
+  "kontekst": [
+    {
+      "klocek": "schody",
+      "interwal": "H4",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "rowne_fale",
+    "interwal": "H1",
+    "ustawienia": {
+      "korekta": "pedzaca",
+      "fibo": "nie"
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:40",
+      "11:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.fibo": "tak"
+    },
+    {
+      "sygnal.ustawienia.wejscie": "zamkniecie"
+    },
+    {
+      "sygnal.ustawienia.wejscie": "drugi_test"
+    },
+    {
+      "sygnal.ustawienia.bufor": 10
+    },
+    {
+      "sygnal.interwal": "M15"
+    },
+    {
+      "godziny": [
+        [
+          "03:00",
+          "05:00"
+        ],
+        [
+          "09:00",
+          "11:00"
+        ]
+      ]
+    }
+  ]
+}

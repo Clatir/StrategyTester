@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "nazwa": "9.3 Złoty środek (FTS)",
+  "uzasadnienie": "Zniesienie całego impulsu i projekcja najmniejszej fali wskazują jedną cenę z dwóch niezależnych pomiarów.",
+  "kontekst": [
+    {
+      "klocek": "dzien",
+      "interwal": "D",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "zloty_srodek",
+    "interwal": "H1",
+    "ustawienia": {}
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "10:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.wejscie": "dotyk"
+    },
+    {
+      "sygnal.ustawienia.klaster": 12
+    },
+    {
+      "sygnal.ustawienia.bufor": 5
+    },
+    {
+      "sygnal.interwal": "M15"
+    }
+  ]
+}

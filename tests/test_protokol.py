@@ -260,3 +260,28 @@ def test_csv_otwiera_sie_w_polskim_arkuszu():
         "EURUSD;short;2020-03-02 09:15;1,10000;"
     )
     assert wiersze[1].count(";") == wiersze[0].count(";")
+
+
+def test_wczesniejsze_strategie_podnosza_prog_nowym(plan, tmp_path):
+    p, f = plan
+    b = json.loads((f / "badanie.json").read_text(encoding="utf-8"))
+    (f / "badanie.json").write_text(json.dumps({**b, "wczesniej": 27}), encoding="utf-8")
+    q = protokol.wczytaj(f)
+    assert q.skrot != p.skrot and q.wczesniej == 27
+    sam, razem = (protokol.wykonaj(x, tmp_path / "czesciowe", None, None) for x in (p, q))
+    x, y = sam["strategie"][0], razem["strategie"][0]
+    assert (sam["rodzina"], razem["rodzina"]) == (1, 28)
+    assert x["p_holm"] == x["przedzial"]["p"] and y["przedzial"] == x["przedzial"]
+    assert y["p_holm"] == pytest.approx(min(1.0, 28 * x["przedzial"]["p"]))
+
+
+def test_drugie_badanie_ma_wlasny_protokol_i_nie_zmienia_pierwszego():
+    drugie = STRATEGIE.parent / "badania/fijolek"
+    p = protokol.wczytaj(drugie / "strategie")
+    p.pilnuj(drugie / "docs/protokol.md")
+    assert p.wczesniej == 27 and p.ustawienia.koszty.spread["GBPUSD"] == 1.5
+    assert set(p.ustawienia.zakres.pary) <= set(p.ustawienia.koszty.zero().spread)
+    pierwsze = protokol.wczytaj(STRATEGIE)
+    pierwsze.pilnuj(STRATEGIE.parent / "docs/protokol.md")
+    assert "GBPUSD" not in pierwsze.ustawienia.koszty.spread and pierwsze.wczesniej == 0
+    assert not {b.nazwa for b in p.badane} & {b.nazwa for b in pierwsze.badane}

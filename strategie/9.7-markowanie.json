@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "nazwa": "9.7 Markowanie ceny w AB=CD",
+  "uzasadnienie": "Gwałtowny wyrzut ceny do punktu D na otwarciu giełdy ma zbierać zlecenia przed zwrotem.",
+  "kontekst": [
+    {
+      "klocek": "dzien",
+      "interwal": "D",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "rowne_fale",
+    "interwal": "H1",
+    "ustawienia": {
+      "korekta": "prosta",
+      "fibo": "nie",
+      "wejscie": "dotyk",
+      "bufor": 15
+    }
+  },
+  "potwierdzenie": [
+    {
+      "klocek": "markowanie",
+      "interwal": "M30",
+      "ustawienia": {}
+    }
+  ],
+  "waznosc": {
+    "swiece": 2,
+    "interwal": "M30"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "potwierdzenie.0.ustawienia.ruch": 20
+    },
+    {
+      "godziny": [
+        [
+          "02:00",
+          "04:30"
+        ],
+        [
+          "09:30",
+          "11:00"
+        ]
+      ]
+    },
+    {
+      "waznosc.swiece": 4
+    }
+  ]
+}

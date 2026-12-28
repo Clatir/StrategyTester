@@ -1,5 +1,9 @@
 # Zmiany
 
+## W przygotowaniu
+- Układy z nagrań Łukasza Fijołka jako klocki i dziewięć strategii (9.1–9.9): OneToOne, AB=CD, złoty środek, overbalance, POK, spóźnione wejście, markowanie, XABCD i reakcja na klastrze. To nasz zapis reguł, z jawną listą założeń.
+- Osobne badania z własnym protokołem i folderem wyników: `tester badanie --repo … --folder …`.
+
 ## 1.0.0 (2026-12-28)
 - Ceny M1 z EODHD dla pięciu par od 2009 roku, pobierane Twoim kluczem, który zostaje na tym komputerze. Świece H1, H4 i D powstają z M1, a doba zaczyna się o 17:00 czasu nowojorskiego.
 - 35 gotowych strategii: harmoniczne i Fibonacci, RSI, średnie, świece, wybicia, ICT, godziny i kalendarz, momentum oraz popularne wskaźniki. Własną składasz z tych samych klocków.

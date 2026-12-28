@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "nazwa": "9.4 Overbalance",
+  "uzasadnienie": "Dopóki cofnięcie nie jest większe niż największa dotychczasowa korekta, trend trwa, a jej granica daje tanie wejście.",
+  "kontekst": [
+    {
+      "klocek": "schody",
+      "interwal": "H4",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "overbalance",
+    "interwal": "H1",
+    "ustawienia": {
+      "wejscie": "dotyk"
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:40",
+      "11:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.wejscie": "drugi_test"
+    },
+    {
+      "sygnal.ustawienia.fibo": "tak"
+    },
+    {
+      "sygnal.ustawienia.bufor": 10
+    },
+    {
+      "sygnal.ustawienia.korekty": 3
+    },
+    {
+      "sygnal.interwal": "M15"
+    }
+  ]
+}

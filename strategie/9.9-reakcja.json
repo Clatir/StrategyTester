@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "nazwa": "9.9 Reakcja na klastrze",
+  "uzasadnienie": "Gdy dwa zniesienia wypadają w jednym miejscu, pierwsze dotknięcie ma dać choć krótkie odbicie.",
+  "kontekst": [
+    {
+      "klocek": "schody",
+      "interwal": "H1",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "reakcja",
+    "interwal": "M15",
+    "ustawienia": {}
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "M15"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:40",
+      "11:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.tp_pips": 8
+    },
+    {
+      "sygnal.ustawienia.tp_pips": 16
+    },
+    {
+      "sygnal.ustawienia.klaster": 3
+    },
+    {
+      "sygnal.ustawienia.wejscie": "drugi_test"
+    },
+    {
+      "sygnal.ustawienia.bufor": 10,
+      "sygnal.ustawienia.tp_pips": 16
+    }
+  ]
+}

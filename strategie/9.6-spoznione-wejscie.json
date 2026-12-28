@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "nazwa": "9.6 Spóźnione wejście (SSW)",
+  "uzasadnienie": "Kto nie zdążył na zwrot, dostaje drugą szansę na pierwszej korekcie zamiast gonić cenę.",
+  "kontekst": [
+    {
+      "klocek": "dzien",
+      "interwal": "D",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "spoznione",
+    "interwal": "H1",
+    "ustawienia": {}
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:40",
+      "11:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.zniesienie": 50
+    },
+    {
+      "sygnal.ustawienia.wejscie": "zamkniecie"
+    },
+    {
+      "sygnal.ustawienia.bufor": 10
+    },
+    {
+      "sygnal.interwal": "M15"
+    },
+    {
+      "tp": {
+        "typ": "r",
+        "razy": 3
+      }
+    }
+  ]
+}

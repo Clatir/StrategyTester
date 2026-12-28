@@ -137,3 +137,11 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T54** (28.12.2026) Protokół podaje też odcisk metody, a badanie nie rusza, gdy kod liczący wynik jest inny. Wynik wcześniejszej metody zostaje obok nowego. | pilnować tylko zasad strategii | Bez tego po zobaczeniu wyników dałoby się poprawić klocek albo silnik, a dokument nadal by się zgadzał. | `cli.badanie`.
 
 **T55** (28.12.2026) Strażnik przyszłości dla całego badania chodzi osobnym poleceniem `tester badanie --straznik`, przed badaniem. Badanie pomija go tylko wtedy, gdy ta sama metoda i te same ceny przeszły go dla każdego wariantu i każdej wersji bez klocka. | strażnik w środku każdego liczenia | Zajmował ok. 95% czasu badania i odtworzenia, a wyniku nie pokazuje, więc może pójść przed zamrożeniem protokołu. Warianty mają pełną kontrolę. Wersje bez klocka mają krótszą, bo wszystkie ich klocki przeszły już pełną, a łączy je ten sam kod. Sejf nadal sprawdza wszystko od nowa. | `cli._straznik`, `cli._sprawdzone`.
+
+**T56** (28.12.2026) Układy z nagrań Łukasza Fijołka są osobnym badaniem z własnym protokołem i folderem wyników. Pierwsze badanie zostaje nietknięte. | dopisać je do pierwszego badania | Jego protokół jest zamrożony i ma wynik, więc nie wolno do niego dodawać strategii. | `badania/fijolek/`, `tester badanie --repo --folder`.
+
+**T57** (28.12.2026) Poprawka Holma w drugim badaniu liczy też 27 wcześniejszych strategii, każdą z p = 1. | tylko 9 nowych | Używają tych samych lat i cen. Bez tego każde kolejne badanie zaczynałoby z czystym kontem i w końcu coś przeszłoby przypadkiem. | pole `wczesniej`, `protokol.wykonaj`.
+
+**T58** (28.12.2026) GBPUSD jest tylko w drugim badaniu, ze spreadem 1,5 pipsa. Ekrany programu nadal pokazują pięć par. | dodać wszędzie | To drugi główny rynek autora układów. Dodanie go do kosztów domyślnych zmieniłoby skrót zasad pierwszego badania. | `koszty.DODATKOWE`.
+
+**T59** (28.12.2026) Układy autora grają bez przesuwania SL na wejście i bez limitów dnia. SL stoi tak blisko, jak mówią nagrania, więc klocki nie mają progu 10 pipsów. | dodać break even i limity do silnika | Nagrania podają trzy różne reguły break even i osobno wariant bez zarządzania. Silnik nie zna reguł zależnych od poprzednich transakcji. | `klocki/geometria.py`, `badania/fijolek/docs/protokol.md`.

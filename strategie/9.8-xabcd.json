@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "nazwa": "9.8 Układy XABCD",
+  "uzasadnienie": "Proporcje fal układów harmonicznych wskazują punkt D, w którym korekta ma się skończyć.",
+  "kontekst": [
+    {
+      "klocek": "dzien",
+      "interwal": "D",
+      "ustawienia": {}
+    }
+  ],
+  "sygnal": {
+    "klocek": "xabcd",
+    "interwal": "H1",
+    "ustawienia": {
+      "min_zr": 0
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:40",
+      "11:00"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "sygnal.ustawienia.min_zr": 2
+    },
+    {
+      "sygnal.ustawienia.czas": "nie"
+    },
+    {
+      "sygnal.ustawienia.tolerancja": 5
+    },
+    {
+      "sygnal.ustawienia.bufor": 10
+    },
+    {
+      "sygnal.interwal": "M15"
+    }
+  ]
+}

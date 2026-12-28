@@ -9,6 +9,51 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 - SL: za początkiem ruchu (100%). TP: połowa na końcu ruchu (0%), reszta na 127,2%.
 - Ustawienia: Strefa zniesienia od: 61,8 %; Strefa zniesienia do: 78,6 %; Najmniejszy ruch: 2 × ATR(14); Swing: 5 świec; Od czego liczyć, gdy potwierdza harmoniczną: od pierwszego odbicia ze strefy D.
 
+## Geometria Fibonacciego
+
+**Równe fale (OneToOne, AB=CD)** (`rowne_fale`; sygnał)
+- Warunek: korekta pędząca OneToOne: C wybiło A, a CD jest równe AB z dokładnością do 10%, w tym samym miejscu co zniesienie 50% lub 61,8% (wejście: zlecenie na poziomie, pierwszy test; zysk do ryzyka co najmniej 2:1).
+- SL: 5 pipsów za strefą D. TP: punkt C, ostatni szczyt lub dołek.
+- Ustawienia: Korekta: pędząca, OneToOne; Tolerancja długości fal: 10 %; Wymagane zniesienie 50% lub 61,8% w tym samym miejscu: tak; Wejście: zlecenie na poziomie, pierwszy test; SL: ile pipsów za poziomem: 5 pipsów; Najmniejszy zysk do ryzyka: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Overbalance** (`overbalance`; sygnał)
+- Warunek: cofnięcie dochodzi do wielkości największej korekty trendu, w którym było ich co najmniej 2 (wejście: zlecenie na poziomie, drugi test; zysk do ryzyka co najmniej 2:1).
+- SL: 5 pipsów za poziomem. TP: punkt C, ostatni szczyt lub dołek.
+- Ustawienia: Ile korekt w trendzie co najmniej: 2; Wymagane zniesienie 50% lub 61,8% w tym samym miejscu: nie; Wejście: zlecenie na poziomie, drugi test; SL: ile pipsów za poziomem: 5 pipsów; Najmniejszy zysk do ryzyka: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Złoty środek (FTS)** (`zloty_srodek`; sygnał)
+- Warunek: zniesienie 61,8% impulsu i 161,8% fali BC leżą najwyżej 8 pipsów od siebie (wejście: po zamknięciu świecy, która dotknęła poziomu i nie zamknęła się za nim; zysk do ryzyka co najmniej 2:1).
+- SL: 10 pipsów za dalszym poziomem. TP: połowa na 38,2% korekty od A do D, reszta na 161,8%.
+- Ustawienia: Największa odległość poziomów: 8 pipsów; Wejście: po zamknięciu świecy, która dotknęła poziomu i nie zamknęła się za nim; SL: ile pipsów za poziomem: 10 pipsów; Najmniejszy zysk do ryzyka: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Pomiar ostatniej korekty (POK)** (`pok`; sygnał)
+- Warunek: zniesienia zewnętrzne (127,2% i 161,8%) ostatniej i poprzedniej lub większej korekty leżą najwyżej 8 pipsów od siebie, gram odwrócenie (wejście: zlecenie na poziomie, pierwszy test; zysk do ryzyka co najmniej 2:1).
+- SL: 5 pipsów za dalszym poziomem. TP: koniec ostatniej korekty.
+- Ustawienia: Poziomy: 127,2% i 161,8%; Największa odległość poziomów: 8 pipsów; Wejście: zlecenie na poziomie, pierwszy test; SL: ile pipsów za poziomem: 5 pipsów; Najmniejszy zysk do ryzyka: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Spóźnione wejście (SSW)** (`spoznione`; sygnał)
+- Warunek: po zwrocie na zniesieniu zewnętrznym 127,2% lub 161,8% cena pierwszy raz cofa się do 61,8% fali odjazdu (wejście: zlecenie na poziomie, pierwszy test; zysk do ryzyka co najmniej 2:1).
+- SL: 5 pipsów za zniesieniem 61,8% albo głębszym. TP: 161,8% fali odjazdu.
+- Ustawienia: Zniesienie fali odjazdu: 61,8 %; Wejście: zlecenie na poziomie, pierwszy test; SL: ile pipsów za poziomem: 5 pipsów; Najmniejszy zysk do ryzyka: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Reakcja na klastrze Fibonacciego** (`reakcja`; sygnał)
+- Warunek: zniesienia wewnętrzne dwóch ruchów zakończonych w tym samym punkcie (38,2, 50 lub 61,8%) leżą najwyżej 5 pipsów od siebie (wejście: zlecenie na poziomie, pierwszy test).
+- SL: 5 pipsów za dalszym poziomem. TP: 12 pipsów.
+- Ustawienia: Największa odległość poziomów: 5 pipsów; TP: 12 pipsów; Wejście: zlecenie na poziomie, pierwszy test; SL: ile pipsów za poziomem: 5 pipsów; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Układ XABCD (Gartley, Nietoperz, Leonardo, Krab, Motyl)** (`xabcd`; sygnał)
+- Warunek: cena dochodzi do punktu D układu Gartley, Nietoperz, Leonardo, Krab lub Motyl (tolerancja punktu B 3 p.p., AB trwa dłużej niż CD) (wejście: zlecenie na poziomie, pierwszy test; zysk do ryzyka co najmniej 2:1).
+- SL: 5 pipsów za D, a przy D na 78,6% za 88,6%. TP: połowa w punkcie B, reszta w punkcie C.
+- Ustawienia: Tolerancja punktu B: 3 p.p.; Fala AB trwa dłużej niż CD: tak; Wejście: zlecenie na poziomie, pierwszy test; SL: ile pipsów za poziomem: 5 pipsów; Najmniejszy zysk do ryzyka: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14); Ile świec czekać na poziom D: 100 świec.
+
+**Trend ze szczytów i dołków** (`schody`; kontekst)
+- Warunek: 2 ostatnie szczyty i dołki są coraz wyższe (dla short coraz niższe).
+- Ustawienia: Ile szczytów i dołków: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14).
+
+**Markowanie ceny** (`markowanie`; potwierdzenie)
+- Warunek: świeca o ruchu co najmniej 30 pipsów przeciw transakcji, z korpusem co najmniej 70% (markowanie ceny).
+- Ustawienia: Najmniejszy ruch świecy: 30 pipsów; Korpus co najmniej: 70 % świecy.
+
 ## Harmoniczne
 
 **Formacja harmoniczna** (`harmoniczne`; sygnał)

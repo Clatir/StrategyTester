@@ -446,4 +446,4 @@ Wybór strategii 7.x opiera się na pracach i publicznych testach, z których cz
 - Kalibracja puszcza przez całą metodę siedem prostych strategii na sztucznych cenach. Nie ma wśród nich potwierdzeń ani strategii z przewagą zależną od godziny. Dodana przewaga to 15-dniowe trendy o sile 0,5 dziennej zmienności. Trendy o sile 0,35 metoda znajdowała w ok. 60% zestawów, więc „Brak przewagi” nie wyklucza przewagi małej.
 
 ## Aneksy
-Brak.
+1. **28.12.2026, bez zmiany zasad.** Program dostał nowe klocki (`geometria.py`) i drugie badanie z własnym protokołem (`badania/fijolek/docs/protokol.md`), więc ma inny odcisk metody niż podany na górze. Wynik tego badania pozostaje ten z wersji 1.0.0, a jego powtórka wymaga kodu z tej wersji. Skrót zasad się nie zmienił.

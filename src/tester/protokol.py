@@ -70,6 +70,7 @@ class Protokol:
     badane: tuple[Badana, ...]
     ustawienia: Ustawienia
     skrot: str
+    wczesniej: int = 0  # strategies tested before on the same prices; they count in Holm's correction
 
     def pilnuj(self, dokument: Path) -> None:
         """No result before the rules are written down: the document names their fingerprint."""
@@ -82,7 +83,11 @@ def wczytaj(folder: Path) -> Protokol:
     badane = tuple(rozwin(json.loads((folder / x).read_text(encoding="utf-8"))) for x in d["strategie"])
     zakres = Zakres(tuple(d["pary"]), czas.z_utc(d["od"]), czas.z_utc(d["do"]))
     u = Ustawienia(
-        zakres, okna_lat(zakres.od, zakres.do, d["pierwszy_rok_testu"]), Koszty(), d["losowe"], d["ziarno"]
+        zakres,
+        okna_lat(zakres.od, zakres.do, d["pierwszy_rok_testu"]),
+        Koszty.dla(d["pary"]),
+        d["losowe"],
+        d["ziarno"],
     )
     tresc = {
         "strategie": [[skrot_definicji(w) for w in b.warianty] for b in badane], "zakres": zakres.slownik(),
@@ -90,7 +95,10 @@ def wczytaj(folder: Path) -> Protokol:
         "wybor": [MIN_NAUKI, u.przerwa], "kontrole": [STRES, SPREADY, OPOZNIENIA], "sejf": [SEJF_OD, SEJF_DO],
         "progi": [ocena.PROG_TRANSAKCJI, ocena.PROG_LOSOWYCH, ocena.PROG_SEJFU, ocena.MIN_WKLADU, st.UFNOSC, st.PROBKI],
     }  # fmt: skip
-    return Protokol(badane, u, skrot(tresc)[:16])
+    wczesniej = d.get("wczesniej", 0)
+    if wczesniej:
+        tresc["wczesniej"] = wczesniej
+    return Protokol(badane, u, skrot(tresc)[:16], wczesniej)
 
 
 def wykonaj(
@@ -100,7 +108,9 @@ def wykonaj(
     u = p.ustawienia
     zrodlo = Prawdziwe(sciezki.dane(), u.zakres.od, u.zakres.do)
     licz = Liczenie(u, zrodlo, licznik=licznik_programu(), dane=DANE, pula=pula, folder=folder, postep=postep)
-    w = zbadaj(p.badane, u, licz, proby=proby)
+    # Their exact results are not needed: with p = 1 they only raise the bar for the new ones.
+    dawne = {f"wcześniejsza strategia {i + 1}": 1.0 for i in range(p.wczesniej)}
+    w = zbadaj(p.badane, u, licz, dawne, proby=proby)
     for x in w["strategie"]:
         if x["werdykt"] == ocena.OBIECUJACA:
             # Entries in the vault start only after the months with contaminated prices.
