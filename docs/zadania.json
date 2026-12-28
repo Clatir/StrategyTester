@@ -182,8 +182,8 @@
       "faza": 7,
       "opis": "Świeży subagent szukał powodu, żeby nie wierzyć wynikom: wiedza z przyszłości, koszty, strefy czasowe, licznik prób. Błędy zmieniające wyniki poprawione, różnica opisana",
       "polecenie": "docs/archiwum/faza-7.md",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "docs/archiwum/faza-7.md: subagent odtworzył wszystkie transakcje z M1 i zbudował 25 strategii od zera własnym kodem. Żaden błąd nie zmienia werdyktu, więc badania nie trzeba było powtarzać. Liczby w folderze prywatnym."
     },
     {
       "id": "7.2",

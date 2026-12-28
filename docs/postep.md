@@ -3,11 +3,11 @@
 ## Teraz
 - **Fazy 0–4** zamknięte (PR #1–#5). Kalibracja na końcowym kodzie spełnia punkty 4.1 i 4.2.
 - **Faza 5** zamknięta: strażnik sprawdził 317 wersji strategii na pięciu parach, protokół wypchnięty przed wynikami, badanie policzone i odtworzone co do bitu. Wyniki w folderze prywatnym.
-- **Fazy 6 i 7:** trwa przegląd wyników świeżym okiem i budowa instalatora 1.0.0.
+- **Faza 7:** przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`).
+- **Faza 6:** instalator 1.0.0 zbudowany lokalnie i wysłany właścicielowi (D15). Zostało wydanie z GitHub Actions i raport końcowy.
 - **D16:** wnioski z trzech wcześniejszych programów wdrożone, serwer i instalator przeszły dodatkowy przegląd.
 - **D17–D19:** przegląd w `docs/przeglad.md`. Lista badania jest zamknięta: 27 strategii, 160 wariantów. Strategie 8.1–8.8 są tylko w programie (T44).
 - Ryzyka: zmiana silnika, klocków, statystyki albo `dane/magazyn.py` unieważnia kalibrację i wyniki częściowe. Protokół musi być wypchnięty przed pierwszym wynikiem na prawdziwych cenach.
-- Potem: instalator zbudowany lokalnie i wysłany w rozmowie (D15), wydanie, raport końcowy.
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
 - Wyniki prywatne: folder z `TESTER_WYNIKI` (w tej sesji scratchpad `tester-strategii`).
 - D14: co pół godziny stan prac w rozmowie, z szacowanym końcem etapu i całości.
@@ -39,4 +39,5 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 10. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
 
 ## Uwagi na później
+- Licznik prób: podsumowanie sortować po parach (`badanie._krotko`), przy najbliższej zmianie metody, bo wymaga nowej kalibracji.
 - Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).
