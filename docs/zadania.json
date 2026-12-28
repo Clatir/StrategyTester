@@ -166,8 +166,8 @@
       "faza": 6,
       "opis": "Wydanie z plikiem .exe opublikowane, a .exe uruchomiony w trybie testowym na danych syntetycznych w GitHub Actions",
       "polecenie": "gh api repos/Clatir/StrategyTester/releases/latest",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "Wydanie v1.0.0 opublikowane 28.12.2026 z commita cf595dd: instalator, program w jednym pliku i sumy SHA-256, pobrane i zgodne. W GitHub Actions na Windows (przebieg 52224085164) oba pliki przeszły samosprawdzenie na danych syntetycznych, a instalator także aktualizację i odinstalowanie."
     },
     {
       "id": "6.4",
@@ -190,8 +190,8 @@
       "faza": 7,
       "opis": "Raport z sekcji 11 wysłany, pełny raport dołączony jako plik",
       "polecenie": "wiadomość końcowa",
-      "passes": false,
-      "dowod": ""
+      "passes": true,
+      "dowod": "Raport z sekcji 11 wysłany właścicielowi w rozmowie 28.12.2026, z pełnym raportem i paczką wyników jako plikami z folderu prywatnego."
     }
   ]
 }
