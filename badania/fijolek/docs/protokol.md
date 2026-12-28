@@ -1,6 +1,6 @@
 # Protokół drugiego badania: układy z nagrań Łukasza Fijołka
 
-**Zamrożony 28.12.2026, przed pierwszym wynikiem na prawdziwych cenach.** Dowodem kolejności jest data commita. Skrót zasad: `9a53549da5c335a8`. Metoda: `6976c10bc13b`. Program odmawia badania przy innym skrócie albo innej metodzie.
+**Zamrożony 28.12.2026, przed pierwszym wynikiem na prawdziwych cenach.** Dowodem kolejności jest data commita. Skrót zasad: `9a53549da5c335a8`. Metoda: `5afabc3175d8`. Program odmawia badania przy innym skrócie albo innej metodzie.
 
 Uruchomienie: `tester badanie --repo badania/fijolek --folder badanie-fijolek`.
 

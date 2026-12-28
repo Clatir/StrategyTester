@@ -50,8 +50,9 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 - Warunek: 2 ostatnie szczyty i dołki są coraz wyższe (dla short coraz niższe).
 - Ustawienia: Ile szczytów i dołków: 2; Swing: 5 świec; Najmniejsza fala: 1 × ATR(14).
 
-**Markowanie ceny** (`markowanie`; potwierdzenie)
+**Markowanie ceny** (`markowanie`; sygnał, potwierdzenie)
 - Warunek: świeca o ruchu co najmniej 30 pipsów przeciw transakcji, z korpusem co najmniej 70% (markowanie ceny).
+- SL: za końcem wyrzutu. TP: 2 × ryzyko.
 - Ustawienia: Najmniejszy ruch świecy: 30 pipsów; Korpus co najmniej: 70 % świecy.
 
 ## Harmoniczne

@@ -15,6 +15,7 @@ from tester.klocki import REJESTR
 from tester.licznik import BezLicznika, licznik_programu
 from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import SEJF_OD, SejfZamkniety, sejf_programu
+from tester.strategia import bez_klocka, klocki, wczytaj
 from tester.wersja import wersja_metody
 
 STRATEGIE = Path(__file__).parent.parent / "strategie"
@@ -285,3 +286,7 @@ def test_drugie_badanie_ma_wlasny_protokol_i_nie_zmienia_pierwszego():
     pierwsze.pilnuj(STRATEGIE.parent / "docs/protokol.md")
     assert "GBPUSD" not in pierwsze.ustawienia.koszty.spread and pierwsze.wczesniej == 0
     assert not {b.nazwa for b in p.badane} & {b.nazwa for b in pierwsze.badane}
+    # The study also counts every strategy without each of its blocks, so these have to be valid too.
+    for d in (d for b in p.badane for d in b.warianty):
+        for bez in (bez_klocka(d, *k) for k in klocki(d)):
+            wczytaj(bez or d, ablacja=True)

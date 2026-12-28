@@ -13,10 +13,11 @@ from dataclasses import dataclass
 import numpy as np
 from numba import njit
 
+from ..silnik.stale import R
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import EPS, atr, odcinki, pierwsze_zamkniecie_za, pierwszy_dotyk, swingi
+from .narzedzia import BUFOR, EPS, atr, odcinki, pierwsze_zamkniecie_za, pierwszy_dotyk, swingi
 
 NURT = "Geometria Fibonacciego"
 ILE_PUNKTOW = 12  # how far back the largest correction of a trend is looked for
@@ -434,6 +435,7 @@ def _markowanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     skraj = np.where(k > 0, s.l[m], s.h[m])
     return zdarzenia(
         s.znane[m], k, niewazne=pierwsze_zamkniecie_za(s.c, s.znane, np.flatnonzero(m) + 1, skraj, k),
+        sl=skraj - k * BUFOR * atr(s.h, s.l, s.c, 14)[m], tp_typ=R, tp1=2.0,
         punkty={"wyrzut": (s.t[m], s.c[m])},
     )  # fmt: skip
 
@@ -551,11 +553,12 @@ zarejestruj(Klocek(
     lambda p: f"{p['szczyty']} ostatnie szczyty i dołki są coraz wyższe (dla short coraz niższe)",
 ))  # fmt: skip
 zarejestruj(Klocek(
-    "markowanie", NURT, "Markowanie ceny", ("potwierdzenie",),
+    "markowanie", NURT, "Markowanie ceny", ("sygnal", "potwierdzenie"),
     (
         Parametr("ruch", "Najmniejszy ruch świecy", 30.0, 3, 300, 1, jednostka="pipsów"),
         Parametr("korpus", "Korpus co najmniej", 70.0, 10, 100, 5, jednostka="% świecy"),
     ),
     _markowanie,
     lambda p: f"świeca o ruchu co najmniej {p['ruch']:g} pipsów przeciw transakcji, z korpusem co najmniej {p['korpus']:g}% (markowanie ceny)",
+    opis_sl="za końcem wyrzutu", opis_tp="2 × ryzyko",
 ))  # fmt: skip
