@@ -25,6 +25,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D18 | Artykuły naukowe tylko z arXiv albo z otwartego dostępu | wiadomość z 28.12.2026 |
 | D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
 | D21 | Obok godzin wejścia ma być wybór dni tygodnia | wiadomość z 28.12.2026 |
+| D22 | Zasady wspólne trzech wcześniejszych programów właściciela (praca z modelem, kontekst i pamięć, rozwój, wydania, aktualizacje) obowiązują też tutaj | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -182,3 +183,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T75** (28.12.2026) Plik `.xls` Banku Australii i `.xlsx` Banku Anglii czyta biblioteka python-calamine (licencja MIT). | openpyxl i xlrd; ręczne przepisanie | Jedna mała biblioteka czyta oba formaty i ma gotowe koła dla Windows. | `pyproject.toml`
 
 **T76** (28.12.2026) Kandydat z rundy 3 musi zdać test także ze swapem policzonym z różnicy stóp i powiększonym o 0,5 pipsa. | zostawić stałe 0,5 pipsa; policzyć tak wszystkie strategie | Stały swap zaniża koszt trzymania waluty o niższej stopie, a w tej rundzie pozycje trwają tygodniami. Zasada jest zapisana przed wynikiem i może tylko odebrać miano kandydata. | `docs/runda-3.md`
+
+**T77** (28.12.2026) Z trzech programów weszło tylko to, co jest w każdym z nich, a decyzje właściciela dla tego projektu mają pierwszeństwo. | przepisać wszystkie zasady; zastąpić nimi D1, D14 i D15 | Właściciel prosił o część wspólną. Zasady jednego programu dotyczą jego dziedziny, a pauza po etapie kłóciłaby się z pracą bez pytań. | `docs/zasady-pracy.md`
+
+**T78** (28.12.2026) Program sprawdza wydania na GitHubie, pobiera nową wersję w tle i instaluje ją przy zamknięciu albo na kliknięcie. Wersja w jednym pliku tylko daje link. | samo powiadomienie z linkiem; instalacja bez pytania w trakcie pracy | Tak działają wszystkie trzy wcześniejsze programy (D22). Trwającego testu nic nie przerywa, a sprawdzanie da się wyłączyć. | `web/aktualizacja.py`

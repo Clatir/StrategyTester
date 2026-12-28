@@ -23,7 +23,7 @@
 | 7. Przegląd końcowy | 1–1,5 h | 0,7 h |
 
 ## Do przejrzenia
-Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniejszej, najwyżej 15.
+Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniejszej, najwyżej 15. Bez odpowiedzi do następnej wersji zostają, jak są (`docs/zasady-pracy.md` 3).
 
 1. **T3, T4, T5:** EODHD ma trzy wady, o których dokumentacja milczy: zły zegar do 2021, skażone ceny od 2021 do lipca 2024 i ceny bid. Badanie używa więc lat 2009–2020, a sejf zaczyna wejścia od sierpnia 2024.
 2. **T33:** strategii w badaniu jest więcej niż 14 ze zlecenia, bo kazałeś dodać brakujące. Każda dodana podnosi próg dla wszystkich, więc prawdziwą, ale małą przewagę będzie trudniej potwierdzić.
@@ -34,7 +34,8 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 7. **T28:** strategia z mniej niż 100 transakcjami liczy się w poprawce Holma jako p = 1.
 8. **T25:** wariant na następny rok wybiera średni R pomniejszony o jego błąd, a nie sam średni R.
 9. **T31:** wkład klocka jest sprawdzany także bez kosztów, bo szerszy SL sam obniża koszt w R.
-10. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
+10. **T78:** program sam pobiera nowe wersje z GitHuba i instaluje je przy zamknięciu. Wyłącznik jest pod numerem wersji na dole strony.
+11. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
 
 ## Uwagi na później
 - Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).
