@@ -262,6 +262,7 @@ _WYNIK = {
     "strategie": [_STRATEGIA], "zakres": {"pary": [str], "od": int, "do": int}, "okna": [list], "dane": str, "proby": int, "kod": str,
     "koszty": {"spread": dict, "poslizg": _LICZBA, "swap": _LICZBA, "mnoznik_1700": _LICZBA, "wykres": str}, "ile_losowych": int,
     "ziarno": int, "rodzina": int, "badane": _Moze([{"nazwa": str, "warianty": [dict], "opisy": [str]}]),
+    "szukanie": _Moze({"id": str, "konfiguracji": int}),
 }  # fmt: skip
 
 
