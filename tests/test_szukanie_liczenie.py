@@ -15,7 +15,7 @@ import pytest
 from pomoc import bladzenie
 
 from tester import badanie
-from tester.badanie import CenySieZmienily, Ustawienia, tabela
+from tester.badanie import STRAZNIK, CenySieZmienily, Ustawienia, tabela
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.licznik import BezLicznika, Licznik
@@ -28,7 +28,7 @@ from tester.sejf import SEJF_OD, SejfZamkniety, skrot_definicji
 from tester.silnik import Koszty
 from tester.strategia import Rynek, ZlaStrategia, wczytaj, zbuduj
 from tester.szukanie import pracownik, prowadz
-from tester.szukanie.pracownik import policz_paczke, przedstawiciele
+from tester.szukanie.pracownik import do_kontroli, policz_paczke
 from tester.szukanie.prowadz import PRZESIEW, przesiej
 from tester.szukanie.umowa import Konfiguracja, Lata
 from tester.wersja import wersja_metody
@@ -173,7 +173,7 @@ def test_wynik_nie_zalezy_od_liczby_procesow(plan, wynik, tmp_path, monkeypatch)
     with pula(2) as p:
         te_same(licz(plan, tmp_path, pula=p, postep=lambda *x: etapy.append(x)), wynik)
         assert [p.submit(_pamieta_swiec).result() for _ in range(6)] == [0] * 6
-    assert {x[0] for x in etapy} == {badanie.STRAZNIK, PRZESIEW} and etapy[-1] == (PRZESIEW, 7, 7)
+    assert {x[0] for x in etapy} == {STRAZNIK, PRZESIEW} and etapy[-1] == (PRZESIEW, 7, 7)
     assert [x[1] for x in etapy if x[0] == PRZESIEW] == sorted(x[1] for x in etapy if x[0] == PRZESIEW)
 
 
@@ -194,7 +194,7 @@ def test_wpis_i_straznik_sa_przed_pierwsza_liczba(plan, tmp_path, monkeypatch):
     zapamietaj("skontroluj_paczke")
     w = licz(plan, tmp_path)
     assert list(dict.fromkeys(kolejno)) == [
-        ("skontroluj_paczke", 4, 0), ("policz_paczke", 4, 0), ("policz_paczke", 7, 4),
+        ("skontroluj_paczke", 4, 0), ("policz_paczke", 4, 0), ("skontroluj_paczke", 7, 4), ("policz_paczke", 7, 4),
     ]  # fmt: skip
     assert [x["zasady"] for x in starty(licznik)] == [skrot_definicji(k.definicja) for k in plan]
     assert {x["rodzaj"] for x in starty(licznik)} == {"wariant"} and licznik.proby() == 7
@@ -301,16 +301,27 @@ def test_oszust_jako_jedna_wartosc_osi_zatrzymuje_wszystko(tmp_path, monkeypatch
         folder = tmp_path / str(i)
         with pytest.raises(CzytaPrzyszlosc, match=r"^Strategia „.+”: "):
             licz(uloz(zmiany[i:]), folder, folder=folder / "cz")
-        assert paczki == [] and not list((folder / "cz").glob("*"))
-        assert ["CzytaPrzyszlosc" in x["blad"] for x in konce(Licznik(folder))] == [True] * 3
+        # What came before is honest and stays; of its own batch there is not a single number.
+        wczesniej = 3 if i == 0 else 0
+        assert {nr for _, x in paczki for nr in x} == set(range(wczesniej))
+        assert len(list((folder / "cz").glob("*"))) == (len(PARY) if wczesniej else 0)
+        ile = 5 - i - wczesniej
+        assert ["CzytaPrzyszlosc" in x.get("blad", "") for x in konce(Licznik(folder))] == [
+            False
+        ] * wczesniej + [True] * ile
+        paczki.clear()
 
 
-def test_przedstawiciele_maja_kazda_wartosc_i_kazdy_klocek():
+def _osobno(d):
+    return not d["kontekst"] and not d["potwierdzenie"] and d["sl"] == d["tp"] == {"typ": "sygnal"}
+
+
+def test_straznik_dostaje_kazdy_klocek_z_ustawieniami_i_kazdy_sposob_laczenia():
     g = np.random.default_rng(1)
     osie = {
         "sygnal.ustawienia.knot": (55, 60, 70, 75), "kontekst.0.ustawienia.szybka": (3, 8, 10), "kontekst.0.interwal": ("H4", "D"),
         "sl": ({"typ": "atr", "razy": 1}, {"typ": "atr", "razy": 2}, {"typ": "sygnal", "min": 10}),
-        "tp": ({"typ": "r", "razy": 1}, {"typ": "r", "razy": 3}), "waznosc.swiece": (3, 24),
+        "tp": ({"typ": "r", "razy": 1}, {"typ": "sygnal"}), "waznosc.swiece": (3, 24),
         "kontekst": ([], [{"klocek": "supertrend_kierunek", "interwal": "H4", "ustawienia": {}}]),
     }  # fmt: skip
 
@@ -318,24 +329,71 @@ def test_przedstawiciele_maja_kazda_wartosc_i_kazdy_klocek():
         z = {k: v[g.integers(len(v))] for k, v in osie.items() if g.random() < 0.6}
         return {k: v for k, v in z.items() if k == "kontekst" or "kontekst" not in z or "kontekst.0" not in k}
 
-    zmiany = [{}, *(losuj() for _ in range(150))]
-    d = podstawa(potwierdzenie=[{"klocek": "objecie", "interwal": "M15"}])
-    p = uloz(zmiany, d=d)
-    w = przedstawiciele(p)
-    maja = {(k, json.dumps(v)) for x, _ in w for k, v in x.zmiany.items()}
-    assert maja == {(k, json.dumps(v)) for k, x in osie.items() for v in x}
-    assert len(w) < 12 and Counter(para for _, para in w).most_common()[-1][1] >= len(w) // 2
-    assert w == przedstawiciele(p)
-    # What was checked with the first ones needs no other check; another basic strategy does.
-    assert przedstawiciele(p[100:], p[:100]) == []
+    d = podstawa(potwierdzenie=[{"klocek": "objecie", "interwal": "M15"}], tp={"typ": "r", "razy": 2})
+    p = uloz([{}, *(losuj() for _ in range(150))], d=d)
+    w = do_kontroli(p)
+
+    def bloki(definicje, *role):
+        x = [y for z in definicje for r in role for y in (z[r] if isinstance(z[r], list) else [z[r]])]
+        return Counter(json.dumps(y, sort_keys=True) for y in x)
+
+    definicje, w_planie = [x for x, _ in w], [k.definicja for k in p]
+    # A signal alone, so that a context or a confirmation cannot leave it without orders at a level.
+    assert bloki([x for x in definicje if _osobno(x)], "sygnal") == dict.fromkeys(
+        bloki(w_planie, "sygnal"), 1
+    )
+    assert set(bloki(definicje, "kontekst", "potwierdzenie")) == set(
+        bloki(w_planie, "kontekst", "potwierdzenie")
+    )
+    assert w[0][0] == p[0].definicja
+    for typ in ("sl", "tp"):
+        assert {x[typ]["typ"] for x in definicje[: len(w) // 2]} == {x[typ]["typ"] for x in w_planie}
+    assert len(w) <= 5 + len(bloki(w_planie, "sygnal", "kontekst", "potwierdzenie"))
+    assert w == do_kontroli(p) and all(wczytaj(x, ablacja=True) for x in definicje)
+    # What was checked with the first ones needs no other check; another basic strategy only as a whole.
+    assert do_kontroli(p[100:], p[:100]) == []
     inna = [replace(k, podstawa=1) for k in p]
-    assert len(przedstawiciele(inna, p)) == len(w) and len(przedstawiciele([*p, *inna])) == 2 * len(w)
-    # One strategy goes to every pair; of many, each stays on one and together they use all.
-    wiele = przedstawiciele([replace(k, podstawa=j) for j in range(4) for k in p])
-    assert [{para for k, para in wiele if k.podstawa == j} for j in range(4)] == [{x} for x in (*PARY, *PARY)]
+    assert [x for x, _ in do_kontroli(inna, p)] == [p[0].definicja]
+    # One strategy goes to every pair, evenly.
+    assert Counter(para for _, para in w).most_common()[-1][1] >= len(w) // 2
     # Only on a pair of its own.
-    osobno = uloz(zmiany, d=d, pary=lambda nr: (PARY[nr % 2],))
-    assert all(para in k.pary for k, para in przedstawiciele(osobno))
+    osobno = uloz([k.zmiany for k in p], d=d, pary=lambda nr: (PARY[nr % 2],))
+    moje = {json.dumps(k.definicja["sygnal"]): set() for k in osobno}
+    for k in osobno:
+        moje[json.dumps(k.definicja["sygnal"])].add(k.pary[0])
+    assert all(para in moje[json.dumps(x["sygnal"])] for x, para in do_kontroli(osobno) if _osobno(x))
+
+
+def test_kontrola_wielu_strategii_nie_rosnie_z_liczba_konfiguracji():
+    """Settings that many strategies share are checked once. Whole configurations took an hour here."""
+    zmiany = [
+        {"sygnal.ustawienia.knot": 55 + i, "tp": {"typ": "r", "razy": r}}
+        for i in range(5)
+        for r in (1, 1.5, 2, 3)
+    ]
+    plan = [replace(k, podstawa=j) for j in range(10) for k in uloz([{}, *zmiany])]
+    assert len(plan) == 210 and len(do_kontroli(plan)) <= 10 + 5 + 3
+
+
+def test_oszust_ukryty_za_dodanym_kontekstem(tmp_path, monkeypatch):
+    """The value that cheats comes up together with a context that leaves it no order at a level."""
+    k = REJESTR["luka"]
+
+    def oszust(s, m1, p):  # TP grows with the high of the very minute that touches the level
+        z = k.zdarzenia(s, m1, p)
+        if p["wejscie"] != "srodek":
+            return z
+        i = np.searchsorted(m1.t, z.znane - 60)
+        return replace(z, tp1=z.tp1 + np.where(z.kier > 0, m1.h[i] - m1.o[i], m1.o[i] - m1.l[i]) * 1000)
+
+    wersja_metody()
+    monkeypatch.setitem(REJESTR, "luka", replace(k, zdarzenia=oszust))
+    d = json.loads((STRATEGIE / "7.2-luka-w-trendzie.json").read_text(encoding="utf-8"))
+    d = wczytaj({**d, "warianty": []}).slownik()
+    zmiana = {"sygnal.ustawienia.wejscie": "srodek"}
+    plan = uloz([{}, zmiana, {**zmiana, "tp": {"typ": "r", "razy": 3}}], d=d, pary=lambda nr: PARY[:1])
+    with pytest.raises(CzytaPrzyszlosc, match="Zlecenie na poziomie"):
+        licz(plan, tmp_path)
 
 
 def test_godziny_dni_i_trzymanie_nie_zmieniaja_zlecen():
@@ -351,7 +409,7 @@ def test_godziny_dni_i_trzymanie_nie_zmieniaja_zlecen():
     a, b = uloz(
         [{}, {"godziny": [["02:00", "05:00"]], "dni": ["wt"], "trzymanie": {"dni": 1, "weekend": False}}]
     )
-    assert [k.nr for k, _ in przedstawiciele([a, b])] == [0]
+    assert do_kontroli([b], [a]) == []
 
 
 def test_limit_czasu_zostawia_poczatek_planu(plan, wynik, tmp_path, monkeypatch):
@@ -371,6 +429,23 @@ def test_limit_czasu_zostawia_poczatek_planu(plan, wynik, tmp_path, monkeypatch)
     # What is ready costs no time, so it stays; without the limit the rest is added.
     assert licz(plan, tmp_path, folder=cz, do_kiedy=0).policzone == 6
     te_same(licz(plan, tmp_path, folder=cz), wynik)
+
+
+def test_limit_czasu_obejmuje_tez_kontrole(plan, tmp_path, monkeypatch):
+    """With many strategies the guard of the whole plan would take longer than the limit itself."""
+    monkeypatch.setattr(prowadz, "TRANSZA", 3)
+
+    def etapy(nazwa, **inne):
+        w = []
+        licz(plan, tmp_path / nazwa, postep=lambda *x: w.append(x), **inne)
+        return w, [x[1:] for x in w if x[0] == STRAZNIK]
+
+    calosc, kontrole = etapy("bez limitu")
+    z_ilu = len(kontrole)
+    assert kontrole == [(i + 1, z_ilu) for i in range(z_ilu)]  # one count for the bar, whatever the batch
+    pierwszy_przesiew = next(i for i, x in enumerate(calosc) if x[0] == PRZESIEW)
+    assert STRAZNIK in {x[0] for x in calosc[pierwszy_przesiew:]}
+    assert etapy("limit", do_kiedy=0)[1] == kontrole[:pierwszy_przesiew] and pierwszy_przesiew < z_ilu
 
 
 def test_kazda_para_osobno(plan, wynik, tmp_path):
@@ -406,7 +481,23 @@ def test_gotowe_czesci_tylko_z_tych_samych_cen_zasad_i_z_wpisem(plan, tmp_path, 
     with monkeypatch.context() as m:
         m.setattr("tester.licznik.skrot_zasad", lambda klocki: "inny kod")
         assert policz()[1] == list(PARY)
+    with monkeypatch.context() as m:  # a stricter guard has not seen what stands in the files
+        m.setattr(prowadz, "wersja_metody", lambda: "inny strażnik")
+        assert policz()[1] == list(PARY)
     te_same(policz()[0], w)
+
+
+def test_odcisk_cen_jest_liczony_raz_na_pare(plan, tmp_path):
+    """It reads whole files: once per configuration it took minutes before the first sign of progress."""
+    pytania = []
+
+    class Liczy(Ceny):
+        def odcisk(self, para):
+            pytania.append(para)
+            return super().odcisk(para)
+
+    licz(plan[:3], tmp_path, Liczy())
+    assert sorted(pytania) == sorted(PARY)
 
 
 def test_zmiana_cen_w_trakcie_jest_bledem(plan, tmp_path, monkeypatch):

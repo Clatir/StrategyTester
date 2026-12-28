@@ -155,6 +155,27 @@ def _najlepsze(pkt, st):
     return zostaje
 
 
+@njit(cache=True)
+def _dotyk_strefy(t, h, l, od, do, poziom, kier, c):
+    """First minute from `od` in which price comes to `poziom`. -1: not before `do`; -2: beyond `c` earlier.
+
+    The minute of the touch may go beyond `c` as well: the waiting order fills before anyone knows it.
+    """
+    w = np.full(len(od), -1)
+    for e in range(len(od)):
+        for i in range(np.searchsorted(t, od[e]), len(t)):
+            if t[i] >= do[e]:
+                break
+            przeciw, z_nim = (l[i], h[i]) if kier[e] > 0 else (h[i], l[i])
+            if kier[e] * (przeciw - poziom[e]) <= EPS:
+                w[e] = i
+                break
+            if kier[e] * (z_nim - c[e]) > EPS:
+                w[e] = -2
+                break
+    return w
+
+
 def formacje(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     polowa, maks = p["swing"] // 2, p["maks_swiec"]
     sw = swingi(s.h, s.l, p["swing"])
@@ -179,7 +200,7 @@ def formacje(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     przed = pierwszy_dotyk(m1.t, m1.h, m1.l, minuta_c + 60, s.znane[znany], st[:, 0], k, pc) != -1
     # The whole formation from X to D has to fit in the longest allowed one, counted in candles.
     koniec = np.r_[s.znane, np.full(maks, m1.wiedza_do)][pkt[:, 0] + maks]
-    dotyk = pierwszy_dotyk(m1.t, m1.h, m1.l, s.znane[znany], koniec, st[:, 0], k, pc)
+    dotyk = _dotyk_strefy(m1.t, m1.h, m1.l, s.znane[znany], koniec, st[:, 0], k, pc)
     pominiete["strefa D dotknięta przed potwierdzeniem C"] = int(przed.sum())
     pominiete["cena przebiła C przed strefą D"] = int((~przed & (dotyk == -2)).sum())
     pominiete["cena nie doszła do strefy D"] = int((~przed & (dotyk == -1)).sum())

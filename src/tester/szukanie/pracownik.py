@@ -2,72 +2,84 @@
 
 from __future__ import annotations
 
+import json
 import time
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
 
+from ..klocki import REJESTR
 from ..licznik import Proba
 from ..ocena import tygodnie
 from ..pracownik import Kontrola, Zrodlo, _dane, skontroluj
 from ..przebieg import policz_pare, skrot_danych
 from ..przyszlosc import CzytaPrzyszlosc
 from ..silnik import Koszty, Tasma
-from ..strategia import Rynek, Strategia, wczytaj
+from ..strategia import Rynek, wczytaj
 from ..swiece import DaneM1
 from .umowa import Konfiguracja
 
 
-def _cechy(s: Strategia) -> set[tuple]:
-    """Everything that decides about the orders of a strategy, piece by piece.
+def _klucz(warunek: dict) -> str:
+    return json.dumps(warunek, sort_keys=True)
 
-    Hours, days and holding are missing on purpose: only the engine reads them, minute by minute, so the
-    guard would compare the very same orders again.
+
+def _osobno(d: dict, rola: str) -> Iterator[tuple[str, dict]]:
+    """(key, definition) for every block that `d` has in this role: the block with all its settings, alone.
+
+    Blocks do not see each other, so one that is right alone is right in every configuration. The other way
+    round it does not work: an added context may leave the signal without a single order at a level, and the
+    guard would have nothing to look at.
     """
-    w: set[tuple] = {("waznosc", s.waznosc)}
-    for nazwa, poziom in (("sl", s.sl), ("tp", s.tp)):
-        w |= {(nazwa, k, v) for k, v in poziom.items()}
-    for rola, warunki in (("k", s.kontekst), ("s", (s.sygnal,)), ("p", s.potwierdzenie)):
-        w.add((rola, len(warunki)))
-        for x in warunki:
-            w |= {(rola, x.klocek.id, x.interwal)}
-            w |= {(rola, x.klocek.id, k, repr(v)) for k, v in x.ustawienia.items()}
-    return w
+    sam = {**d, "kontekst": [], "potwierdzenie": [], "sl": {"typ": "sygnal"}, "tp": {"typ": "sygnal"}}
+    if rola == "sygnal":
+        yield _klucz(d["sygnal"]), sam
+        return
+    for x in d[rola]:
+        ze_sygnalem = rola == "potwierdzenie" and REJESTR[x["klocek"]].wzgledem_sygnalu
+        yield _klucz(x) + (d["sygnal"]["klocek"] if ze_sygnalem else ""), {**sam, rola: [x]}
 
 
-def przedstawiciele(
+def _laczenie(d: dict) -> set[tuple]:
+    """Ways in which the pieces are put together. The code that does it is the same for all strategies."""
+    return {(x, d[x]["typ"]) for x in ("sl", "tp")} | {(x, len(d[x])) for x in ("kontekst", "potwierdzenie")}
+
+
+def do_kontroli(
     plan: Sequence[Konfiguracja], wczesniej: Sequence[Konfiguracja] = ()
-) -> list[tuple[Konfiguracja, str]]:
-    """A few configurations in which every value of every setting and every block comes up, each with a pair.
+) -> list[tuple[dict, str]]:
+    """Definitions that the guard has to pass before the plan is counted, each with a pair.
 
-    Counted separately for every basic strategy. `wczesniej`: configurations checked before, together with
-    their representatives; what came up there does not need another check.
+    First whole strategies: the basic ones and as many as every way of putting the blocks together needs.
+    Then every block with its settings alone. Hours, days and holding are missing on purpose: only the
+    engine reads them, minute by minute. `wczesniej`: configurations checked before.
     """
-    grupy = []
-    for nr in dict.fromkeys(k.podstawa for k in plan):
-        moje, dawne = (
-            [(k, _cechy(wczytaj(k.definicja))) for k in x if k.podstawa == nr] for x in (plan, wczesniej)
-        )
-        if brak := set().union(*(c for _, c in moje)).difference(*(c for _, c in dawne)):
-            grupy.append(_pokryj(moje, brak))
-
-    def para(k: Konfiguracja, grupa: int, i: int) -> str:
-        # Versions of one strategy have most blocks in common, and on one pair these are computed once. Only
-        # when there are fewer strategies than pairs, each of them goes to several.
-        na_ile = max(1, len(k.pary) // len(grupy))
-        return k.pary[(grupa * na_ile + i % na_ile) % len(k.pary)]
-
-    return [(k, para(k, nr, i)) for nr, g in enumerate(grupy) for i, k in enumerate(g)]
-
-
-def _pokryj(z_czego: list[tuple[Konfiguracja, set]], brak: set) -> list[Konfiguracja]:
-    w = []
+    byly = {k.podstawa for k in wczesniej}
+    pierwsze = {k.podstawa: k for k in reversed(plan) if k.podstawa not in byly}
+    cale = [pierwsze[nr] for nr in sorted(pierwsze)]
+    brak = set().union(*(_laczenie(k.definicja) for k in plan))
+    brak = brak.difference(*(_laczenie(k.definicja) for k in (*wczesniej, *cale)))
     while brak:
-        k, cechy = max(z_czego, key=lambda x: len(x[1] & brak))  # of equal ones the first
-        brak = brak - cechy
-        w.append(k)
-    return w
+        cale.append(max(plan, key=lambda k: len(_laczenie(k.definicja) & brak)))  # of equal ones the first
+        brak = brak - _laczenie(cale[-1].definicja)
+    w = [(k, k.definicja) for k in cale]
+    znane: set[str] = set()
+    for rola in ("sygnal", "kontekst", "potwierdzenie"):  # the same block as a context needs no second look
+        znane |= {klucz for k in wczesniej for klucz, _ in _osobno(k.definicja, rola)}
+        for k in plan:
+            for klucz, d in _osobno(k.definicja, rola):
+                if klucz not in znane:
+                    znane.add(klucz)
+                    w.append((k, d))
+    ile: Counter[int] = Counter()
+    pary = []
+    for k, d in w:
+        pary.append((d, k.pary[(k.podstawa + ile[k.podstawa]) % len(k.pary)]))
+        ile[k.podstawa] += 1
+    return pary
 
 
 def skontroluj_paczke(zrodlo: Zrodlo, k: Kontrola) -> str:
@@ -75,7 +87,17 @@ def skontroluj_paczke(zrodlo: Zrodlo, k: Kontrola) -> str:
     try:
         return skontroluj(zrodlo, k)
     except CzytaPrzyszlosc as e:
-        raise CzytaPrzyszlosc(f"Strategia „{k.definicje[0]['nazwa']}”: {e}") from e
+        raise CzytaPrzyszlosc(f"Strategia „{_ktora(zrodlo, k)}”: {e}") from e
+
+
+def _ktora(zrodlo: Zrodlo, k: Kontrola) -> str:
+    """Name of the strategy that knows the future. Slow, but nobody waits for it when all is well."""
+    for d in k.definicje:
+        try:
+            skontroluj(zrodlo, replace(k, definicje=(d,), czesc=(0, 1)))
+        except CzytaPrzyszlosc:
+            return d["nazwa"]
+    return k.definicje[0]["nazwa"]
 
 
 @lru_cache(1)  # one pair takes hundreds of megabytes
@@ -94,7 +116,7 @@ def policz_paczke(
     zrodlo: Zrodlo, para: str, konfiguracje: Sequence[Konfiguracja], proby: Sequence[Proba], koszty: Koszty,
     od: int, do: int, odcisk: str = "",
 ) -> dict:  # fmt: skip
-    """Results of configurations on one pair, in rows. The guard has passed their representatives.
+    """Results of configurations on one pair, in rows. The guard has passed all their blocks.
 
     Blocks with the same settings are computed once per call, so similar configurations should come together.
     """

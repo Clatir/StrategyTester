@@ -26,7 +26,8 @@ from ..rownolegle import na_ile_czesci, naraz
 from ..sejf import skrot_definicji
 from ..silnik import Koszty
 from ..strategia import wczytaj
-from .pracownik import policz_paczke, przedstawiciele, skontroluj_paczke, zwolnij
+from ..wersja import wersja_metody
+from .pracownik import do_kontroli, policz_paczke, skontroluj_paczke, zwolnij
 from .umowa import PACZKA, TRANSZA, WERSJA_SZUKANIA, Konfiguracja, Lata, Przesiew
 
 PRZESIEW = "przesiew"  # name of this stage in reports of progress
@@ -96,14 +97,15 @@ class _Liczenie:
     postep: Postep | None
     przerwij: Callable[[], bool] | None
     skroty: dict[str, str] = field(default_factory=dict)  # pair -> fingerprint of its candles
-    sprawdzone: bool = False
+    kontrole: dict[int, list[Kontrola]] = field(default_factory=dict)  # what the guard has to see, by batch
+    sprawdzone: int = 0
 
     def __post_init__(self) -> None:
         # A configuration that cannot be built has to fail before anything is counted.
         z_obok = any([wczytaj(k.definicja).obok for k in self.plan])
         self.ile = naraz(self.pula, GB_Z_OBOK if z_obok else GB_NA_PROCES) if self.pula else 1
         odcisk = getattr(self.zrodlo, "odcisk", lambda _: "")
-        self.odciski = {p: odcisk(p) for k in self.plan for p in k.pary}
+        self.odciski = {p: odcisk(p) for p in dict.fromkeys(p for k in self.plan for p in k.pary)}
         self.w_liczniku = {
             _tozsamosc(w["zasady"], w["kod_zasad"], w["zakres"], w["koszty"])
             for w in self.licznik.wpisy()
@@ -119,8 +121,10 @@ class _Liczenie:
         zasady = [(skrot_definicji(k.definicja), kod_zasad(k.definicja)) for k in plan]
         pliki = {}
         if self.folder:
+            # With the version of the whole method: the guard is not among the rules of a strategy, but a
+            # part that only an older guard has passed must not stay.
             for p, nr in wiersze.items():
-                klucz = [WERSJA_SZUKANIA, self.dane, p, self.odciski[p], self.lata.przesiew, self.koszty.slownik(), [zasady[i] for i in nr]]  # fmt: skip
+                klucz = [WERSJA_SZUKANIA, wersja_metody(), self.dane, p, self.odciski[p], self.lata.przesiew, self.koszty.slownik(), [zasady[i] for i in nr]]  # fmt: skip
                 pliki[p] = self.folder / f"{od:04d}-{p}-{skrot(klucz)}.npz"
         gotowe = {p: w for p, f in pliki.items() if (w := _z_pliku(f))}
         # Files that outlived the counter would give results nobody counted.
@@ -142,8 +146,7 @@ class _Liczenie:
             ]
         )  # fmt: skip
         try:
-            if not self.sprawdzone:
-                self._skontroluj(t.od)
+            self._skontroluj(t.od)
             wyniki = t.gotowe | self._policz(t, proby)
         except BaseException as e:
             self.licznik.zakoncz_wiele([(q, {"blad": f"{type(e).__name__}: {e}"}) for q in proby])
@@ -152,31 +155,35 @@ class _Liczenie:
         return wyniki
 
     def _skontroluj(self, od: int) -> None:
-        """Every value in the plan from `od` on, before any new result. What stands earlier was ready, and no
-        part is written before this check.
+        """Every block that the batch has and the earlier ones do not, before any new result of the batch.
 
-        Not batch by batch: later configurations often have together what the earlier ones have one by one,
-        so with many strategies that would take twice as long.
+        Batch by batch, so that the time limit and a break work here too. What stands in the ready parts was
+        checked before they were written.
         """
-        grupy: dict[tuple[int, str], list[dict]] = {}
-        for k, p in przedstawiciele(self.plan[od:], self.plan[:od]):
-            grupy.setdefault((k.podstawa, p), []).append(k.definicja)
-        n = na_ile_czesci(len(grupy), self.ile) if grupy else 1
-        kontrole = [
-            Kontrola(p, tuple(d), self.lata.przesiew[1], (i, n))
-            for (_, p), d in grupy.items() for i in range(n)
-        ]  # fmt: skip
-        for zrobione, (nr, dane) in enumerate(
-            self._wykonaj([(skontroluj_paczke, self.zrodlo, k) for k in kontrole])
-        ):
+        if not self.kontrole:
+            self.kontrole = {o: self._ulozone(o) for o in range(od, len(self.plan), TRANSZA)}
+        kontrole, razem = self.kontrole[od], sum(map(len, self.kontrole.values()))
+        for nr, dane in self._wykonaj([(skontroluj_paczke, self.zrodlo, k) for k in kontrole]):
             self._te_same_ceny(kontrole[nr].para, dane)
+            self.sprawdzone += 1
             if self.postep:
-                self.postep(STRAZNIK, zrobione + 1, len(kontrole))
-        self.sprawdzone = True
+                self.postep(STRAZNIK, self.sprawdzone, razem)
+
+    def _ulozone(self, od: int) -> list[Kontrola]:
+        na_pare: dict[str, list[dict]] = {}
+        for d, p in do_kontroli(self.plan[od : od + TRANSZA], self.plan[:od]):
+            na_pare.setdefault(p, []).append(d)
+        # Alike ones together: blocks they share are computed once.
+        razem = [
+            (p, tuple(d[i : i + PACZKA]))
+            for p, x in na_pare.items() for d in [sorted(x, key=_blok)] for i in range(0, len(d), PACZKA)
+        ]  # fmt: skip
+        n = na_ile_czesci(len(razem), self.ile) if razem else 1
+        return [Kontrola(p, d, self.lata.przesiew[1], (i, n)) for p, d in razem for i in range(n)]
 
     def _policz(self, t: _Transza, proby: Sequence) -> dict[str, dict]:
         # Neighbours differ only in what the blocks do not see, so most of their events are the same.
-        kolej = sorted(range(len(t.plan)), key=lambda i: (t.plan[i].podstawa, _klocki(t.plan[i]), i))
+        kolej = sorted(range(len(t.plan)), key=lambda i: (t.plan[i].podstawa, _blok(t.plan[i].definicja), i))
         paczki = []
         for p in t.brak:  # pair after pair, so that an interrupted batch keeps the finished ones
             moje = [i for i in kolej if p in t.plan[i].pary]
@@ -244,8 +251,8 @@ def _tozsamosc(zasady: str, kod: str, zakres: dict, koszty: dict) -> tuple[str, 
     return zasady, kod, skrot(zakres), skrot(koszty)
 
 
-def _klocki(k: Konfiguracja) -> str:
-    return json.dumps([k.definicja[x] for x in ("sygnal", "kontekst", "potwierdzenie")], sort_keys=True)
+def _blok(d: dict) -> str:
+    return json.dumps([d[x] for x in ("sygnal", "kontekst", "potwierdzenie")], sort_keys=True)
 
 
 def _zloz(wiersze: list[int], czesci: list[tuple[list[int], dict]]) -> dict:

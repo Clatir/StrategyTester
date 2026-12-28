@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "12.8 One Shot One Kill",
+  "uzasadnienie": "Na początku tygodnia rynek ma zebrać SL z poprzedniego tygodnia przeciw trendowi, a potem przejść 50–75 pipsów w jego stronę. SL jest dalszy niż w modelach na jedną godzinę, więc koszt jest mniejszą częścią ryzyka. Układ jest bardzo rzadki, więc zwykle kończy się oceną „Za mało danych”.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {}},
+    {"klocek": "wymiatanie", "interwal": "H1", "ustawienia": {"zrodlo": "tydzien", "aktywne": 72, "maks_gl": 1, "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "ote", "interwal": "M15", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M15"},
+  "godziny": [["02:00", "05:00"], ["07:00", "10:00"]],
+  "dni": ["pn", "wt", "sr"],
+  "sl": {"typ": "sygnal", "max": 50, "poza": "pomin"},
+  "tp": {"typ": "sygnal", "min": 50, "max": 50},
+  "warianty": [
+    {"tp": {"typ": "sygnal", "min": 75, "max": 75}},
+    {"dni": ["nd", "pn", "wt", "sr", "cz", "pt"]},
+    {"dni": ["nd", "pn", "wt", "sr", "cz", "pt"], "godziny": [["02:00", "12:00"]]}
+  ]
+}

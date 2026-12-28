@@ -84,7 +84,10 @@ def _przypadek(
         razem = ((s - srednia * n) ** 2).sum(axis=1, keepdims=True)
         razy = np.sqrt(np.divide(reszty, razem, out=np.ones_like(m), where=reszty > 1e-9 * razem))
         razy *= ile / np.maximum(wn, 1)
-        losowe = np.maximum(losowe, ((m - srednia) / (blad[p, None] * razy)).max(axis=0))
+        z = (m - srednia) / (blad[p, None] * razy)
+        # A sample without a single loss, better than history and with no error at all, beats everything.
+        z[(wn > 0) & (reszty <= 1e-9 * razem) & (m - srednia > 1e-9 * np.abs(srednia))] = np.inf
+        losowe = np.maximum(losowe, z.max(axis=0))
         najlepszy = max(najlepszy, (srednia[:, 0] / blad[p]).max())
     return float((1 + (losowe >= najlepszy).sum()) / (1 + probki))
 

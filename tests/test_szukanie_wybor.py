@@ -101,6 +101,17 @@ def test_na_szumie_najlepszy_wynik_rzadko_wyglada_na_przewage(wspolne):
     assert piec <= 0.08 and 0.35 <= pol <= 0.6  # 5% and two errors of a share of 200
 
 
+@pytest.mark.parametrize("roznica", [0.0, 1e-5])
+def test_same_male_wygrane_nie_wygladaja_na_przewage(roznica):
+    """A sample without a single loss has no error of its own, which says that luck is easy and not that it is hard."""
+    g = np.random.default_rng(0)
+    tydzien, r = np.sort(g.integers(0, TYGODNI, 130)), 0.1 + roznica * g.standard_normal(130)
+    r[g.choice(130, 2, replace=False)] = -1
+    x = przesiew([(r, tydzien)])
+    blad = wybor.bledy(x, np.ones(1, int))[2]
+    assert wybor.przypadek(x, blad, np.array([0]))["p"] > 0.05
+
+
 def test_dlugie_transakcje_z_sasiednich_tygodni_nie_licza_sie_osobno():
     """Trades of neighbouring weeks share the same move, so weeks drawn one by one would see an edge in noise."""
     g, t = np.random.default_rng(2), np.arange(TYGODNI)

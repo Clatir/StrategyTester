@@ -108,7 +108,7 @@ class Przesiewanie:
             )  # fmt: skip
             licznik.zakoncz(p, {"transakcje": 0})
         pliki.zapisz_bajty(folder / "0-EURUSD.npz", b"x")
-        postep("strażnik przyszłości", 1, 2)
+        postep("strażnik przyszłości", 2, 2)
         postep("przesiew", len(plan) // 2, len(plan))
         self.trwa.set()
         while not self.wolno.wait(0.01):

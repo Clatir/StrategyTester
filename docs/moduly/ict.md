@@ -1,6 +1,6 @@
 # Moduł: modele ICT (nurt „Płynność i struktura”)
 
-Reguły klocków `otwarcie`, `cisd`, `breaker`, `ote` i rozszerzeń `wymiatanie`, `luka` (D24, wersja 1.3.0). Według tego opisu powstają dwie niezależne wersje: kod w `klocki/` i `tests/drugie_ict.py`. Niejasność poprawiamy tutaj, a nie w jednej z wersji. Skąd modele i czego nie obejmują: `docs/przeglad.md`.
+Reguły klocków `otwarcie`, `cisd`, `breaker`, `ote` i rozszerzeń `wymiatanie`, `luka` (D24, wersja 1.3.0). Według tego opisu powstają dwie niezależne wersje: kod w `klocki/` i `tests/drugie_ict.py`. Porównanie objęło 129 536 zdarzeń na M5–H4, bez różnic poza jednym układem opisanym przy `wymiatanie`; `zrodlo: swing` i `powrot: nastepny_dzien` to stare reguły i druga wersja ich nie ma. Niejasność poprawiamy tutaj, a nie w jednej z wersji. Skąd modele i czego nie obejmują: `docs/przeglad.md`.
 
 Kod: `klocki/plynnosc.py` (podstawa, `wymiatanie`, `luka`), `klocki/ict_sesje.py` (`otwarcie`, `cisd`), `klocki/ict_strefy.py` (`breaker`, `ote`).
 
@@ -116,13 +116,15 @@ Role: sygnał, kontekst.
 | `min_rr` | 1 × ryzyko | 0,5–20, krok 0,5 |
 
 `zakres`: TP = druga strona + `odch` × wysokość (−0,5 = połowa, 1 = jedno odchylenie). Warunki w chwili `znane`: druga strona nietknięta od powstania poziomu (`_koniec_poziomu`), TP co najmniej `min_rr` × ryzyko od ceny powrotu. Inaczej brak zdarzenia i wpis w `pominiete`. `sprawdz`: ze `swing` błąd, bo pojedynczy swing nie ma drugiej strony.
-**Doprecyzowanie.** „Nietknięta” znaczy, że cena nie wyszła za nią (ściśle, `EPS`); dotknięcie co do punktu nie przeszkadza, a minuta powrotu jeszcze się liczy. Przy `odch` innym niż 0 nietknięta ma być druga strona, nie sam cel. `tydzien`: doba liczy się, gdy ma choć jedną spokojną minutę, a przy `powrot: cena` powrót jest najpóźniej 24 godziny po przebiciu, jak przy `swing`.
+**Doprecyzowanie.** „Nietknięta” znaczy, że cena nie wyszła za nią (ściśle, `EPS`); dotknięcie co do punktu nie przeszkadza, a minuta powrotu jeszcze się liczy. Przy `odch` innym niż 0 nietknięta ma być druga strona, nie sam cel. `tydzien`: doba liczy się, gdy ma choć jedną spokojną minutę, a przy `powrot: cena` powrót jest najpóźniej 24 godziny po przebiciu, jak przy `swing`. „Obie strony naraz” porównuje świecę powrotu z drugą stroną znaną **na jej otwarciu**. Świeca H4 21–01 zaczyna się przed końcem Azji, więc jest to Azja z poprzedniego dnia. Druga wersja robi to inaczej i jej test ten układ (`asia` i poziomy H1 na H4) pomija.
 **Pułapki.** Piątek świąteczny: koniec tygodnia brany z ostatniej doby w danych byłby znany w innej chwili po ucięciu, dlatego chwila pochodzi z kalendarza. Ten sam indeks poziomu dla obu stron (dziś zawsze równe poza `swing`).
 
 ## Rozszerzenia `luka`
 - **`powstanie`** (`dodany=True`): `zawsze`, `sb`, `sb_pierwsza`. Okna 3–4, 10–11, 14–15 NY: środkowa świeca zaczyna się nie wcześniej niż okno, trzecia zamyka się najpóźniej z jego końcem. „Pierwsza” liczona osobno na okno i stronę, w kolejności zamknięcia trzeciej świecy i tylko spośród luk, które spełniają progi. Tylko ze zwykłą luką.
 - **`wejscie: przebicie`**: zdarzenie na zamknięciu, które odwróciło lukę; korpus tej świecy w stronę transakcji ≥ `korpus` × ATR(14) z końca świecy przed nią. Świeca za słaba albo złożona z samych minut 16:45–18:00 zużywa lukę i nie daje sygnału. Tylko z odwróconą luką.
 - **`cel`, `min_rr`** (`dodany=True`): jak w `struktura`.
+
+**`korpus: 0`** w każdym klocku znaczy „bez wymagania”: świeca z zamknięciem równym otwarciu też wystarcza.
 
 ## Odciski
 Nowe wartości w `opcje` nie zmieniają odcisków. Nowe parametry mają `dodany=True`, więc przy wartości domyślnej znikają z definicji. Potrzebny test na wszystkich plikach z `strategie/`.

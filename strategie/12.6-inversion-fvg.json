@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "12.6 Inversion FVG po wymieceniu",
+  "uzasadnienie": "Po zebraniu SL cena zamyka się za luką, która miała ją zatrzymać. Kto grał z tej luki, jest w stracie, więc ma ona działać w drugą stronę.",
+  "kontekst": [
+    {"klocek": "kierunek_dnia", "interwal": "D", "ustawienia": {}},
+    {"klocek": "wymiatanie", "interwal": "M5", "ustawienia": {"zrodlo": "asia", "swiec": 12, "aktywne": 4, "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "luka", "interwal": "M5", "ustawienia": {"rodzaj": "odwrocona", "min_sl": 0}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 3, "interwal": "M5"},
+  "godziny": [["02:00", "05:00"], ["08:30", "11:30"]],
+  "sl": {"typ": "sygnal", "min": 10},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wejscie": "przebicie"},
+    {"sygnal.ustawienia.wejscie": "srodek"},
+    {"kontekst.1.ustawienia.zrodlo": "londyn", "godziny": [["08:30", "11:30"]]},
+    {"sygnal.ustawienia.cel": "plynnosc", "sygnal.ustawienia.min_sl": 10}
+  ]
+}

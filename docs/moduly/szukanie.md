@@ -47,7 +47,9 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 
 **Przesiew (`prowadz`, `pracownik`)**
 - Cały wsad trafia do licznika, zanim powstanie pierwsza liczba (T90). Zgodność co do bitu z `badanie` jest liczona na parę; łączna suma dodaje pary alfabetycznie i może różnić się na ostatnich bitach.
-- Strażnik rusza raz, po pierwszym wpisie i przed pierwszą liczbą, na przedstawicielach całej niegotowej części planu. Godziny, dni i trzymanie czyta tylko silnik, więc nie mają przedstawicieli.
+- Strażnik rusza przed każdą transzą, po jej wpisie do licznika i przed jej liczbami, na tym, czego nie było w poprzednich (T92). Sprawdza każdy klocek z kompletem ustawień osobno, podstawę każdej strategii w całości i tyle całych konfiguracji, żeby wystąpił każdy rodzaj SL i TP i każda liczba kontekstów i potwierdzeń. Godzin, dni i trzymania nie sprawdza, bo czyta je tylko silnik.
+- Klocek sprawdza się **bez kontekstów i potwierdzeń**. Dodany kontekst potrafi zabrać wszystkie zlecenia na poziomie i strażnik nie ma wtedy na co patrzeć.
+- Gotowe części mają w nazwie wersję całej metody, więc po zmianie strażnika liczą się od nowa.
 - Limit czasu działa między transzami. Pierwsza transza liczy się zawsze, a gotowe części zostają. Wznowienie zapisuje nowe przebiegi, ale liczba prób przez to nie rośnie.
 - `zrodlo` jest jedno na całe przeszukiwanie i już po `obok.z_obok`.
 

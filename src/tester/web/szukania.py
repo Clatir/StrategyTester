@@ -60,7 +60,8 @@ CO_ILE_S = 0.5
 ZAPIS_CO_S = 5.0  # progress goes to the disk no more often than this
 # Seconds of one core, until this computer has a finished search of its own to compare with.
 S_NA_ROK = 0.027  # one configuration, one pair, one year
-S_KONTROLI, S_NA_PODSTAWE, S_NA_FINALISTE = 240.0, 60.0, 160.0
+S_NA_KONTROLE = 0.35  # one definition that the guard has to pass, one year
+S_NA_FINALISTE = 160.0
 ROK = 365.25 * 86400
 
 
@@ -486,9 +487,11 @@ def _rzadkie(podstawy: Sequence[dict], pary: Sequence[str], lata: Lata, probny: 
 
 def _szacunek(x: Zlozone, procesy: int) -> tuple[float, float, float]:
     """Seconds of the check, of the counting and of the final test on a computer like the one it was measured on."""
+    from ..szukanie.pracownik import do_kontroli
+
     lat = (x.lata.przesiew[1] - x.lata.przesiew[0]) / ROK
     return (
-        (S_KONTROLI + S_NA_PODSTAWE * len(x.podstawy)) / procesy,
+        S_NA_KONTROLE * lat * len(do_kontroli(x.plan)) / procesy,
         S_NA_ROK * lat * sum(len(k.pary) for k in x.plan) / procesy,
         S_NA_FINALISTE * x.zlecenie["finalistow"] / procesy,
     )
@@ -843,16 +846,16 @@ def przeszukaj(
         praca.postep(etap, czesc / calosc)
         zmien(pilne=False, sekundy=stan["sekundy"] + time.monotonic() - start)
 
+    zrobione = [0.0, 0.0]  # of the guard and of the counting: they take turns, batch after batch
+
     def postep(etap: str, i: int, z_ilu: int) -> None:
         if etap == STRAZNIK:
+            zrobione[0], tekst = i / z_ilu, f"Kontrola, czy strategie nie znają przyszłości: {i} z {z_ilu}"
             zmien(pilne=False, etap="Kontrola, czy strategie nie znają przyszłości")
-            pasek(f"Kontrola, czy strategie nie znają przyszłości: {i} z {z_ilu}", kontrola * i / z_ilu)
         else:
+            zrobione[1], tekst = max(0, i - gotowe) / max(1, n - gotowe), f"Przesiew: {i} z {n} konfiguracji"
             zmien(pilne=False, etap="Przesiew", policzone=i)
-            pasek(
-                f"Przesiew: {i} z {n} konfiguracji",
-                kontrola + liczenie * max(0, i - gotowe) / max(1, n - gotowe),
-            )
+        pasek(tekst, kontrola * zrobione[0] + liczenie * zrobione[1])
 
     minuty = zl["limit"]["minuty"]
     koszty = Koszty(**zl["koszty"])
