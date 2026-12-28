@@ -123,3 +123,11 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T47** (28.12.2026) Reguła sejfu zostaje dosłownie ze zlecenia: wynik ma się zmieścić w przedziale z testu. | usunąć górną granicę | Według naszych symulacji ta reguła odrzuca 5–18% prawdziwych przewag tylko dlatego, że w sejfie zarobiły za dużo. To jednak zmiana zdania właściciela, więc raport podaje szansę potwierdzenia, a sama reguła czeka na jego decyzję. | `ocena.werdykt_z_sejfu`, `ocena.szansa_w_sejfie`.
 
 **T48** (28.12.2026) Strategia 7.3 gra domyślnie od 02:00 do 16:00 czasu nowojorskiego, a trzy okna „Silver Bullet” są wariantem. | same okna Silver Bullet | W tych trzech godzinach układ zdarza się tak rzadko, że groził werdykt „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. | `strategie/7.3-wymiatanie-struktura-luka.json`.
+
+**T49** (28.12.2026) Filtr KAMA (ruch średniej większy niż 10% jej zwykłej zmiany z 20 świec) i start SAR są nasze. | wierna kopia | Reguły filtra Kaufmana nie znaleźliśmy w otwartym źródle. Start SAR różni się od biblioteki TA-Lib, ale po ok. 30 świecach wartości są te same. Oba klocki są poza badaniem (T44). | `klocki/wskazniki.py`.
+
+**T50** (28.12.2026) Gdy losowanie tygodni całymi seriami podnosi p po poprawce ponad 5%, raport ostrzega, ale werdykt zostaje. „Chodzą seriami” pisze tylko wtedy, gdy długość serii z danych wynosi co najmniej 2 tygodnie. | nic nie pisać | Sam przedział tego nie pokazywał: bywał nad zerem, choć p nie przechodziło już poprawki. | `badanie._seriami`, `raport_badania._strategia`.
+
+**T51** (28.12.2026) Szansa, że sejf potwierdzi wynik, liczona jest z 29 miesięcy i z szansą na 30 transakcji. | z całych trzech lat | Do lipca 2024 ceny są skażone i strategie w nie nie wchodzą, więc sejf jest krótszy, niż wygląda. | `protokol.wykonaj`, `ocena.szansa_w_sejfie`.
+
+**T52** (28.12.2026) Spread w programie wynosi co najmniej 0,1 pipsa, a sejf z ekranu otwiera się tylko dla testu policzonego w tym programie, tą samą metodą i na tych samych cenach. | zaufać użytkownikowi | Bez spreadu warunek „zarabia przy droższych kosztach” był pusty, a wynik z pliku mógł zużyć jedyny sejf. | `web/testy.py`, `web/api._powod_bez_sejfu`.

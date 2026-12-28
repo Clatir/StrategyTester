@@ -31,5 +31,10 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - Przed dotknięciem strefy D cena musi znać potwierdzone C. Dotknięcie wcześniejsze, nawet w świecy C, trafia do statystyki pominiętych.
 - Klocek nie może czytać świecy, która się nie zamknęła. Sprawdza to `tests/klocki/test_wiedza.py` na każdym zamknięciu.
 
+## Ograniczenia
+- Między 16:45 a 18:00 NY ceny bid odsuwają się od środka. Zwykłe świece H1 i H4 z tej pory (także te w badaniu) mogą mieć sztuczny knot, więc sygnał z nich bywa fałszywy. Miary zmienności pomijają tę porę, klocki świecowe nie.
+- `sciesnienie` ma sens tylko na D, a `dzien_nietypowy` tylko poniżej D: na D nie daje żadnego zdarzenia.
+- Długi rozruch: pierwsze możliwe sygnały ma 7.10 w 2012 roku, 7.8 pod koniec 2011, 7.7 pod koniec 2010, a 7.17 we wrześniu 2010. Okna testu zaczynają się w 2013, więc brakuje im tylko części nauki.
+
 ## Ocena na prawdziwych cenach
 `tester przyklady` rysuje po 20 losowych przykładów każdego klocka i po dwa całe okna do szukania pominiętych. Obrazy, oceny i liczby są w folderze prywatnym (`przyklady/`). Żaden wynik transakcji nie jest tam liczony.

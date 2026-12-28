@@ -29,7 +29,12 @@ Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych
 ## Kalibracja
 `tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Próba z `--zepsuta` musi mieć tyle samo zestawów co próba na szumie: to podglądanie zawyża średni wynik tylko o ok. 0,01R i na 24 zestawach pozostaje niezauważone. Przeciek mniejszy niż ok. 0,005R nie zostanie wykryty także na 200 zestawach. Jedna ze strategii kalibracji jest samą godziną, bo jej porównanie z losowymi liczy się inaczej. `--wklad` sprawdza dodatkowo, jak często klocek na szumie „poprawia” albo „pogarsza” wynik. Zmiana w tych plikach wymaga powtórzenia kalibracji.
 
+## Liczby obok werdyktu
+`seriami` (przedział, p i p po poprawce przy losowaniu serii tygodni, `dlugosc` serii), `na_granicy` (inne losowanie mogłoby zmienić werdykt i nic innego nie stoi na przeszkodzie), `sciagniete`, `wykrywalna`, `prog_przerwania` (spadek w ciągu roku liczony od początku roku), `szansa_w_sejfie`. Żadna nie zmienia werdyktu (T36, T46, T50, T51).
+
 ## Pułapki
+- Moneta z T42 rozstrzyga przed potwierdzeniami. Po nich wiedziałaby, która strona zostanie potwierdzona.
+- Gdy strategia zegarowa trzyma pozycję przez większość doby, losowe godziny pochodzą z całej doby. W wąskim pasku losowe strategie byłyby jej kopiami.
 - Sztuczna cena musi być ciągła wewnątrz minuty (szczyt i dołek z mostu Browna). Gdy skacze, SL wypełnia się lepiej niż cena, która naprawdę była na rynku, i szum zaczyna zarabiać.
 - Tygodnie bez transakcji też są losowane. Bez nich przedział byłby za wąski.
 - `Praca` i `Zadanie` są kluczem wyniku częściowego. Nowe pole, które zmienia wynik, musi się w nich znaleźć.

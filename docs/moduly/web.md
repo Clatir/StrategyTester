@@ -16,7 +16,16 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Każdy plik zapisuje `pliki.py`: cały albo wcale, z ponowieniem, gdy Windows trzyma go otwartego. Wynik ma `format: 1`, a o zgodności decyduje `metoda`, nie wersja programu.
 - `wyniki/wartosci_p.jsonl` jest tylko do dopisywania. Do poprawki Holma wchodzi największe p każdej strategii.
 
+- Strony nie da się osadzić w ramce (`frame-ancestors 'none'`). Kliknięcie w niewidocznej ramce miałoby nagłówki samego programu.
+- Po „Zamknij” proces kończy się od razu, także gdy EODHD milczy, i dopiero wtedy oddaje blokadę. Inaczej stary program pisałby obok nowego.
+- Pusta odpowiedź EODHD jest zapisywana tylko przed pierwszą świecą pary. W innym miejscu to błąd, bo zostałaby dziurą na zawsze.
+- Wynik wczytany z pliku ma `z_pliku` i nie otwiera sejfu.
+
+## Testy ekranów
+`node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.
+
 ## Pułapki
+- Podczas ładowania ekranu stara treść ma `inert`, żeby kliknięcie nie trafiło w znikający przycisk.
 - Teksty z plików (nazwy strategii) strona wstawia tylko przez `textContent`.
 - Nowy moduł czytający surowe świece zatrzyma test sejfu; dopisz go tam świadomie.
 - `sprawdz-program` to samosprawdzenie zbudowanego .exe. Uruchamia je workflow wydania.
