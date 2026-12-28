@@ -1,7 +1,7 @@
 'use strict';
 // The way through the whole program: build a strategy, test it, read the result and the trades.
 const { isDeepStrictEqual } = require('node:util');
-const { TEST_MS, warunek, nowaStrona, zrzut, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
+const { TEST_MS, warunek, nowaStrona, zrzut, gotowe, fokusNa, zaklocaj, ustawKrotkiTest } = require('./wspolne.cjs');
 
 const NAZWA = '5.1 od zera';
 
@@ -29,6 +29,11 @@ async function zbudujStrategie(strona, { adres, api }) {
   await strona.selectOption('#sl-typ', 'sygnal');
   await strona.selectOption('#tp-typ', 'sygnal');
   await strona.locator('.opis-calosci', { hasText: '02:00–04:40 i 07:00–10:00 czasu' }).waitFor();
+  await strona.selectOption('#trzymanie-typ', 'weekend');
+  await strona.fill('#trzymanie-dni', '30');
+  await strona.locator('.opis-calosci', { hasText: 'także przez weekend, najdłużej 30 dni' }).waitFor();
+  await strona.selectOption('#trzymanie-typ', 'piatek');
+  await strona.locator('.opis-calosci', { hasText: 'W piątek o 16:00' }).waitFor();
   await strona.keyboard.press('Control+s');
   await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
 
@@ -52,9 +57,100 @@ async function przetestuj(strona) {
   await strona.locator('#praca').waitFor({ state: 'hidden' });
 }
 
+/** A change of the name may not lose how long the position is held. */
+async function dlugieTrzymanie(strona, { adres, api }) {
+  const wzor = (await api('strategie')).find((s) => s.id.startsWith('9.1-'));
+  await strona.goto(`${adres}/#/strategie/${wzor.id}`);
+  await gotowe(strona, `**/#/strategie/${wzor.id}`);
+  warunek(await strona.inputValue('#trzymanie-typ') === 'weekend' && await strona.inputValue('#trzymanie-dni') === '60', 'edytor pokazuje, jak długo trwa pozycja');
+  warunek(await strona.inputValue('#tp-typ') === 'kontekst', 'edytor pokazuje wyjście z końcem kontekstu');
+  await strona.fill('#uzasadnienie', 'Inne zdanie.');
+  await strona.keyboard.press('Control+s');
+  await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
+  const po = (await api('strategie')).find((s) => s.id === wzor.id);
+  warunek(po.definicja.uzasadnienie === 'Inne zdanie.' && isDeepStrictEqual({ ...po.definicja, uzasadnienie: '' }, { ...wzor.definicja, uzasadnienie: '' }), 'zapis zmienia tylko to, co zmieniono');
+}
+
+/** Days of entry: chosen in the editor and in a variant, kept in the file, obeyed by the test. */
+async function dniWejscia(strona, { adres, api }) {
+  await strona.goto(`${adres}/#/strategie/5.4-przeciecie-srednich`);
+  await strona.locator('#d-wszystkie[aria-pressed="true"]').waitFor();
+  const opis = (tekst) => strona.locator('.opis-calosci', { hasText: tekst }).waitFor();
+  const wybrane = () => strona.locator('[data-droga="dni"] button[aria-pressed="true"]').allTextContents();
+  for (const kod of ['nd', 'pn', 'wt', 'sr', 'cz', 'pt']) await strona.click(`#d-${kod}`);
+  warunek(isDeepStrictEqual(await wybrane(), ['Wszystkie dni']), 'zaznaczenie każdego dnia to wszystkie dni');
+  await strona.click('#d-cz');
+  await strona.click('#d-wt');
+  await opis('tylko we wtorki i czwartki.');
+  await strona.click('#d-wszystkie');
+  await strona.click('#cofnij');
+  warunek(isDeepStrictEqual(await wybrane(), ['Wtorek', 'Czwartek']), '„Cofnij” oddaje wybrane dni');
+  await strona.click('#dodaj-wariant');
+  const nr = await strona.locator('.wariant').count() - 1; // after the ones that came with the strategy
+  await strona.selectOption(`#war-${nr}-0-co`, 'dni');
+  await strona.locator('.wariant').last().getByLabel('Piątek').check();
+  await strona.locator(`[data-opis-wariantu="${nr}"]`, { hasText: 'tylko wtorki, czwartki i piątki' }).waitFor();
+  await zrzut(strona, 'dni-wejscia', true);
+  await strona.fill('#nazwa', 'Średnie w dwa dni');
+  await strona.click('#zapisz-nowa');
+  await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
+  const moja = (await api('strategie')).find((s) => s.definicja?.nazwa === 'Średnie w dwa dni');
+  warunek(isDeepStrictEqual([moja.definicja.dni, moja.definicja.warianty.at(-1)], [['wt', 'cz'], { dni: ['wt', 'cz', 'pt'] }]), 'dni są w zapisanej strategii i w jej wariancie');
+  await strona.goto(`${adres}/#/test/${moja.id}`);
+  await strona.locator('#start:enabled').waitFor();
+  await ustawKrotkiTest(strona, ['EURUSD', 'AUDUSD']);
+  await przetestuj(strona);
+  await strona.locator('.wirtualna tbody td button').first().waitFor();
+  const dni = await strona.locator('[data-podzial="dzien"] tbody tr td:first-child').allTextContents();
+  warunek(dni.length > 0 && dni.every((d) => ['wtorek', 'czwartek', 'piątek'].includes(d)), `wejścia są tylko w wybrane dni (${dni.join(', ')})`);
+  warunek(/Dni wejścia \(NY\)\s*wtorek, czwartek/.test(await strona.textContent('.zalozenia')), 'założenia wyniku podają dni wejścia');
+  await strona.locator('.wirtualna tbody td button').first().click();
+  const okno = strona.locator('dialog');
+  await okno.locator('svg path').first().waitFor();
+  await okno.getByLabel('Pora wejścia i zakres poprzedniego dnia').check();
+  await okno.locator('.legenda', { hasText: 'pora wejścia' }).waitFor();
+  await zrzut(strona, 'transakcja-dni');
+  await strona.keyboard.press('Escape');
+}
+
+/** One pair is traded and another one is read: the test, the versions that played and the chart. */
+async function porownaniePar(strona, { adres }) {
+  await strona.goto(`${adres}/#/test/10.3-smt-i-zmiana-struktury`);
+  await strona.locator('#start:enabled').waitFor();
+  await ustawKrotkiTest(strona, ['EURUSD']);
+  await przetestuj(strona);
+  await strona.locator('.wirtualna tbody td button').first().waitFor();
+  warunek(true, 'strategia, która porównuje pary, ma transakcje także przy jednej zaznaczonej parze');
+  warunek(await strona.locator('#grajace').count() === 0, 'gdy grała sama wersja podstawowa, wynik nie mówi o innych');
+  // Two years are too short for the choice of a version, so the answer gets one that was chosen.
+  const id = strona.url().split('/').at(-2);
+  const koniec = await zaklocaj(strona, 'GET', `/api/wyniki/${id}`, async (droga) => {
+    const w = await (await droga.fetch()).json();
+    const [o] = w.strategie[0].okna;
+    w.strategie[0].okna = [{ ...o, n: 30 }, { ...o, wariant: 1, opis: 'cel od 3R', n: 50 }, { ...o, wariant: 1, opis: 'cel od 3R', n: 52 }];
+    await droga.fulfill({ json: w });
+  });
+  await strona.reload();
+  await strona.locator('summary', { hasText: 'Zasady tej strategii' }).click();
+  warunek(isDeepStrictEqual(await strona.locator('#grajace li').allTextContents(), [
+    'wersja ze zmianą: cel od 3R (okna: 2 z 3, transakcje: 102)', 'wersja podstawowa (okna: 1 z 3, transakcje: 30)',
+  ]), 'wynik mówi, które wersje grały w teście');
+  await koniec();
+  await zrzut(strona, 'wynik-10.3', true);
+  await strona.locator('.wirtualna tbody td button').first().click();
+  const okno = strona.locator('dialog');
+  await okno.locator('svg path').first().waitFor();
+  await okno.locator('svg text', { hasText: 'wyjście' }).first().waitFor();
+  await zrzut(strona, 'transakcja-10.3');
+  await strona.keyboard.press('Escape');
+}
+
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const { adres, api } = serwer;
   const strona = await nowaStrona(przegladarka);
+  await dlugieTrzymanie(strona, serwer);
+  await porownaniePar(strona, serwer);
+  await dniWejscia(strona, serwer);
   const id = await zbudujStrategie(strona, serwer);
   await strona.click('#przetestuj');
   await gotowe(strona, `**/#/test/${id}`);

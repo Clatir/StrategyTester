@@ -16,6 +16,7 @@ from ..badanie import Badana, Liczenie, Ustawienia, _dodatkowe, okna_lat, zbadaj
 from ..bledy import BladUzytkownika
 from ..dane.jakosc import SKAZONE_OD
 from ..licznik import PROBY, Licznik, _klocki, licznik_programu
+from ..obok import z_obok
 from ..pracownik import Zrodlo
 from ..przebieg import Przerwane, Zakres
 from ..sejf import SEJF_OD, skrot_definicji
@@ -33,7 +34,7 @@ PROBNE_OD, PROBNE_DO = "2012-01-02", "2018-01-01"
 PROBNE_CENY = Syntetyczne(7, True, czas.z_utc(PROBNE_OD), czas.z_utc(PROBNE_DO))
 LATA_NAUKI = 3
 MIN_DNI = 180
-MAKS_STRATEGII = 40  # all the shipped ones fit in one test
+MAKS_STRATEGII = 60  # all the shipped ones fit in one test
 MIN_SPREAD, MAKS_KOSZT = 0.1, 50
 CZESCIOWE_DNI = 14  # an interrupted test can be taken up again for so long
 
@@ -266,9 +267,9 @@ def wykonaj(z: Zlecony, praca: Praca, *, probny: bool) -> str:
         start, nazwa = etapy.get(etap, (0.0, etap))
         praca.postep(f"{nazwa}: {i} z {n} par", start + 0.5 * i / n)
 
-    zr = zrodlo(u.zakres.od, u.zakres.do, probny=probny)
+    zr = z_obok(zrodlo(u.zakres.od, u.zakres.do, probny=probny), (w for b in z.badane for w in b.warianty))
     praca.postep("Sprawdzam dane", 0.0)
-    if isinstance(zr, protokol.Prawdziwe):
+    if not probny:
         for p in u.zakres.pary:  # missing candles are reported before the trial is counted
             zr(p)
             if praca.przerwana():

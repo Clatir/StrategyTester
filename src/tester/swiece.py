@@ -33,6 +33,9 @@ class DaneM1:
     prawdziwe: bool
     zakaz: np.ndarray  # no entries here: prices cannot be trusted
     wiedza_od: int = -(2**62)  # moment from which the data are complete
+    obok: tuple[
+        DaneM1, ...
+    ] = ()  # other pairs, for blocks that compare them; always cut together with this one
 
     def __len__(self) -> int:
         return len(self.t)
@@ -47,6 +50,7 @@ class DaneM1:
         return DaneM1(
             self.para, self.t[:n], self.o[:n], self.h[:n], self.l[:n], self.c[:n],
             min(chwila, self.wiedza_do), self.prawdziwe, self.zakaz[:n], self.wiedza_od,
+            tuple(x.do(chwila) for x in self.obok),
         )  # fmt: skip
 
 

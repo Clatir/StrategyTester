@@ -3,6 +3,15 @@
 from .koszty import Koszty
 from .realizacja import Transakcje, symuluj
 from .tasma import Tasma
-from .zlecenia import Wyjscia, Zlecenia, ZlecenieBezPrzyszlosci
+from .zlecenia import Trzymanie, Wyjscia, Zlecenia, ZlecenieBezPrzyszlosci
 
-__all__ = ["Koszty", "Tasma", "Transakcje", "Wyjscia", "Zlecenia", "ZlecenieBezPrzyszlosci", "symuluj"]
+__all__ = [
+    "Koszty",
+    "Tasma",
+    "Transakcje",
+    "Trzymanie",
+    "Wyjscia",
+    "Zlecenia",
+    "ZlecenieBezPrzyszlosci",
+    "symuluj",
+]

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from pomoc import bladzenie
 
-from tester.czas import z_ny
+from tester.czas import dzien_tygodnia, z_ny
 from tester.licznik import Licznik
 from tester.przebieg import Przerwane, Zakres, policz_pare, uruchom
 from tester.raport import raport
@@ -79,7 +79,11 @@ def test_przerwany_test_tez_jest_policzony(dane, tmp_path):
 def test_definicja_przechodzi_przez_plik_bez_zmian():
     s = strategia()
     assert wczytaj(json.loads(json.dumps(s.slownik()))) == s
-    assert {p.name for p in fields(s)} <= set(s.slownik())
+    # Written only when they are not the usual ones, so older strategies keep their fingerprints.
+    assert {p.name for p in fields(s)} - set(s.slownik()) == {"trzymanie", "dni"}
+    d = strategia("9.5-ict-na-kilka-dni")
+    assert d.slownik()["trzymanie"] == {"dni": 20, "weekend": True}
+    assert wczytaj(json.loads(json.dumps(d.slownik()))) == d
 
 
 def test_transakcje_tylko_z_podanego_zakresu(dane, tmp_path):
@@ -128,7 +132,9 @@ def test_skompilowany_kod_bierze_stale_tylko_ze_sledzonych_plikow():
                 zrodlo = (w.module or "").split(".")[-1]
                 plik = next((q for q in wersja.FOLDER.rglob(f"{zrodlo}.py")), None) if zrodlo else None
                 ok = plik and (plik.name == "stale.py" or "njit" in plik.read_text(encoding="utf-8"))
-                uzyte = {n.name for n in w.names if n.name.isupper()} - {"INTERWALY", "REJESTR"}
+                # Names of settings and lists that no compiled function reads.
+                inne = {"INTERWALY", "REJESTR", "DO_PIATKU", "OKNA_ZMIAN"}
+                uzyte = {n.name for n in w.names if n.name.isupper()} - inne
                 assert ok or not uzyte, (p.name, uzyte)
 
 
@@ -149,6 +155,35 @@ def test_te_same_godziny_zapisane_inaczej_to_ta_sama_strategia():
         ("02:00", "03:00"), ("03:00", "04:40"), ("07:00", "10:00")
     )
     assert okna(("22:00", "02:00")) == (("22:00", "02:00"),) == okna(("00:00", "02:00"), ("22:00", "00:00"))
+
+
+def test_dni_wejscia_w_definicji():
+    d = strategia().slownik()
+
+    def z(dni):
+        return wczytaj({**d, "dni": dni})
+
+    # All days are the usual case and leave no trace, so older strategies keep their fingerprints.
+    assert "dni" not in d
+    for wszystkie in ([], None, ["pt", "cz", "sr", "wt", "pn", "nd"]):
+        assert z(wszystkie).slownik() == d
+    s = z(["sr", "nd", "pn", "sr"])
+    assert s.slownik()["dni"] == ["nd", "pn", "sr"] and s.numery_dni == (6, 0, 2)
+    assert wczytaj(s.slownik()) == s and skrot_definicji(s.slownik()) != skrot_definicji(d)
+    assert "tylko w niedziele (od 17:00), poniedziałki i środy" in opisz(s)
+    assert "tylko w piątki." in opisz(z(["pt"])) and "tylko we wtorki." in opisz(z(["wt"]))
+    assert "tylko w" not in opisz(z([])).replace("tylko wtedy", "")
+    for zle in (["so"], "pn", [1], [["pn"]], {"pn": True}, 3):
+        with pytest.raises(ZlaStrategia, match="Dni wejścia"):
+            z(zle)
+
+
+def test_dni_wejscia_ograniczaja_transakcje():
+    s = strategia("5.3-rsi-na-wsparciu")
+    d = bladzenie(OD, 400, 3, krok=0.0002)
+    wszystkie = policz_pare(s, d, Koszty()).transakcje
+    czesc = policz_pare(wczytaj({**s.slownik(), "dni": ["wt", "cz"]}), d, Koszty()).transakcje
+    assert set(dzien_tygodnia(wszystkie.wejscie_t)) > {1, 3} == set(dzien_tygodnia(czesc.wejscie_t))
 
 
 def test_klocki_nie_maja_pamieci_miedzy_wywolaniami():

@@ -32,6 +32,7 @@ def _czas(od: int, do: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return t, doba - doba[0], pora / np.sqrt((pora**2).mean())
 
 
+@lru_cache(5)  # strategies that compare pairs ask for the same five again and again
 def swiece(ziarno: int, przewaga: bool, od: int, do: int, para: str) -> DaneM1:
     """M1 without edge: fat tails, quiet and wild weeks, but every step up is as likely as down."""
     g = np.random.default_rng([ziarno, list(CENY).index(para), int(przewaga)])

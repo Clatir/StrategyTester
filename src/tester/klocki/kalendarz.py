@@ -6,6 +6,8 @@ their clocks in different weeks, so a fixed New York hour would be wrong for a m
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 
 from .. import czas
@@ -197,6 +199,56 @@ def wyjscia(s: Swiece, p: dict) -> Wyjscia:
     return Wyjscia.stany(chwile[kolej], poza[kolej], poza[kolej])
 
 
+OKNA_ZMIAN = (
+    Parametr(
+        "krotki",
+        "Krótkie okno",
+        21,
+        1,
+        500,
+        jednostka="świec",
+        podpowiedz="Większa wartość wolniej reaguje na zmianę kierunku.",
+    ),
+    Parametr(
+        "sredni",
+        "Średnie okno",
+        63,
+        1,
+        500,
+        jednostka="świec",
+        podpowiedz="Większa wartość wolniej reaguje na zmianę kierunku.",
+    ),
+    Parametr(
+        "dlugi",
+        "Długie okno",
+        252,
+        1,
+        1000,
+        jednostka="świec",
+        podpowiedz="Większa wartość patrzy dalej wstecz i potrzebuje dłuższej historii przed pierwszym sygnałem.",
+    ),
+    Parametr(
+        "zgodnosc",
+        "Które okna decydują",
+        "wiekszosc",
+        opcje=(
+            ("wiekszosc", "więcej okien za niż przeciw"),
+            ("wszystkie", "wszystkie trzy zgodnie"),
+            ("sredni", "tylko średnie"),
+            ("dlugi", "tylko długie"),
+        ),
+        podpowiedz="Zgodność wszystkich trzech zostawia mniej tygodni z transakcją.",
+    ),
+)
+
+
+def zgodne_okna(znak: Callable[[int], np.ndarray], p: dict) -> tuple[np.ndarray, int]:
+    """Votes of the windows from `OKNA_ZMIAN` and how many of them make a direction."""
+    krotki, sredni, dlugi = (znak(p[x]) for x in ("krotki", "sredni", "dlugi"))
+    g = {"sredni": sredni, "dlugi": dlugi}.get(p["zgodnosc"], krotki + sredni + dlugi)
+    return g, 3 if p["zgodnosc"] == "wszystkie" else 1
+
+
 def momentum(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     def znak(n: int) -> np.ndarray:
         w = np.full(len(s), np.nan)
@@ -204,9 +256,7 @@ def momentum(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         w[n:] = np.where(np.abs(zmiana) > EPS, np.sign(zmiana), 0)
         return w
 
-    krotki, sredni, dlugi = (znak(p[x]) for x in ("krotki", "sredni", "dlugi"))
-    g = {"sredni": sredni, "dlugi": dlugi}.get(p["zgodnosc"], krotki + sredni + dlugi)
-    prog = 3 if p["zgodnosc"] == "wszystkie" else 1
+    g, prog = zgodne_okna(znak, p)
     gora, dol = odcinki(g >= prog, s.znane), odcinki(g <= -prog, s.znane)
     w = np.r_[gora, dol]
     return zdarzenia(
@@ -345,18 +395,7 @@ zarejestruj(Klocek(
 ))  # fmt: skip
 zarejestruj(Klocek(
     "momentum", "Podążanie za trendem", "Kierunek ostatnich miesięcy", ("kontekst",),
-    (
-        Parametr("krotki", "Krótkie okno", 21, 1, 500, jednostka="świec",
-                 podpowiedz="Większa wartość wolniej reaguje na zmianę kierunku."),
-        Parametr("sredni", "Średnie okno", 63, 1, 500, jednostka="świec",
-                 podpowiedz="Większa wartość wolniej reaguje na zmianę kierunku."),
-        Parametr("dlugi", "Długie okno", 252, 1, 1000, jednostka="świec",
-                 podpowiedz="Większa wartość patrzy dalej wstecz i potrzebuje dłuższej historii przed pierwszym sygnałem."),
-        Parametr("zgodnosc", "Które okna decydują", "wiekszosc", opcje=(
-            ("wiekszosc", "większość z trzech"), ("wszystkie", "wszystkie trzy zgodnie"),
-            ("sredni", "tylko średnie"), ("dlugi", "tylko długie"),
-        ), podpowiedz="Zgodność wszystkich trzech zostawia mniej tygodni z transakcją."),
-    ),
+    OKNA_ZMIAN,
     momentum, _opis_momentum,
 ))  # fmt: skip
 zarejestruj(Klocek(

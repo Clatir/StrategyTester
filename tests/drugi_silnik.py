@@ -24,7 +24,8 @@ G18_00 = 18 * 60
 
 MIN_LUKA = 30
 KARENCJA_PO_LUCE = 60 * MINUTA
-MAKS_CZAS = 5 * DOBA
+DOMYSLNE_TRZYMANIE = (5, False)
+ZAPAS_PRZED_KONCEM = DOBA
 
 WYGASLO = "wygasło"
 UNIEWAZNIONE = "unieważnione"
@@ -81,7 +82,17 @@ class Wejscie:
         self.tp2 = tp2
 
 
-def symuluj_wolno(para, swiece, zlecenia, wyjscia, godziny, koszty):
+def symuluj_wolno(
+    para,
+    swiece,
+    zlecenia,
+    wyjscia,
+    godziny,
+    koszty,
+    trzymanie=DOMYSLNE_TRZYMANIE,
+    wiedza_do=None,
+    dni_wejsc=(),
+):
     for numer, zlecenie in enumerate(zlecenia):
         if zlecenie["tp1"] is None and zlecenie["tp2"] is not None:
             raise ValueError(f"zlecenie {numer}: TP2 bez TP1")
@@ -89,7 +100,13 @@ def symuluj_wolno(para, swiece, zlecenia, wyjscia, godziny, koszty):
     pips = 0.01 if "JPY" in para else 0.0001
     poslizg = koszty["poslizg"] * pips
     swap = koszty["swap"] * pips
-    minuty = _przygotuj_minuty(swiece, godziny, koszty, pips)
+    dni, przez_weekend = trzymanie
+    limit_czasu = dni * DOBA
+    if wiedza_do is None:
+        wiedza_do = swiece[-1][0] + MINUTA if len(swiece) else 0
+    wejscia_przed = wiedza_do - limit_czasu - ZAPAS_PRZED_KONCEM if przez_weekend else math.inf
+
+    minuty = _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed, dni_wejsc)
     czasy = [m.t for m in minuty]
     stany = Stany(wyjscia)
 
@@ -110,7 +127,7 @@ def symuluj_wolno(para, swiece, zlecenia, wyjscia, godziny, koszty):
         if wejscie.minuta <= zajete_do:
             odrzucone[JUZ_OTWARTA] += 1
             continue
-        transakcja, ostatnia = _prowadz(wejscie, minuty, stany, poslizg, swap)
+        transakcja, ostatnia = _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend)
         zajete_do = ostatnia
         if transakcja is None:
             otwarta_od = minuty[wejscie.minuta].t
@@ -122,7 +139,7 @@ def symuluj_wolno(para, swiece, zlecenia, wyjscia, godziny, koszty):
 # --- świece, czas i koszty ---
 
 
-def _przygotuj_minuty(swiece, godziny, koszty, pips):
+def _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed, dni_wejsc):
     minuty = []
     poprzedni_t = None
     koniec_luki = -math.inf
@@ -151,10 +168,12 @@ def _przygotuj_minuty(swiece, godziny, koszty, pips):
             koniec_luki = t
         m.wolno_wejsc = (
             _w_godzinach(minuta_doby, godziny)
+            and (not dni_wejsc or czas.weekday() in dni_wejsc)
             and not przy_1700
             and not (czas.weekday() == PIATEK and minuta_doby >= G16_00)
             and not zakaz
             and t - koniec_luki >= KARENCJA_PO_LUCE
+            and t < wejscia_przed
         )
         minuty.append(m)
         poprzedni_t = t
@@ -312,14 +331,15 @@ def _za_sl(kier, otwarcie, cena_wejscia, sl):
 # --- prowadzenie pozycji ---
 
 
-def _prowadz(wejscie, minuty, stany, poslizg, swap):
+def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
     """Zwraca (transakcja, numer minuty zamknięcia); transakcja = None, gdy zabrakło danych."""
     zlecenie = wejscie.zlecenie
     kier = zlecenie["kier"]
     limitem = zlecenie["limit"] is not None
     ryzyko = abs(wejscie.cena - wejscie.sl)
     wejscie_t = minuty[wejscie.minuta].t
-    koniec_tygodnia = _piatek_1600(wejscie_t)
+    koniec_tygodnia = math.inf if przez_weekend else _piatek_1600(wejscie_t)
+    staly_sl = wejscie.sl
 
     otwarte = 1.0
     wynik = 0.0
@@ -336,7 +356,7 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap):
         minuta_wejscia = i == wejscie.minuta
         otwarcie, najgorsza, najlepsza = m.wyjscie[kier]
         warunek_wyjscia, kroczacy = stany.w_chwili(m.t, kier)
-        sl, powod_sl = _blizszy_sl(kier, wejscie.sl, kroczacy)
+        sl, powod_sl = _blizszy_sl(kier, staly_sl, kroczacy)
 
         if not minuta_wejscia:
             przez_luke = przez_luke or m.luka_przed
@@ -349,7 +369,7 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap):
                 powod, cena = powod_sl, otwarcie
             elif m.t >= koniec_tygodnia:
                 powod, cena = "weekend", otwarcie
-            elif m.t >= wejscie_t + MAKS_CZAS:
+            elif m.t >= wejscie_t + limit_czasu:
                 powod, cena = "czas", otwarcie
             elif warunek_wyjscia:
                 powod, cena = "sygnał wyjścia", otwarcie
@@ -372,6 +392,9 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap):
                     wyjscie1_t = m.t
             if wyjscie1_t is not None and _dotyka_zysku(kier, najlepsza, wejscie.tp2):
                 powod, cena = "TP", wejscie.tp2
+            # Moved only after this minute was settled, so the new stop works from the next one.
+            if wyjscie1_t is not None and zlecenie.get("na_zero", False):
+                staly_sl = max(staly_sl, wejscie.cena) if kier > 0 else min(staly_sl, wejscie.cena)
 
         if powod is not None:
             wynik += otwarte * (cena - wejscie.cena) * kier

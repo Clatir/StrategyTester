@@ -47,7 +47,7 @@ export const MIARY = {
   },
   losowe: {
     nazwa: 'Lepsza od losowych', ile: losowe, pokaz: (s) => (losowe(s) === null ? BRAK : `od ${wDol(losowe(s))}`),
-    opis: (s, w) => `${w?.ile_losowych ? `Porównanie z ${liczba(w.ile_losowych)} ${odmien(w.ile_losowych, 'strategią', 'strategiami', 'strategiami')}, które wchodzą w przypadkowych chwilach${s.losowe ? ` (średnio ${r(s.losowe.srednia)})` : ''}.` : 'Porównanie ze strategiami, które wchodzą w przypadkowych chwilach.'} Potrzeba 95%.`,
+    opis: (s, w) => `${w?.ile_losowych ? `Porównanie z ${liczba(w.ile_losowych)} ${odmien(w.ile_losowych, 'strategią', 'strategiami', 'strategiami')}, które wchodzą w przypadkowych chwilach${s.losowe ? ` (średnio ${r(s.losowe.srednia)} po kosztach)` : ''}.` : 'Porównanie ze strategiami, które wchodzą w przypadkowych chwilach.'} Potrzeba 95%.`,
   },
   drozej: {
     nazwa: 'Przy kosztach × 1,5', ile: (s) => s.koszty?.razy_1_5, pokaz: (s) => r(s.koszty?.razy_1_5, 2, 0),

@@ -9,7 +9,7 @@ import numpy as np
 
 from ..silnik.stale import CENA, NIGDY
 from ..silnik.zlecenia import Wyjscia
-from ..swiece import DaneM1, Swiece
+from ..swiece import Swiece
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,7 @@ class Zdarzenia:
     tp1: np.ndarray
     tp2: np.ndarray
     udzial1: np.ndarray
+    na_zero: np.ndarray  # 1: after TP1 the stop of the rest moves to the entry price
     limit: np.ndarray  # level known before the event that an order could wait on; NaN: none
     start_t: np.ndarray  # where the measured move begins, for rules relative to another block
     start_c: np.ndarray
@@ -86,11 +87,11 @@ def zdarzenia(
     nan = np.nan
     domyslne: dict = dict(
         strefa_od=-np.inf, strefa_do=np.inf, niewazne=NIGDY, sl_typ=CENA, sl=nan, tp_typ=CENA, tp1=nan, tp2=nan,
-        udzial1=1.0, limit=nan, start_t=0, start_c=nan, rodzaj=0,
+        udzial1=1.0, na_zero=0, limit=nan, start_t=0, start_c=nan, rodzaj=0,
     )  # fmt: skip
     if obce := set(pola) - set(domyslne):
         raise ValueError(f"Nieznane pola zdarzenia: {obce}")
-    calkowite = {"niewazne", "sl_typ", "tp_typ", "start_t", "rodzaj"}
+    calkowite = {"niewazne", "sl_typ", "tp_typ", "na_zero", "start_t", "rodzaj"}
     p = {
         k: np.array(np.broadcast_to(pola.get(k, v), n), np.int64 if k in calkowite else np.float64)
         for k, v in domyslne.items()
@@ -118,6 +119,9 @@ class Parametr:
     opcje: tuple[tuple[str, str], ...] = ()  # value, label
     jednostka: str = ""
     podpowiedz: str = ""  # one sentence for the editor: what a bigger or smaller value does
+    # Added after strategies had been saved and counted: left out of the full definition while it has its
+    # default, so that their fingerprints stay the same.
+    dodany: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,8 @@ class Klocek:
     nazwa: str
     role: tuple[str, ...]  # "kontekst", "sygnal", "potwierdzenie"
     parametry: tuple[Parametr, ...]
-    zdarzenia: Callable[[Swiece, DaneM1, dict], Zdarzenia]
+    # Blocks with `obok` get a fourth argument: candles of the same interval of these pairs.
+    zdarzenia: Callable[..., Zdarzenia]
     opis: Callable[[dict], str]  # plain-language phrase for the strategy description
     wyjscia: Callable[[Swiece, dict], Wyjscia] | None = None
     # As a confirmation judged at the signal: moment of confirmation per signal, -1 when it fails.
@@ -145,6 +150,7 @@ class Klocek:
     # they do not, a coin decides, because the engine would always open the long one first.
     obie_strony: bool = False
     sprawdz: Callable[[dict], None] | None = None  # raises ValueError when settings contradict each other
+    obok: tuple[str, ...] = ()  # other pairs the block looks at
     opis_sl: str | Callable[[dict], str] = ""  # a function when one sentence does not fit every setting
     opis_tp: str | Callable[[dict], str] = ""
 
@@ -172,6 +178,11 @@ class Klocek:
         if self.sprawdz:
             self.sprawdz(w)
         return w
+
+    def zapis(self, p: dict) -> dict:
+        """Settings as they stand in a definition."""
+        pomin = {x.klucz for x in self.parametry if x.dodany and p[x.klucz] == x.domyslna}
+        return {k: v for k, v in p.items() if k not in pomin}
 
 
 REJESTR: dict[str, Klocek] = {}

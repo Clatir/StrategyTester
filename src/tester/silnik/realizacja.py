@@ -9,12 +9,11 @@ from numba import njit
 
 from .. import licznik, sejf
 from .koszty import Koszty
-from .stale import BLOK, CENA, DYSTANS, R
+from .stale import BLOK, CENA, DYSTANS, NIGDY, R
 from .tasma import Tasma
-from .zlecenia import Wyjscia, Zlecenia
+from .zlecenia import DO_PIATKU, Trzymanie, Wyjscia, Zlecenia
 
 EPS = 1e-9
-MAKS_CZAS = 5 * 86400
 SWAP_DNI = np.array([1.0, 1.0, 3.0, 1.0, 1.0, 0.0, 0.0])  # by weekday of the FX day that ends
 
 SL, SL_KROCZACY, TP, WEEKEND, CZAS, SYGNAL = range(6)
@@ -119,7 +118,7 @@ def _wejscie(
 @njit(cache=True)
 def _prowadz(
     i0, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, n,
-    k, cena, sl, tp1, tp2, udzial1, limit, moneta, maks_czas, w_znane, w_stan, w_sl, gora, dol, spokojny,
+    k, cena, sl, tp1, tp2, udzial1, na_zero, limit, moneta, maks_czas, w_znane, w_stan, w_sl, gora, dol, spokojny,
 ):  # fmt: skip
     """Follows one position to its end. Returns (minute or -1, price, reason, tp1 minute, r, costs, gap)."""
     reszta, wynik, i1 = 1.0, 0.0, -1
@@ -184,6 +183,8 @@ def _prowadz(
                     return i, tp2, TP, i1, wynik, k_spread, k_posl, k_swap, przez, False
             if byl_sl:
                 cena_wy, powod = stop, powod_sl
+            elif i1 == i and na_zero and k * (cena - sl) > 0:
+                sl = cena
         if powod >= 0:
             cena_wy -= k * posl
             wynik += reszta * k * (cena_wy - cena)
@@ -210,7 +211,7 @@ def _wejscia(m, t, o, h, l, d_bid, d_ask, wolno, posl, z_i, z_f, w_znane, w_long
 
 @njit(cache=True)
 def _pozycje(
-    kolej, we, ceny, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap,
+    kolej, we, ceny, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, maks_czas,
     z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s, gora, dol, spokojny,
 ):  # fmt: skip
     """One position at a time. Rows of the result follow the entry order."""
@@ -223,7 +224,7 @@ def _pozycje(
         k = z_i[4, a]
         w = _prowadz(
             we[a], t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
-            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], not np.isnan(z_f[0, a]), moneta[a], MAKS_CZAS,
+            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], z_i[7, a] > 0, not np.isnan(z_f[0, a]), moneta[a], maks_czas,
             w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s, gora, dol, spokojny,
         )  # fmt: skip
         if w[0] < 0:
@@ -238,6 +239,21 @@ def _pozycje(
     return calk[:ile], ulam[:ile], zajete, otwarta
 
 
+def piatki(tasma: Tasma, trzymanie: Trzymanie) -> np.ndarray:
+    """When the week closes the position; never, when it may be held over weekends."""
+    return np.full(len(tasma.dane), NIGDY) if trzymanie.weekend else tasma.piatek
+
+
+def zdazy(tasma: Tasma, trzymanie: Trzymanie) -> np.ndarray | bool:
+    """Minutes from which the longest position still ends before the data do.
+
+    Trades cut by the end of the data are dropped. With long ones these would be mostly winners, since
+    losers have met their stop by then.
+    """
+    d = tasma.dane
+    return d.t < d.wiedza_do - trzymanie.sekundy - 86400 if trzymanie.weekend else True
+
+
 def symuluj(
     tasma: Tasma,
     zlecenia: Zlecenia,
@@ -250,6 +266,8 @@ def symuluj(
     proba: licznik.Proba | None = None,
     konflikt: str = "strata",
     ziarno: int = 0,
+    trzymanie: Trzymanie = DO_PIATKU,
+    dni: tuple[int, ...] = (),
 ) -> Transakcje:
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
@@ -262,20 +280,31 @@ def symuluj(
     if len(wy.znane) and (np.diff(wy.znane) <= 0).any():
         raise ValueError("Wyjścia muszą być ułożone według czasu.")
     m, z = len(zlecenia), zlecenia
-    z_i = np.stack([z.sygnal, z.gotowe, z.wazne_do, z.niewazne_od, z.kier, z.sl_typ, z.tp_typ])
+    z_i = np.stack([z.sygnal, z.gotowe, z.wazne_do, z.niewazne_od, z.kier, z.sl_typ, z.tp_typ, z.na_zero])
     z_f = np.stack([z.limit, z.sl, z.tp1, z.tp2, z.udzial1])
     spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
     d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
     posl, swap = koszty.poslizg * d.pip, koszty.swap * d.pip
     wspolne = (wy.znane, wy.long, wy.short, wy.sl_long, wy.sl_short)
     we, powod, ceny = _wejscia(
-        m, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.dozwolone(godziny or []), posl, z_i, z_f, *wspolne
+        m,
+        d.t,
+        d.o,
+        d.h,
+        d.l,
+        d_bid,
+        d_ask,
+        tasma.dozwolone(godziny or [], dni) & zdazy(tasma, trzymanie),
+        posl,
+        z_i,
+        z_f,
+        *wspolne,
     )
     kolej = np.lexsort((np.arange(m), z.gotowe, we))
     kolej = kolej[we[kolej] >= 0]
     moneta = np.zeros(m, bool) if konflikt == "strata" else np.random.default_rng(ziarno).random(m) < 0.5
     calk, ulam, zajete, otwarta = _pozycje(
-        kolej, we, ceny, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek, tasma.luka, posl, swap,
+        kolej, we, ceny, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, piatki(tasma, trzymanie), tasma.luka, posl, swap, trzymanie.sekundy,
         z_i, z_f, moneta, *wspolne, *tasma.bloki,
     )  # fmt: skip
     a, wyj, i1 = calk[:, 0], calk[:, 1], calk[:, 3]

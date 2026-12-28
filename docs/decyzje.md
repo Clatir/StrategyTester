@@ -24,6 +24,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D17 | Dokładny przegląd strategii ilościowych z internetu i prac naukowych; wnioski wdrożyć, a strategie, których nie ma w pierwotnym wyborze, dodać do programu i badania | wiadomość z 28.12.2026 |
 | D18 | Artykuły naukowe tylko z arXiv albo z otwartego dostępu | wiadomość z 28.12.2026 |
 | D19 | Przegląd obejmuje też źródła o algo tradingu, a wnioski mają wejść do programu | wiadomość z 28.12.2026 |
+| D21 | Obok godzin wejścia ma być wybór dni tygodnia | wiadomość z 28.12.2026 |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -137,3 +138,37 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T54** (28.12.2026) Protokół podaje też odcisk metody, a badanie nie rusza, gdy kod liczący wynik jest inny. Wynik wcześniejszej metody zostaje obok nowego. | pilnować tylko zasad strategii | Bez tego po zobaczeniu wyników dałoby się poprawić klocek albo silnik, a dokument nadal by się zgadzał. | `cli.badanie`.
 
 **T55** (28.12.2026) Strażnik przyszłości dla całego badania chodzi osobnym poleceniem `tester badanie --straznik`, przed badaniem. Badanie pomija go tylko wtedy, gdy ta sama metoda i te same ceny przeszły go dla każdego wariantu i każdej wersji bez klocka. | strażnik w środku każdego liczenia | Zajmował ok. 95% czasu badania i odtworzenia, a wyniku nie pokazuje, więc może pójść przed zamrożeniem protokołu. Warianty mają pełną kontrolę. Wersje bez klocka mają krótszą, bo wszystkie ich klocki przeszły już pełną, a łączy je ten sam kod. Sejf nadal sprawdza wszystko od nowa. | `cli._straznik`, `cli._sprawdzone`.
+
+**D20** (28.12.2026) Właściciel polecił prowadzić dalsze szukanie samodzielnie, po wysłaniu notatek z 36 nagrań o geometrii i Fibonaccim. Notatki są w folderze prywatnym, a w repozytorium tylko same reguły. | – | – | `docs/runda-1.md`.
+
+**T56** (28.12.2026) Dalsze pomysły idą w rundach: najwyżej trzy, po najwyżej 10 strategii. Kandydat z rundy jest potem sprawdzany jeden raz na parach, których dotąd nie oglądaliśmy, a nie w sejfie. | dopisać strategie do pierwszego badania | Lata 2013–2020 na pięciu parach są już obejrzane, więc każda następna próba na nich jest słabszym dowodem. | `docs/runda-1.md`.
+
+**T57** (28.12.2026) W poprawce Holma rundy liczy się też 27 strategii z pierwszego badania, każda z p = 1. | liczyć tylko nowe osiem | Szukamy dalej dlatego, że poprzednie zawiodły, więc one też są próbami. | `Ustawienia.wczesniej`.
+
+**T58** (28.12.2026) Strategia może trzymać pozycję przez weekend, do 60 dni. Wejścia kończą się na tyle przed końcem danych, żeby każda transakcja zdążyła się skończyć. | zostawić zamykanie w piątek | Trendy opisane w literaturze trwają tygodnie, a koszt przy szerokim SL waży kilka razy mniej. Bez odcięcia z wyniku wypadałyby najdłuższe, czyli głównie zyskowne transakcje. | `silnik/realizacja.py`.
+
+**T59** (28.12.2026) Dla takich strategii przedział i p liczone są z serii tygodni dwa razy dłuższych niż najdłuższa transakcja, a losowe strategie przesuwają całe takie bloki. | losować pojedyncze tygodnie | Transakcje z sąsiednich tygodni dzielą ten sam ruch ceny. Osobno udawałyby niezależne dowody. | `pracownik.tygodni_razem`.
+
+**T60** (28.12.2026) W korektach zysk do ryzyka i połowa drogi liczą się od wejścia, a nie od punktu D. | liczyć od D, jak na rysunku układu | Po zamknięciu świecy cena bywa daleko od D. Pierwsza część zysku wypadała wtedy za wejściem i silnik odrzucał zlecenie. Zmiana sprzed pierwszego wyniku. | `klocki/korekty.py`.
+
+**T61** (28.12.2026) Każda wersja z rundy musi mieć w latach testu co najmniej 100 zleceń. Dlatego 9.6–9.8 wchodzą zleceniem na D, 9.5 czeka na wymiatanie ostatniego swingu H4, w 9.8 poziomy mogą być 15 pipsów od siebie, a rzadsze wersje odpadły. | zostawić pierwszy zapis | Test kroczący może wybrać każdy wariant, więc jeden rzadki ściąga całą strategię do „Za mało danych”. Zdecydowała liczba zleceń, zysku nikt nie liczył. Notatki na M15 wprost opisują wejście na pierwszym dotknięciu. | `strategie/9.5-…` do `9.8-…`.
+
+**T62** (28.12.2026) Dla strategii trzymających pozycję przez weekend liczy się ostrożniejszy z dwóch przedziałów i większe z dwóch p: z długiej serii tygodni i z serii po 4 tygodnie. | sama długa seria (T59) | Zostaje z niej tylko ok. 23 niezależnych kawałków i na cenach bez przewagi skrajnie małe p wychodziło trzy razy za często. Znalazł to niezależny przegląd zasad, przed pierwszym wynikiem. | `statystyka.bootstrap`.
+
+**T63** (28.12.2026) Kandydatów z rund sprawdzamy na USDJPY, USDCAD i złocie, w latach 2013–2020. | także GBPUSD | GBPUSD to iloraz EURUSD i EURGBP, które są w badaniu, więc potwierdzenie byłoby pozorne. | `docs/runda-1.md`.
+
+**T64** (28.12.2026) W 9.1–9.3 werdykt „Obiecująca” musi się obronić także z błędem średniej większym o 15%. | poprawka w kodzie | Kalibracja pokazała trochę za wąski przedział przy długim trzymaniu. Zasada zapisana przed wynikiem jest ostrzejsza i nie zmienia metody, więc kontrole zostają ważne. | `docs/runda-1.md`.
+
+**T65** (28.12.2026) Siła walut liczona jest z czterech par, które mamy (EURUSD, AUDUSD, USDCHF, EURGBP), a nie z gotowego indeksu dolara. | indeks DXY | Indeks to osobne dane o innych godzinach, a w połowie składa się z EURUSD. | `klocki/pary.py`.
+
+**T66** (28.12.2026) Partner do dywergencji (SMT) jest dla każdej pary jeden i stały. | wybierać parę o najwyższej korelacji | Wybór z danych byłby kolejnym ustawieniem dobranym do wyniku. | `klocki/pary.PARTNER`.
+
+**T67** (28.12.2026) Raport i ekran wyniku mówią, które wersje strategii grały w teście. | sam opis wersji podstawowej i tabela okien | W rundzie 1 opisana wersja prawie nigdy nie była tą, która dała wynik. Znalazła to niezależna kontrola. | `raport_badania._grajace`.
+
+**T68** (28.12.2026) Dywergencja między parami pomija szczyty i dołki z 16:45–18:00 NY. | zwykłe szczyty i dołki świec | Szeroki spread obniża wtedy bid na wszystkich parach naraz i na parach idących odwrotnie robił fałszywe sygnały long. Znalazł to niezależny przegląd zasad, przed pierwszym wynikiem. | `klocki/pary.smt`.
+
+**T69** (28.12.2026) Dzień wejścia to dzień kalendarza nowojorskiego w chwili wejścia, a niedziela od 17:00 jest osobnym dniem. | doba rynku od 17:00; dzień sygnału; dzień w Polsce | Tak samo dzieli transakcje wynik, więc grupa z wykresu i wybór w edytorze znaczą to samo. | `strategia.DNI`.
+
+**T70** (28.12.2026) Dni można zmieniać także w wariancie, a losowe strategie wchodzą w te same dni. | wybór dni tylko na ekranie testu, poza strategią | Dzień wybrany po obejrzeniu wyniku jest dopasowany do przeszłości. Jako wariant przechodzi przez test kroczący i trafia do licznika prób. | `losowe.losowe`.
+
+**T71** (28.12.2026) „Więcej niż losowe wejścia” w warunku rundy 3 czytamy jak w całym badaniu: lepiej od co najmniej 95% losowych strategii. | wystarczy sama wyższa średnia | Połowa strategii bez przewagi ma średnią wyższą niż losowe. Warunek w planie nie podawał progu, a doprecyzowaliśmy go po wyniku rundy 2, więc wybraliśmy próg ostrzejszy, który był w protokole od początku. | `docs/plan.md`.

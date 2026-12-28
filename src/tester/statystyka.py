@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from math import ceil, e, log10, sqrt
@@ -14,6 +14,7 @@ import numpy as np
 # the verdict would depend on the seed.
 PROBKI = 100_000
 PROBKI_OBOK = 10_000  # for figures next to the verdict
+KROTKA_SERIA = 4.0  # weeks
 PORCJA = 5000
 UFNOSC = 0.95
 ALFA = 1 - UFNOSC
@@ -95,6 +96,33 @@ def _losuj_tygodnie(tygodnie: int, probki: int, ziarno: int) -> np.ndarray:
     return np.concatenate(w)
 
 
+@lru_cache(3)
+def _losuj_seriami(tygodnie: int, probki: int, ziarno: int, seria: float) -> np.ndarray:
+    """As above, but weeks come in runs of random length, `seria` on average (Politis, Romano 1994)."""
+    g = np.random.default_rng(ziarno)
+    n, w = tygodnie, []
+    for i in range(0, probki, PROBKI_OBOK):
+        k = min(PROBKI_OBOK, probki - i)
+        nowa = g.random((k, n)) < 1 / seria
+        nowa[:, 0] = True
+        start = np.maximum.accumulate(np.where(nowa, np.arange(n), 0), axis=1)  # where the current run began
+        x = (np.take_along_axis(g.integers(0, n, (k, n)), start, axis=1) + np.arange(n) - start) % n
+        w.append(
+            np.bincount((x + n * np.arange(k)[:, None]).ravel(), minlength=k * n)
+            .reshape(k, n)
+            .astype(np.int16)
+        )
+    return np.concatenate(w)
+
+
+def _wagi(tygodnie: int, probki: int, ziarno: int, seria: float) -> np.ndarray:
+    return (
+        _losuj_seriami(tygodnie, probki, ziarno, seria)
+        if seria > 1
+        else _losuj_tygodnie(tygodnie, probki, ziarno)
+    )
+
+
 def _srednie(wagi: np.ndarray, suma: np.ndarray, ile: np.ndarray) -> np.ndarray:
     """Mean R in every sample; NaN when no trade came up."""
     x = np.c_[suma, ile]
@@ -119,15 +147,31 @@ def _przedzial(srednie: np.ndarray, *, obie_strony: bool = False) -> tuple[float
 
 
 def bootstrap(
-    r: np.ndarray, tydzien: np.ndarray, od: int, do: int, *, ziarno: int = 0, probki: int = PROBKI
-) -> Niepewnosc:
-    """Mean R with an interval from whole weeks drawn with all pairs together, weeks `od`..`do`."""
+    r: np.ndarray, tydzien: np.ndarray, od: int, do: int, *, ziarno: int = 0, probki: int = PROBKI, seria: float = 1,
+) -> Niepewnosc:  # fmt: skip
+    """Mean R with an interval from whole weeks drawn with all pairs together, weeks `od`..`do`.
+
+    `seria`: weeks drawn as one run, for trades that last longer than a week. A few long runs understate
+    how far the mean can fall, and short ones cut the trades, so the more careful of both is taken.
+    """
     if len(r) < 2:
         return Niepewnosc(float(r[0]) if len(r) else None, None, None, 1.0)
     suma, ile = _sumy(r, tydzien, od, do)
     return Niepewnosc(
-        float(r.mean()), *_przedzial(_srednie(_losuj_tygodnie(len(suma), probki, ziarno), suma, ile))
+        float(r.mean()),
+        *_ostrozniej(
+            _przedzial(_srednie(_wagi(len(suma), probki, ziarno, s), suma, ile)) for s in _serie(seria)
+        ),
     )
+
+
+def _serie(seria: float) -> tuple[float, ...]:
+    return (seria, KROTKA_SERIA) if seria > KROTKA_SERIA else (seria,)
+
+
+def _ostrozniej(przedzialy: Iterable[tuple[float, float, float]]) -> tuple[float, float, float]:
+    od, do, p = zip(*przedzialy, strict=True)
+    return min(od), max(do), max(p)
 
 
 def dlugosc_serii(x: np.ndarray) -> float:
@@ -161,14 +205,7 @@ def bootstrap_seriami(
     if len(r) < 2:
         return bootstrap(r, tydzien, od, do)
     suma, ile = _sumy(r, tydzien, od, do)
-    n = len(suma)
-    seria = dlugosc or max(4.0, dlugosc_serii(suma))
-    g = np.random.default_rng(ziarno)
-    nowa = g.random((probki, n)) < 1 / seria
-    nowa[:, 0] = True
-    start = np.maximum.accumulate(np.where(nowa, np.arange(n), 0), axis=1)  # where the current chain began
-    x = (np.take_along_axis(g.integers(0, n, (probki, n)), start, axis=1) + np.arange(n) - start) % n
-    wagi = np.bincount((x + n * np.arange(probki)[:, None]).ravel(), minlength=probki * n).reshape(probki, n)
+    wagi = _losuj_seriami(len(suma), probki, ziarno, dlugosc or max(4.0, dlugosc_serii(suma)))
     return Niepewnosc(float(r.mean()), *_przedzial(_srednie(wagi, suma, ile)))
 
 
@@ -188,15 +225,18 @@ def sciagnij(x: np.ndarray, blad: np.ndarray) -> np.ndarray:
 
 def roznica(
     a: tuple[np.ndarray, np.ndarray], b: tuple[np.ndarray, np.ndarray], od: int, do: int, *, ziarno: int = 0,
-    probki: int = PROBKI,
+    probki: int = PROBKI, seria: float = 1,
 ) -> Niepewnosc:  # fmt: skip
     """Mean of `a` minus mean of `b`, both (results, weeks), drawn with the same weeks."""
     if len(a[0]) < 2 or len(b[0]) < 2:
         return Niepewnosc(None, None, None, 1.0)
     (sa, na), (sb, nb) = _sumy(*a, od, do), _sumy(*b, od, do)
-    w = _losuj_tygodnie(len(sa), probki, ziarno)
-    d = _srednie(w, sa, na) - _srednie(w, sb, nb)
-    return Niepewnosc(float(a[0].mean() - b[0].mean()), *_przedzial(d, obie_strony=True))
+
+    def jeden(s: float) -> tuple[float, float, float]:
+        w = _wagi(len(sa), probki, ziarno, s)
+        return _przedzial(_srednie(w, sa, na) - _srednie(w, sb, nb), obie_strony=True)
+
+    return Niepewnosc(float(a[0].mean() - b[0].mean()), *_ostrozniej(map(jeden, _serie(seria))))
 
 
 def blad_p(p: float, rodzina: int, probki: int = PROBKI) -> float:

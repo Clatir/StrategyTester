@@ -72,6 +72,8 @@ export function rozbijNY(t) {
     dzien: (Date.UTC(c.year, c.month - 1, c.day) / 86400000 + 3) % 7,
   };
 }
+/** Days of entry: code in the strategy file, name, number from `rozbijNY`. In the order of the market week. */
+export const DNI_WEJSCIA = [['nd', 'Niedziela od 17:00', 6], ['pn', 'Poniedziałek', 0], ['wt', 'Wtorek', 1], ['sr', 'Środa', 2], ['cz', 'Czwartek', 3], ['pt', 'Piątek', 4]];
 /** Number of the FX day: it starts at 17:00 in New York. */
 export function dobaNY(t) {
   const c = czesci(t);

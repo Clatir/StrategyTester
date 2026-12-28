@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "nazwa": "10.3 Dywergencja par i zmiana struktury na M5",
+  "uzasadnienie": "Gdy jedna para robi nowy dołek, a druga, zwykle idąca razem z nią, nie robi, spadek ma być zebraniem SL przed ruchem w górę.",
+  "kontekst": [
+    {
+      "klocek": "smt",
+      "interwal": "M15",
+      "ustawienia": {
+        "aktywne": 16,
+        "min_sl": 0
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "struktura",
+    "interwal": "M5",
+    "ustawienia": {
+      "rodzaj": "mss",
+      "wejscie": "luka",
+      "cel": "plynnosc",
+      "min_rr": 2
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 12,
+    "interwal": "M5"
+  },
+  "godziny": [
+    [
+      "02:00",
+      "05:00"
+    ],
+    [
+      "08:30",
+      "11:30"
+    ]
+  ],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.kto": "ta"
+    },
+    {
+      "sygnal.ustawienia.wejscie": "srodek"
+    },
+    {
+      "sygnal.ustawienia.min_rr": 3
+    }
+  ]
+}

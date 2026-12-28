@@ -178,13 +178,13 @@ Program prowadzi jedną pozycję na parę, a każda para liczy się osobno.
 |---|---|
 | **[Momentum przekrojowe](https://www.bis.org/publ/work366.pdf)**: kupno najsilniejszych walut, sprzedaż najsłabszych | Pięć par to za mało, żeby układać ranking, a w macro-dashboard na 7 walutach w latach 2016–2026 traciło. |
 | **[Momentum tygodniowe na 63 walutach](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2258253)** i **[ranking średnimi](https://econpapers.repec.org/article/cupjfinqa/v_3a38_3ay_3a2003_3ai_3a02_3ap_3a425-447_5f00.htm)** | Ten sam powód. Wersję dla pojedynczej pary bada 7.17. |
-| **[Momentum czynnika dolara](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3759017)** | Czynnik liczy się z szerokiego koszyka, a z naszych par wyszłyby głównie trzy pary z dolarem. |
+| **[Momentum czynnika dolara](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3759017)** | Czynnik liczy się z szerokiego koszyka, a z naszych par wyszłyby głównie trzy pary z dolarem. Zmienione 28.12.2026: siła obu walut pary jest w rundzie 2, powód w `docs/runda-2.md`. |
 | **[Momentum z powrotem do średniej](https://ideas.repec.org/a/eee/jbfina/v34y2010i11p2720-2727.html)** (Serban) | Wymaga koszyka i stóp, a powtórka na walutach była na minusie. |
 | **[Skośność](https://qoppac.blogspot.com/2020/01/skew-and-kurtosis-as-trading-rules.html)** i względna siła Carvera | To powolne rankingi wielu rynków. |
 | **[Handel parami i kointegracja](http://arno.uvt.nl/show.cgi?fid=158611)** | Wymaga dwóch pozycji naraz, a w tej samej pracy jedna wersja zarabia dużo, a druga traci więcej niż kapitał. |
 | **[EURUSD wobec USDCHF](https://mechanicalforex.com/2014/11/cointegration-in-the-forex-market.html)** | Związek wynikał głównie z podłogi 1,20 banku Szwajcarii i skończył się 15.01.2015. |
 | **[Wyprzedzanie między parami](https://arxiv.org/abs/1906.10388)** | Na danych minutowych większość par rusza się bez opóźnienia. |
-| **[SMT](https://www.tradingview.com/script/Rsj5z8b1/)**: jedna para robi nowy szczyt, druga nie | Klocek musiałby czytać drugą parę, a testy praktyków pokazują różnicę bliską przypadku (57% wobec 53%). |
+| **[SMT](https://www.tradingview.com/script/Rsj5z8b1/)**: jedna para robi nowy szczyt, druga nie | Klocek musiałby czytać drugą parę, a testy praktyków pokazują różnicę bliską przypadku (57% wobec 53%). Zmienione 28.12.2026: SMT jest w rundzie 2, powód w `docs/runda-2.md`. |
 
 ### 4.3 Brak SL albo zarządzanie pozycją udające strategię
 

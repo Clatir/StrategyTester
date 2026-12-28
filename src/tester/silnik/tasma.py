@@ -58,10 +58,11 @@ class Tasma:
         wejscie = ~rollover & (d.t < piatek) & ~d.zakaz & (d.t - ostatnia >= PO_LUCE_MIN * 60)
         return Tasma(d, minuta, rollover, doba, piatek, luka, wejscie, _bloki(d, rollover, doba, luka))
 
-    def dozwolone(self, godziny: list[tuple[int, int]]) -> np.ndarray:
-        """Minutes in which this strategy may enter. Empty list: the whole day."""
+    def dozwolone(self, godziny: list[tuple[int, int]], dni: tuple[int, ...] = ()) -> np.ndarray:
+        """Minutes in which this strategy may enter. Empty list: the whole day, no `dni`: every day."""
+        wejscie = self.wejscie & np.isin(czas.dzien_tygodnia(self.dane.t), dni) if dni else self.wejscie
         if not godziny:
-            return self.wejscie
+            return wejscie
         m = np.zeros(len(self.minuta), bool)
         for od, do in godziny:
             # A window through midnight, for example 20:00-02:00.
@@ -70,4 +71,4 @@ class Tasma:
                 if od < do
                 else (self.minuta >= od) | (self.minuta < do)
             )
-        return self.wejscie & m
+        return wejscie & m

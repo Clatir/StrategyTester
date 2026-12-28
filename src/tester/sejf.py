@@ -18,7 +18,7 @@ from .wersja import wersja_kodu
 SEJF_OD = czas.z_ny("2023-12-24 17:00")
 # Fields that describe a strategy without changing its rules.
 OPISOWE = {"nazwa", "opis", "uzasadnienie"}
-BEZ_KOLEJNOSCI = {"kontekst", "potwierdzenie", "godziny", "formacje"}
+BEZ_KOLEJNOSCI = {"kontekst", "potwierdzenie", "godziny", "dni", "formacje"}
 
 
 class SejfZamkniety(Exception):

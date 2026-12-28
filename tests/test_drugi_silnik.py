@@ -1,12 +1,14 @@
 """The main engine against a second one, written by someone who saw only the rules in words."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from drugi_silnik import symuluj_wolno
 from pomoc import bladzenie
 
 from tester.czas import z_ny
-from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
+from tester.silnik import Koszty, Tasma, Trzymanie, Wyjscia, Zlecenia, symuluj
 from tester.silnik.stale import NIGDY
 from tester.swiece import zloz
 
@@ -16,8 +18,6 @@ STARTY = ["2024-03-06 11:00", "2024-07-15 08:00", "2024-10-31 20:00", "2021-11-0
 
 def swiat(ziarno):
     """Random candles with gaps and bad minutes, and random orders of every kind."""
-    from dataclasses import replace
-
     g = np.random.default_rng(ziarno)
     para = ["EURUSD", "EURAUD", "USDCHF"][ziarno % 3]
     d = bladzenie(z_ny(STARTY[ziarno % 4]), 12, ziarno, para, float(g.choice([0.00012, 0.0004])))
@@ -49,7 +49,7 @@ def swiat(ziarno):
         sygnal, sygnal + 60 * g.choice([0, 0, 45, 300], n), sygnal + 60 * g.choice([10, 240, 1500], n),
         np.where(g.random(n) < 0.3, sygnal + 60 * g.integers(0, 600, n), NIGDY), kier, limit,
         sl_typ, np.where(sl_typ == 0, np.round(baza - kier * odl, 5), odl), tp_typ,
-        np.where(ma1, tp1, np.nan), np.where(ma1 & ma2, dalej, np.nan), np.where(ma2, 0.5, 1.0),
+        np.where(ma1, tp1, np.nan), np.where(ma1 & ma2, dalej, np.nan), np.where(ma2, 0.5, 1.0), (g.random(n) < 0.5).astype(int),
     )  # fmt: skip
     h1 = zloz(d, "H1")
     wyj = Wyjscia.brak()
@@ -59,15 +59,17 @@ def swiat(ziarno):
         wyj = Wyjscia(
             h1.znane, szum[0], szum[1], *(krok if ziarno % 3 == 2 else [np.full(len(h1), np.nan)] * 2)
         )
+    trzymanie = [Trzymanie(), Trzymanie(1, True), Trzymanie(5, True), Trzymanie(2)][ziarno // 3 % 4]
     godziny = [[], [(120, 280), (420, 600)], [(1200, 90)]][ziarno % 3 if ziarno % 2 else 0]
-    return d, z, wyj, godziny, Koszty(wykres="mid" if ziarno % 5 == 4 else "bid")
+    dni = [(), (), (0, 2), (6, 4), (1, 3, 4)][ziarno % 5]
+    return d, z, wyj, godziny, dni, trzymanie, Koszty(wykres="mid" if ziarno % 5 == 4 else "bid")
 
 
 def brak(x):
     return None if np.isnan(x) else float(x)
 
 
-def drugim(d, z, w, godziny, k):
+def drugim(d, z, w, godziny, dni, k, trzymanie):
     swiece = list(zip(*(x.tolist() for x in (d.t, d.o, d.h, d.l, d.c, d.zakaz)), strict=True))
     zlecenia = [
         dict(
@@ -75,7 +77,7 @@ def drugim(d, z, w, godziny, k):
             niewazne_od=None if z.niewazne_od[a] == NIGDY else int(z.niewazne_od[a]), kier=int(z.kier[a]),
             limit=brak(z.limit[a]), sl_typ=("cena", "dystans")[z.sl_typ[a]], sl=float(z.sl[a]),
             tp_typ=("cena", "dystans", "r")[z.tp_typ[a]], tp1=brak(z.tp1[a]), tp2=brak(z.tp2[a]),
-            udzial1=float(z.udzial1[a]),
+            udzial1=float(z.udzial1[a]), na_zero=bool(z.na_zero[a]),
         )
         for a in range(len(z))
     ]  # fmt: skip
@@ -86,16 +88,18 @@ def drugim(d, z, w, godziny, k):
     koszty = dict(
         spread=k.spread[d.para], poslizg=k.poslizg, swap=k.swap, mnoznik_1700=k.mnoznik_1700, wykres=k.wykres
     )
-    return symuluj_wolno(d.para, swiece, zlecenia, wyj, godziny, koszty)
+    return symuluj_wolno(
+        d.para, swiece, zlecenia, wyj, godziny, koszty, (trzymanie.dni, trzymanie.weekend), d.wiedza_do, dni
+    )
 
 
 @pytest.mark.parametrize("ziarno", range(24))
 def test_oba_silniki_daja_te_sama_liste_transakcji(ziarno):
-    d, z, wyj, godziny, k = swiat(ziarno)
+    d, z, wyj, godziny, dni, trzymanie, k = swiat(ziarno)
     # Alone, every order gets its chance; together, the one-position rule is tested.
     for zl in (z, z.wybierz(np.arange(len(z)) % 20 == ziarno % 20)):
-        a = symuluj(Tasma.z(d), zl, k, wyj, godziny)
-        b, odrzucone, otwarta = drugim(d, zl, wyj, godziny, k)
+        a = symuluj(Tasma.z(d), zl, k, wyj, godziny, dni=dni, trzymanie=trzymanie)
+        b, odrzucone, otwarta = drugim(d, zl, wyj, godziny, dni, k, trzymanie)
         assert a.odrzucone == odrzucone and a.otwarta_od == otwarta
         assert len(a) == len(b)
         for i, x in enumerate(b):
@@ -112,14 +116,18 @@ def test_oba_silniki_daja_te_sama_liste_transakcji(ziarno):
 
 def test_probka_obejmuje_wszystkie_przypadki():
     """Agreement means nothing if the sample never reached a rule."""
-    powody, odrzucone, luki, czesciowe, ile, odwrocenia = set(), {}, 0, 0, 0, 0
+    powody, odrzucone, luki, czesciowe, ile, odwrocenia, na_zero = set(), {}, 0, 0, 0, 0, 0
     for ziarno in range(24):
-        d, z, wyj, godziny, k = swiat(ziarno)
-        w = symuluj(Tasma.z(d), z, k, wyj, godziny)
+        d, z, wyj, godziny, dni, trzymanie, k = swiat(ziarno)
+        w = symuluj(Tasma.z(d), z, k, wyj, godziny, dni=dni, trzymanie=trzymanie)
+        bez = symuluj(Tasma.z(d), replace(z, na_zero=None), k, wyj, godziny, dni=dni, trzymanie=trzymanie)
+        na_zero += len(
+            set(zip(w.zlecenie, w.wyjscie_t, strict=True))
+            - set(zip(bez.zlecenie, bez.wyjscie_t, strict=True))
+        )
         powody |= {w.powod_tekst(i) for i in range(len(w))}
         odrzucone = {p: odrzucone.get(p, 0) + n for p, n in w.odrzucone.items()}
         luki, czesciowe, ile = luki + w.przez_luke.sum(), czesciowe + (w.wyjscie1_t > 0).sum(), ile + len(w)
         odwrocenia += np.isin(w.wejscie_t[1:], w.wyjscie_t[:-1]).sum()
-    # "czas" cannot come first while positions are closed for the weekend.
-    assert powody == {"SL", "SL kroczący", "TP", "weekend", "sygnał wyjścia"}
+    assert powody == {"SL", "SL kroczący", "TP", "weekend", "czas", "sygnał wyjścia"} and na_zero > 20
     assert min(odrzucone.values()) > 5 and luki > 5 and czesciowe > 20 and ile > 500 and odwrocenia > 2

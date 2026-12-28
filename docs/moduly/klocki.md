@@ -21,7 +21,9 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - **Zmienność** (`zmiennosc.py`): miary dobowe pomijają 16:45–18:00 NY, bo rozszerzony spread wygląda w cenach bid jak spadek. Doba z mniej niż 20/24 minut nie wchodzi do żadnej miary.
 - **Powrót i okrągłe poziomy** (`odwrocenie.py`): poziomy liczone są w całych punktach, bo we float 1,1000 bywa raz nad, raz pod 1,1000. φ potrzebuje na D 634 świec, więc strategia 7.10 zaczyna w 2012 roku.
 - **Popularne wskaźniki** (`wskazniki.py`): Supertrend, SAR, Heikin-Ashi i KAMA liczone są tylko do przodu. Chmura Ichimoku pochodzi z danych sprzed 26 świec. Heikin-Ashi daje tylko kierunek, a ceny wejścia są prawdziwe.
+- **Korekty** (`korekty.py`): pełny opis reguł jest w `docs/runda-1.md`. Drugie wykonanie, napisane tylko z tego opisu, jest w `tests/drugie_klocki.py`; zmiana reguły to zmiana w trzech miejscach. Zysk do ryzyka liczy się od wejścia, nie od D.
 - **Płynność** (`plynnosc.py`): poziom, luka i blok są znane dopiero po zamknięciu świecy, która je tworzy, a zlecenie oczekujące czeka na dotknięcie.
+- **Porównanie par** (`pary.py`): siła walut i SMT patrzą na inne pary. Pełny opis jest w `docs/runda-2.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_pary.py`. Lista partnerów i koszyk są stałe, żeby nie dało się ich dobrać do wyniku.
 
 ## Pułapki
 - Wyjście o godzinie nie zależy od cen, więc siatka wyjść sięga 31 dni za ostatnią świecę. Inaczej strażnik przyszłości zgłasza różnicę.
@@ -29,6 +31,8 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - Równe wartości muszą zostać równe: średnie i RSI są zaokrąglane do 9 miejsc (`narzedzia.MIEJSCA`).
 - Z równych szczytów liczy się ostatni. Świeca, która jest szczytem i dołkiem naraz, jest czytana w kolejności minut (`Swiece.h_t`, `l_t`).
 - Przed dotknięciem strefy D cena musi znać potwierdzone C. Dotknięcie wcześniejsze, nawet w świecy C, trafia do statystyki pominiętych.
+- Ceny co do 1e-9 są w klockach porównujących pary równe. Na prawdziwych cenach z 5 miejscami nic to nie zmienia, na nieokrągłych sztucznych może przesunąć pojedynczy swing.
+- Pips złota to w programie 0,0001, więc zapas SL w `smt` jest na złocie pomijalnie mały. Zanim SMT z własnym SL trafi na złoto, trzeba to zmienić.
 - Klocek nie może czytać świecy, która się nie zamknęła. Sprawdza to `tests/klocki/test_wiedza.py` na każdym zamknięciu.
 
 ## Ograniczenia

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
+from math import ceil
 
 import numpy as np
 
 from .licznik import Proba
 from .przebieg import policz_pare, skrot_danych
 from .sejf import Przepustka, skrot_definicji
-from .silnik import Koszty, Tasma, Transakcje, symuluj
+from .silnik import Koszty, Tasma, Transakcje, Trzymanie, symuluj
 from .silnik.losowe import losowe
 from .strategia import Plan, Rynek, Strategia, maski_kontekstu, wczytaj, zbuduj
 from .swiece import DaneM1
@@ -71,15 +72,30 @@ def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
     return {"para": z.para, "dane": dane, "wyniki": wyniki}
 
 
+def tygodni_razem(t: Trzymanie) -> int:
+    """Weeks that random entries and resampling keep together: twice the longest trade, one when it ends on Friday."""
+    return 2 * ceil(t.dni / 7) if t.weekend else 1
+
+
 def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
     plan = zbuduj(s, rynek).od(z.od)
     wspolne: dict = dict(przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba)
-    x = symuluj(tasma, plan.zlecenia, p.koszty, plan.wyjscia, s.okna, **wspolne)
+    x = symuluj(
+        tasma,
+        plan.zlecenia,
+        p.koszty,
+        plan.wyjscia,
+        s.okna,
+        trzymanie=s.trzymanie,
+        dni=s.numery_dni,
+        **wspolne,
+    )
     x = _wybierz(x, np.isin(x.wejscie_t, p.wejscia[z.para]))
     zlec = plan.zlecenia.wybierz(x.zlecenie)
     r = losowe(
         tasma, x, zlec.udzial1, ~np.isnan(zlec.limit), p.koszty, plan.wyjscia, s.okna, od=z.test_od, do=z.do,
         ile=z.ile, ziarno=p.ziarno, zegar=bool(s.sygnal.klocek.zegar and s.sygnal.klocek.zegar(s.sygnal.ustawienia)),
+        na_czas=s.tp["typ"] == "kontekst", na_zero=zlec.na_zero, trzymanie=s.trzymanie, dni=s.numery_dni, blok=tygodni_razem(s.trzymanie),
         maski=maski_kontekstu(plan, rynek.m1) if p.rodzaj == "kontekst" else None,
         **wspolne,
     )  # fmt: skip

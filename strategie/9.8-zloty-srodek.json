@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "nazwa": "9.8 Złoty środek 61,8 i 161,8",
+  "uzasadnienie": "Miejsce, w którym zniesienie 61,8% impulsu spotyka 161,8% drugiej fali korekty, ma być końcem korekty. Cel to początek korekty.",
+  "kontekst": [
+    {"klocek": "sekwencja", "interwal": "H4", "ustawienia": {"swing": 5}}
+  ],
+  "sygnal": {"klocek": "korekta", "interwal": "M15", "ustawienia": {"uklad": "zloty_srodek", "wejscie": "dotyk", "impuls": 288, "czekaj": 96, "sl": 8, "min_rr": 2, "klaster": 15}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M15"},
+  "godziny": [["02:00", "05:00"], ["08:30", "11:30"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.klaster": 8},
+    {"sygnal.ustawienia.polowa": 33.3},
+    {"sygnal.interwal": "H1", "sygnal.ustawienia.impuls": 72, "sygnal.ustawienia.czekaj": 24}
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "nazwa": "10.4 Dywergencja par na H4 i zmiana struktury na H1",
+  "uzasadnienie": "Brak zgody między parami na szczytach i dołkach z H4 ma zapowiadać ruch na wiele dni. SL jest dalszy niż w wersji na jeden dzień, więc koszt jest mniejszą częścią ryzyka.",
+  "kontekst": [
+    {
+      "klocek": "smt",
+      "interwal": "H4",
+      "ustawienia": {
+        "aktywne": 18,
+        "min_sl": 0
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "struktura",
+    "interwal": "H1",
+    "ustawienia": {
+      "rodzaj": "mss",
+      "wejscie": "luka",
+      "cel": "plynnosc",
+      "min_rr": 2,
+      "min_sl": 20
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 12,
+    "interwal": "H1"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "trzymanie": {
+    "dni": 20,
+    "weekend": true
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.kto": "ta"
+    },
+    {
+      "sygnal.ustawienia.wejscie": "srodek"
+    },
+    {
+      "sygnal.ustawienia.wejscie": "zamkniecie"
+    }
+  ]
+}

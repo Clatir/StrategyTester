@@ -9,7 +9,7 @@ from tester import sciezki
 from tester.klocki import REJESTR
 from tester.web import strategie
 
-GOTOWE = [p for p in sciezki.wbudowane().glob("*.json") if p.name != "badanie.json"]
+GOTOWE = list(sciezki.wbudowane().glob("[0-9]*.json"))
 
 
 @pytest.fixture(autouse=True)
@@ -162,6 +162,8 @@ def test_nazwy_plikow_gotowych_strategii_sa_rozne():
         ({"warianty": [{"sygnal": {}}]}, "definicja.warianty"),
         ({"warianty": "x"}, "definicja.warianty"),
         ({"sl": {"typ": "nie-ma"}}, "definicja.sl"),
+        ({"dni": ["so"]}, "definicja.dni"),
+        ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty"),
     ],
 )
 def test_blad_strategii_wskazuje_pole(k, zmiana, pole):

@@ -7,11 +7,13 @@ from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import numpy as np
+from numba import njit
 
 NY = ZoneInfo("America/New_York")
 MINUTA, GODZINA, DOBA, TYDZIEN = 60, 3600, 86400, 604800
 # 17:00 plus 7 hours is midnight, so local time shifted by 7 hours counts FX days.
 PRZESUNIECIE_DOBY = 7 * GODZINA
+DUZO = 10_000
 
 
 @lru_cache(8)
@@ -39,10 +41,25 @@ def _przejscia(strefa: str = NY.key) -> tuple[np.ndarray, np.ndarray]:
     return np.array(czasy, np.int64), np.array(offsety, np.int64)
 
 
+@njit(cache=True)
+def _dodaj_offset(t, czasy, offsety):
+    """Minutes come mostly in order, so the last change of the clock is nearly always still the right one."""
+    w, j, n = np.empty(len(t), np.int64), 0, len(czasy)
+    for i in range(len(t)):
+        while j + 1 < n and t[i] >= czasy[j + 1]:
+            j += 1
+        while j > 0 and t[i] < czasy[j]:
+            j -= 1
+        w[i] = t[i] + offsety[j]
+    return w
+
+
 def lokalny(t: np.ndarray, strefa: str = NY.key) -> np.ndarray:
     """UTC epoch seconds -> wall clock of a zone (New York by default) expressed as seconds."""
     t = np.asarray(t, np.int64)
     czasy, offsety = _przejscia(strefa)
+    if t.ndim == 1 and len(t) > DUZO:
+        return _dodaj_offset(t, czasy, offsety)
     return t + offsety[np.searchsorted(czasy, t, side="right") - 1]
 
 

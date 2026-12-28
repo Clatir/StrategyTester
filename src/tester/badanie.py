@@ -26,12 +26,13 @@ from .klocki import REJESTR
 from .klocki.narzedzia import odmien
 from .licznik import Licznik, kod_zasad
 from .pliki import czytaj_bajty, zapisz_bajty
-from .pracownik import Praca, Zadanie, Zrodlo, policz
+from .pracownik import Praca, Zadanie, Zrodlo, policz, tygodni_razem
 from .przebieg import Przerwane, Zakres
 from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty
 from .silnik.realizacja import POWODY
-from .strategia import bez_klocka, klocki, opisz, tylko_godzina, wczytaj
+from .silnik.zlecenia import DO_PIATKU
+from .strategia import bez_klocka, klocki, nazwy_dni, opisz, tylko_godzina, uloz_dni, wczytaj
 from .wersja import wersja_kodu, wersja_metody
 
 MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is better
@@ -63,6 +64,12 @@ class Ustawienia:
     przerwa: int = PRZERWA
     wklad: bool = True
     straznik: bool = True
+    wczesniej: int = 0  # strategies judged in earlier studies; in Holm's correction each counts as p = 1
+
+
+def przerwa(b: Badana, u: Ustawienia) -> int:
+    """Longer by as much as a trade of this strategy may last longer than the usual one."""
+    return u.przerwa + max(wczytaj(w).trzymanie.sekundy for w in b.warianty) - DO_PIATKU.sekundy
 
 
 def opis_zmian(d: dict, zmiany: dict) -> str:
@@ -80,11 +87,24 @@ def opis_zmian(d: dict, zmiany: dict) -> str:
             czesci.setdefault(f"{klocek.nazwa} {w['interwal']}: ", []).append(tekst.strip())
         elif sciezka == "godziny":
             czesci[f"godziny {' i '.join('–'.join(o) for o in v)}" if v else "cała doba"] = []
+        elif sciezka == "dni":
+            czesci[f"tylko {nazwy_dni(dni)}" if (dni := uloz_dni(v)) else "wszystkie dni"] = []
         elif sciezka == "waznosc.swiece":
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
             jak = "× ATR(14)" if sciezka == "sl" else "R"
-            czesci[f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal" else f"{sciezka.upper()} {v['razy']:g} {jak}".replace(".", ",")] = []  # fmt: skip
+            czesci[
+                f"{sciezka.upper()} według sygnału" if v["typ"] == "sygnal"
+                else "wyjście z końcem kontekstu zamiast TP" if v["typ"] == "kontekst"
+                else f"{sciezka.upper()} {v['razy']:g} {jak}".replace(".", ",")
+            ] = []  # fmt: skip
+        elif sciezka.endswith(".interwal") and (rola := sciezka.split("."))[0] in (
+            "kontekst",
+            "sygnal",
+            "potwierdzenie",
+        ):
+            w = d[rola[0]][int(rola[1])] if len(rola) == 3 else d[rola[0]]
+            czesci[f"{REJESTR[w['klocek']].nazwa} na {v}"] = []
         else:
             czesci[f"{sciezka} {v}"] = []
     return "; ".join(k + ", ".join(v) for k, v in czesci.items())
@@ -107,7 +127,11 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
             x = d
             for k in droga:
                 x = x[int(k)] if isinstance(x, list) else x[k]
-            if ostatni not in x:
+            znane = set(x) if droga else {*x, "dni"}
+            if droga[-1:] == ["ustawienia"]:  # like the days, some are left out while they have their default
+                w = d[droga[0]][int(droga[1])] if len(droga) == 3 else d[droga[0]]
+                znane |= {p.klucz for p in REJESTR[w["klocek"]].parametry}
+            if ostatni not in znane:
                 raise ValueError(f"Nie ma ustawienia „{sciezka}” w strategii „{podstawa['nazwa']}”.")
             x[ostatni] = v
         warianty.append(wczytaj(d).slownik())
@@ -233,7 +257,9 @@ class Liczenie:
             for i, q in enumerate(proby):
                 if q and self.licznik:
                     self.licznik.zakoncz(
-                        q, blad or _krotko([w["wyniki"][i] for w in (dawne | wynik).values()])
+                        # Pairs come back in any order, and a sum of floats depends on it.
+                        q,
+                        blad or _krotko([w["wyniki"][i] for _, w in sorted((dawne | wynik).items())]),
                     )
 
     def _zapisz(self, rodzaj: str, strategia: str, p: Praca):
@@ -361,7 +387,7 @@ def zbadaj(
     tabele: dict[int, list[dict]] = {i: [] for i in range(len(badane))}
     for (i, _), w in zip(gdzie, surowe, strict=True):
         tabele[i].append(tabela(w))
-    wybor = {i: wybierz(t, u.okna, u.przerwa) for i, t in tabele.items()}
+    wybor = {i: wybierz(t, u.okna, przerwa(badane[i], u)) for i, t in tabele.items()}
     wyniki = {i: sklej(t, u.okna, wybor[i]) for i, t in tabele.items()}
 
     prace: dict[tuple, tuple[str, str, Praca]] = {}
@@ -390,6 +416,7 @@ def zbadaj(
     dawne = {
         f"{s}, wcześniej" if s in moje_p else s: p for s, p in (inne_p or {}).items() if moje_p.get(s) != p
     }
+    dawne |= {f"wcześniejsze badanie {i + 1}": 1.0 for i in range(u.wczesniej)}
     holm = st.holm(dawne | moje_p)
     p_seriami = {
         s: x["seriami"]["p"] if moje_p[s] < 1 else 1.0 for s, x in zip(skroty, strategie, strict=True)
@@ -455,7 +482,8 @@ def _strategia(
     dod: dict, tyg: tuple[int, int], sharpe: list[float], proby: int,
 ) -> dict:  # fmt: skip
     r, t = x["r"], ocena.tygodnie(x["wejscie_t"])
-    niep = st.bootstrap(r, t, *tyg, ziarno=u.ziarno)
+    seria = max(tygodni_razem(wczytaj(w).trzymanie) for w in b.warianty)
+    niep = st.bootstrap(r, t, *tyg, ziarno=u.ziarno, seria=seria)
     uzyte = sorted(set(wybor))
 
     def sklejone(klucz: Callable[[int], tuple]) -> dict:
@@ -476,7 +504,7 @@ def _strategia(
         "koszty": {"razy_1_5": _srednia(sklejone(lambda v: ("stres", v))), "srednio_w_r": _koszt(x),
                    "sl_najgorzej": float((r - x["sl_gorzej"]).mean()) if len(r) else None},
         "okna": [
-            {"od": od, "do": do, "wariant": v, "opis": b.opisy[v], **_okno(tabele[v], x, od, do, u.przerwa)}
+            {"od": od, "do": do, "wariant": v, "opis": b.opisy[v], **_okno(tabele[v], x, od, do, przerwa(b, u))}
             for (od, do), v in zip(u.okna, wybor, strict=True)
         ],
         "warianty": [
@@ -494,7 +522,7 @@ def _strategia(
         "transakcje": _transakcje(x, {v: dod[i, "losowe", v] for v in uzyte}),
         "wklad": [], "pozniej": [],
         # What the same rule of choice would trade after the last window: the version for the vault.
-        "koncowy": wybierz(tabele, [(u.zakres.do + u.przerwa, 0)], u.przerwa)[0],
+        "koncowy": wybierz(tabele, [(u.zakres.do, 0)], 0)[0], "seria": seria,
     }  # fmt: skip
     if u.wklad:
         spready = {1.0: niep.srednia} | {k: _srednia(sklejone(partial(_klucz, "spread", k))) for k in SPREADY}
@@ -505,7 +533,7 @@ def _strategia(
         for m in OPOZNIENIA:
             y = sklejone(partial(_klucz, "pozniej", m))
             wynik["pozniej"].append({"minuty": m, "n": len(y["r"]), "srednia": _srednia(y)})
-        wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone)
+        wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone, seria)
     wynik["ustawienia"] = ocena.ustawienia(wynik["warianty"], wynik["okna"])
     return wynik
 
@@ -548,7 +576,7 @@ def _klucz_bez(b: Badana, rola: str, nr: int, v: int, *, co: str = "bez") -> tup
     return co, skrot_definicji(bez)
 
 
-def _wklad(b: Badana, i: int, u: Ustawienia, x: dict, t: np.ndarray, tyg: tuple, wybor: list[int], dod: dict, sklejone) -> list[dict]:  # fmt: skip
+def _wklad(b: Badana, i: int, u: Ustawienia, x: dict, t: np.ndarray, tyg: tuple, wybor: list[int], dod: dict, sklejone, seria: int) -> list[dict]:  # fmt: skip
     """Mean result with every block minus the mean without one of them."""
     w = []
     baza = b.warianty[0]
@@ -567,13 +595,13 @@ def _wklad(b: Badana, i: int, u: Ustawienia, x: dict, t: np.ndarray, tyg: tuple,
         else:
             y = sklejone(partial(_klucz_bez, b, rola, nr))
             bez, bez_t = y["r"], ocena.tygodnie(y["wejscie_t"])
-        roznica = st.roznica((x["r"], t), (bez, bez_t), *tyg, ziarno=u.ziarno)
+        roznica = st.roznica((x["r"], t), (bez, bez_t), *tyg, ziarno=u.ziarno, seria=seria)
         bez_kosztow = None  # random moments keep the SL, so they pay the same in R
         if not losowo:
             inna = sklejone(partial(_klucz_bez, b, rola, nr, co="bez0"))
             bez_kosztow = st.roznica(
                 (zero["r"], ocena.tygodnie(zero["wejscie_t"])), (inna["r"], ocena.tygodnie(inna["wejscie_t"])), *tyg,
-                ziarno=u.ziarno,
+                ziarno=u.ziarno, seria=seria,
             )  # fmt: skip
         w.append(
             {

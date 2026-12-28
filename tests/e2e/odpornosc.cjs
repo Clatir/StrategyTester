@@ -288,13 +288,26 @@ async function przerwanyTest(strona, { adres }) {
 }
 
 async function ekranWyniku(strona, { adres }, wynik) {
+  // Made-up prices have no edge, so the verdict that shows this field is put into the answer.
+  const koniec = await zaklocaj(strona, 'GET', `/api/wyniki/${wynik.split('/')[2]}`, async (droga) => {
+    const w = await (await droga.fetch()).json();
+    w.strategie[0].werdykt = 'Obiecująca';
+    await droga.fulfill({ json: w });
+  });
+  await strona.goto('about:blank'); // the case before may have left this result open
+  await strona.goto(`${adres}/#${wynik}`);
+  warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'przy strategii z przewagą obok obsunięcia stoi „Kiedy przestać”');
+  await koniec();
+  await strona.goto(`${adres}/#/strategie`);
+  await strona.locator('#nazwa').waitFor();
   await strona.goto(`${adres}/#${wynik}`);
   await strona.locator('.wirtualna tbody td button').first().waitFor();
   const wszystkich = Number((await strona.textContent('#ile-transakcji')).match(/^[\d\s]+/)[0].replace(/\s/g, ''));
   warunek(await strona.locator('#statystyka').evaluate((d) => !d.open) && /Holma/.test(await strona.textContent('#statystyka')), 'p po Holmie i DSR są zwinięte pod „Szczegóły statystyczne”');
   warunek(/przy średnio/.test(await strona.locator('.miary', { hasText: 'Trafność' }).first().textContent()), 'trafność stoi razem ze średnim wynikiem');
   warunek(/w 95 na 100 przypadków nie przekraczał [\d,]+/.test(await strona.locator('.miary').first().textContent()), 'obok obsunięcia z historii stoi możliwe obsunięcie');
-  warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'obok obsunięcia stoi „Kiedy przestać”');
+  const kiedy = strona.locator('.miary div', { hasText: 'Kiedy przestać' });
+  warunek(await kiedy.count() === 0, 'bez przewagi nie ma „Kiedy przestać”');
   warunek(await strona.locator('#pozniej tbody tr').count() === 4 && /średni wynik wyniósłby/.test(await strona.textContent('#sl-najgorzej')), 'jest tabela „Gdy wejdziesz później” i wynik przy najgorszym wypełnieniu SL');
   const podzialy = await strona.locator('[data-podzial]').evaluateAll((x) => x.map((y) => y.dataset.podzial));
   for (const k of ['rok', 'para', 'kierunek', 'dzien', 'sesja', 'powod', 'sl_spready', 'godzina']) {

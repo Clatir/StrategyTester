@@ -1,6 +1,6 @@
 import { pobierz, wyslij, usun } from '../api.js';
 import { el, pole, wybor, wymien, ogloś, raz, bladPola, dialog, wWidoku } from '../dom.js';
-import { naLiczbe, doPola, wariantow, odmien, liczba } from '../format.js';
+import { naLiczbe, doPola, wariantow, odmien, liczba, DNI_WEJSCIA } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne } from '../bledy.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
@@ -51,7 +51,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       format: 1, nazwa: d.nazwa || '', uzasadnienie: d.uzasadnienie || '',
       kontekst: (d.kontekst || []).map(w), sygnal: w(d.sygnal), potwierdzenie: (d.potwierdzenie || []).map(w),
       waznosc: { swiece: 12, interwal: 'H1', ...d.waznosc }, godziny: (d.godziny || []).map((g) => [...g]),
-      sl: { ...(d.sl || { typ: 'sygnal' }) }, tp: { ...(d.tp || { typ: 'sygnal' }) }, warianty: structuredClone(d.warianty || []),
+      sl: { ...(d.sl || { typ: 'sygnal' }) }, tp: { ...(d.tp || { typ: 'sygnal' }) },
+      ...(d.trzymanie ? { trzymanie: { ...d.trzymanie } } : {}), ...(d.dni?.length ? { dni: [...d.dni] } : {}), warianty: structuredClone(d.warianty || []),
     };
   };
   const nowa = () => pelna({ sygnal: { klocek: 'harmoniczne', interwal: 'H4' } });
@@ -320,14 +321,52 @@ export async function pokaz(miejsce, [wybrana], ctx) {
         el('button', { type: 'button', class: 'maly', 'aria-label': `Usuń przedział ${g[0]}–${g[1]}`, onclick: () => { d.godziny.splice(i, 1); rysuj('g-dodaj', { opis: `usunięto godziny ${g[0]}–${g[1]}` }); } }, 'Usuń'))));
   }
 
-  function poziom(co, etykieta, typ, mnoznik) {
+  // The same way of choosing as for the hours: nothing chosen means all, and all chosen is the same as nothing.
+  function dni() {
+    const wybrane = new Set(d.dni || []);
+    const ustaw = (nowe) => { if (nowe.length && nowe.length < DNI_WEJSCIA.length) d.dni = nowe; else delete d.dni; };
+    return el('fieldset', { 'data-droga': 'dni' }, el('legend', {}, 'Dni wejścia'),
+      el('p', { class: 'maly cichy' }, 'Liczy się dzień wejścia w Nowym Jorku: nowy zaczyna się tam zwykle o 6:00 w Polsce. Otwarta pozycja trwa także w pozostałe dni. Dni wybrane po obejrzeniu wyniku dodaj jako wariant, a program sprawdzi je na późniejszych latach.'),
+      el('div', { class: 'przyciski' },
+        el('button', { type: 'button', id: 'd-wszystkie', 'aria-pressed': String(!wybrane.size), onclick: () => { ustaw([]); rysuj('d-wszystkie', { opis: 'usunięto wybór dni, zostają wszystkie' }); } }, 'Wszystkie dni'),
+        DNI_WEJSCIA.map(([kod, nazwa]) => el('button', {
+          type: 'button', id: `d-${kod}`, 'aria-pressed': String(wybrane.has(kod)),
+          onclick: () => {
+            const byl = wybrane.has(kod);
+            if (byl) wybrane.delete(kod); else wybrane.add(kod);
+            ustaw(DNI_WEJSCIA.map(([k]) => k).filter((k) => wybrane.has(k)));
+            rysuj(`d-${kod}`, { opis: `${byl ? 'usunięto' : 'dodano'} dzień wejścia „${nazwa}”` });
+          },
+        }, nazwa))));
+  }
+
+  function trzymanie() {
+    const t = d.trzymanie;
+    const maks = t?.weekend ? 60 : 5;
+    const nowe = { piatek: undefined, dni: { dni: 2, weekend: false }, weekend: { dni: 20, weekend: true } };
+    return el('fieldset', { 'data-droga': 'trzymanie' }, el('legend', {}, 'Jak długo trzymać pozycję'),
+      el('p', { class: 'maly cichy' }, 'SL, TP i sygnał wyjścia działają zawsze. To jest najpóźniejsza chwila zamknięcia.'),
+      el('div', { class: 'rzad od-gory' },
+        pole('Zamknięcie', el('select', {
+          id: 'trzymanie-typ', value: !t ? 'piatek' : t.weekend ? 'weekend' : 'dni',
+          onchange: (e) => {
+            const x = nowe[e.target.value];
+            if (x) d.trzymanie = x; else delete d.trzymanie;
+            rysuj('trzymanie-typ', { opis: 'zmieniono czas trzymania pozycji' });
+          },
+        }, el('option', { value: 'piatek' }, 'w piątek o 16:00 NY'), el('option', { value: 'dni' }, 'po kilku dniach, najpóźniej w piątek'),
+        el('option', { value: 'weekend' }, 'po podanej liczbie dni, także przez weekend'))),
+        t ? pole('Najdłużej dni', liczbaPole({ min: 1, maks, krok: 1 }, t.dni, (v) => { t.dni = v; }, { id: 'trzymanie-dni', nazwa: 'liczbę dni trzymania', droga: 'trzymanie.dni' })) : null));
+  }
+
+  function poziom(co, etykieta, typ, mnoznik, bezMnoznika = []) {
     const x = d[co];
     return el('div', { class: 'rzad' },
       pole(etykieta, el('select', {
         id: `${co}-typ`, value: x.typ, 'data-droga': `${co}.typ`,
-        onchange: (e) => { d[co] = e.target.value === 'sygnal' ? { typ: 'sygnal' } : { typ, razy: 2 }; rysuj(null, { opis: `zmieniono ${etykieta}` }); },
-      }, el('option', { value: 'sygnal' }, 'według sygnału'), el('option', { value: typ }, mnoznik))),
-      x.typ === 'sygnal' ? null : pole('Mnożnik', liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, x.razy, (v) => { x.razy = v; }, { id: `${co}-razy`, nazwa: `mnożnik ${etykieta}`, droga: `${co}.razy` })));
+        onchange: (e) => { d[co] = e.target.value === typ ? { typ, razy: 2 } : { typ: e.target.value }; rysuj(null, { opis: `zmieniono ${etykieta}` }); },
+      }, el('option', { value: 'sygnal' }, 'według sygnału'), el('option', { value: typ }, mnoznik), bezMnoznika.map(([v, n]) => el('option', { value: v }, n)))),
+      x.typ !== typ ? null : pole('Mnożnik', liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, x.razy, (v) => { x.razy = v; }, { id: `${co}-razy`, nazwa: `mnożnik ${etykieta}`, droga: `${co}.razy` })));
   }
 
   function wersje() {
@@ -363,9 +402,10 @@ export async function pokaz(miejsce, [wybrana], ctx) {
           el('div', { class: 'rzad od-gory' },
             pole('Liczba świec', liczbaPole({ min: 1, maks: 500, krok: 1 }, d.waznosc.swiece, (x) => { d.waznosc.swiece = x; }, { id: 'waznosc-swiece', nazwa: 'liczba świec ważności', droga: 'waznosc.swiece' })),
             pole('Interwał świec', interwaly('waznosc-interwal', d.waznosc.interwal, (x) => { d.waznosc.interwal = x; }, 'waznosc.interwal')))),
-        godziny(),
+        godziny(), dni(),
         el('fieldset', {}, el('legend', {}, 'Stop loss i take profit'),
-          el('div', { class: 'rzad od-gory' }, poziom('sl', 'SL', 'atr', 'mnożnik × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'mnożnik × ryzyko')))),
+          el('div', { class: 'rzad od-gory' }, poziom('sl', 'SL', 'atr', 'mnożnik × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'mnożnik × ryzyko', [['kontekst', 'brak: wyjście, gdy kontekst się kończy']]))),
+        trzymanie()),
       el('div', { class: 'blok' }, edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, maks: katalog.limity?.warianty ?? 19 })),
     ];
   }

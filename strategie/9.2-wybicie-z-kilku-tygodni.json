@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "9.2 Wybicie z kilku tygodni",
+  "uzasadnienie": "Wyjście ceny poza zakres z wielu tygodni ma zapowiadać długi ruch. Większość wybić zawodzi, a zarabiać ma niewiele długich ruchów, dlatego nie ma stałego TP.",
+  "kontekst": [
+    {"klocek": "trend", "interwal": "D", "ustawienia": {"szybka": 50, "wolna": 200}}
+  ],
+  "sygnal": {"klocek": "donchian", "interwal": "H4", "ustawienia": {"kanal": 120, "sl_atr": 5, "kanal_wyjscia": 60}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "trzymanie": {"dni": 60, "weekend": true},
+  "warianty": [
+    {"sygnal.ustawienia.kanal": 330, "sygnal.ustawienia.kanal_wyjscia": 120},
+    {"kontekst.0.ustawienia.szybka": 20, "kontekst.0.ustawienia.wolna": 100},
+    {"sygnal.ustawienia.kanal_wyjscia": 120}
+  ]
+}

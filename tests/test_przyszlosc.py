@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pomoc import bladzenie
+from pomoc import bladzenie, z_sasiadami
 
 from tester import czas
 from tester.czas import z_ny
@@ -26,6 +26,11 @@ def dane():
     return bladzenie(OD, 700, 5, krok=0.0002)
 
 
+@pytest.fixture(scope="module")
+def dane_par(dane):
+    return z_sasiadami(dane, lambda para, i: bladzenie(OD, 700, 6 + i, para, krok=0.0002))
+
+
 SREDNIE = next(p for p in STRATEGIE if p.name.startswith("5.4"))
 
 
@@ -34,13 +39,17 @@ def strategia(plik=SREDNIE):
 
 
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
-def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, plik):
+def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, dane_par, plik):
     s = strategia(plik)
-    pelny = policz_pare(s, dane, Koszty()).transakcje
+    dane = dane_par if s.obok else dane
+    # The guard has its own, denser test below.
+    pelny = policz_pare(s, dane, Koszty(), straznik=False).transakcje
     for dzien in (380, 520, 655):
         t = OD + dzien * 86400 + 4567 * 60
-        uciety = policz_pare(s, dane.do(t), Koszty()).transakcje
-        zamkniete = pelny.wyjscie_t + 60 <= t
+        uciety = policz_pare(s, dane.do(t), Koszty(), straznik=False).transakcje
+        # Near the end of data a strategy that holds for weeks opens nothing.
+        zdazy = t - s.trzymanie.sekundy - 86400 if s.trzymanie.weekend else t
+        zamkniete = (pelny.wyjscie_t + 60 <= t) & (pelny.wejscie_t < zdazy)
         assert len(uciety) == zamkniete.sum()
         for k, v in uciety.kolumny().items():
             if k != "zlecenie":  # numbering may shift, trades may not
@@ -48,8 +57,9 @@ def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, plik):
 
 
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
-def test_uczciwa_strategia_przechodzi_gesta_kontrole(dane, plik):
+def test_uczciwa_strategia_przechodzi_gesta_kontrole(dane, dane_par, plik):
     s = strategia(plik)
+    dane = dane_par if s.obok else dane
     sprawdz(budowniczy(s), dane, zbuduj(s, Rynek(dane)), ile=30, gesto=100, ziarno=1)
 
 

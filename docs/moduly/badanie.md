@@ -19,20 +19,30 @@ Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, go
 - Minuta pochodzi z całego okresu testu, a nie z okolic transakcji. Tuż przed sygnałem cena robi ruch, który ten sygnał wywołuje, więc bliskie losowania zarabiałyby na wiedzy z przyszłości.
 - Gdy trafiona minuta jest niedozwolona (weekend, SL kroczący już za ceną, warunek wyjścia spełniony), brana jest pierwsza dozwolona minuta tej godziny **później**. Najbliższa wymagałaby wiedzy, kiedy warunek się skończy.
 - Wyjście na sygnał działa na losowej transakcji tak samo jak na prawdziwej.
-- Strategia, która jest samą godziną, dostaje losowe strategie o innych godzinach. Godzina jest wspólna dla wszystkich par i transakcji jednej losowej strategii. Pozycja bez godziny wyjścia może zacząć się o każdej porze doby. Średnie porównywane są po podzieleniu przez swój błąd (T37).
+- Strategia, która jest samą godziną, dostaje losowe strategie o innych godzinach. Godzina jest wspólna dla wszystkich par i transakcji jednej losowej strategii. Pozycja bez godziny wyjścia może zacząć się o każdej porze doby. Zostaje ta sama doba rynku, więc przy wybranych dniach poniedziałek może zacząć się też w niedzielę wieczorem. Średnie porównywane są po podzieleniu przez swój błąd (T37).
 - Porównanie do werdyktu nie patrzy na kontekst, tak jak mówi zlecenie. Dopiero przy liczeniu wkładu sygnału losowane są tylko minuty, w których kontekst był spełniony. Dla poziomów (wsparcie, opór, Fibo) kontekst oznacza „cena jest w strefie”, a wejście pada zwykle już po odbiciu, więc losowe wejścia stoją bliżej poziomu niż prawdziwe. Raport o tym mówi.
+
+## Strategie, które trzymają pozycję przez weekend
+- Przerwa przed oknem testu rośnie o tyle, o ile najdłuższa transakcja przekracza 5 dni (`badanie.przerwa`).
+- Bootstrap losuje serie tygodni o średniej długości równej podwojonemu czasowi trzymania (`pracownik.tygodni_razem`), a losowe strategie przesuwają całe bloki tylu tygodni. Przy pojedynczych tygodniach przedział byłby za wąski, bo sąsiednie transakcje dzielą ten sam ruch. Drugi przedział powstaje z serii po 4 tygodnie i liczy się ostrożniejszy (T62).
+- Gdy pozycję kończy kontekst, losowa transakcja trwa tyle, ile planowo trwałaby prawdziwa, i kontekstu nie czyta (`na_czas`).
+
+## Kolejne rundy
+`tester badanie --runda N` bierze zakres z `strategie/runda-N.json`, zasady z `docs/runda-N.md`, a wyniki zapisuje w `runda-N/`. `wczesniej` to liczba strategii z poprzednich badań; w poprawce Holma każda ma p = 1. Sejf jest dla rund zamknięty w kodzie.
 
 ## Wkład klocka
 Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych samych wylosowanych tygodniach, osobno z kosztami i bez nich.
-- „Poprawia tylko przez mniejszy koszt w R” znaczy, że bez kosztów różnicy nie widać: klocek odsuwa SL, więc ten sam spread jest mniejszą częścią ryzyka.
+- „Poprawia wynik, ale bez kosztów różnica nie jest pewna” znaczy, że część poprawy może pochodzić z samego kosztu: klocek odsuwa SL, więc ten sam spread jest mniejszą częścią ryzyka.
 - Bez sygnału jego rolę przejmuje potwierdzenie z najwyższego interwału. Gdy potwierdzeń nie ma, sygnał zastępują losowe chwile, w których kontekst był spełniony.
 - Klocek, który bez sygnału traci punkt odniesienia, podaje w `Klocek.bez_sygnalu`, czym go zastąpić (Fibo mierzone od harmonicznej wraca do zwykłego odbicia).
 
 ## Kalibracja
-`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Próba z `--zepsuta` musi mieć tyle samo zestawów co próba na szumie: to podglądanie zawyża średni wynik tylko o ok. 0,01R i na 24 zestawach pozostaje niezauważone. Przeciek mniejszy niż ok. 0,005R nie zostanie wykryty także na 200 zestawach. Jedna ze strategii kalibracji jest samą godziną, bo jej porównanie z losowymi liczy się inaczej. `--wklad` sprawdza dodatkowo, jak często klocek na szumie „poprawia” albo „pogarsza” wynik. Zmiana w tych plikach wymaga powtórzenia kalibracji.
+`tester kalibracja` puszcza całe badanie na szumie, z `--przewaga` na szumie z dodanymi trendami, a z `--zepsuta` psuje badanie celowo: wybór wariantu widzi okno, na którym jest oceniany. Sprawdza trzy rzeczy: jak często werdykt „Obiecująca” pojawia się bez powodu, czy dodana przewaga zostaje znaleziona i czy sama kontrola potrafi nie przejść. Próba z `--zepsuta` musi mieć tyle samo zestawów co próba na szumie: to podglądanie zawyża średni wynik tylko o ok. 0,01R i na 24 zestawach pozostaje niezauważone. Przeciek mniejszy niż ok. 0,005R nie zostanie wykryty także na 200 zestawach. `--runda N` puszcza zamiast tego całe badanie rundy: jej strategie, pary i lata. Każda strategia ma wtedy też osobny próg, bo zbyt łatwe porównanie w jednej ginęłoby w średniej wszystkich. Jedna ze strategii zwykłej kalibracji jest samą godziną, bo jej porównanie z losowymi liczy się inaczej. `--wklad` sprawdza dodatkowo, jak często klocek na szumie „poprawia” albo „pogarsza” wynik. Zmiana w tych plikach wymaga powtórzenia kalibracji.
 
 ## Liczby obok werdyktu
 `seriami` (przedział, p i p po poprawce przy losowaniu serii tygodni, `dlugosc` serii), `na_granicy` (inne losowanie mogłoby zmienić werdykt i nic innego nie stoi na przeszkodzie), `sciagniete`, `wykrywalna`, `prog_przerwania` (spadek w ciągu roku liczony od początku roku), `szansa_w_sejfie`. Żadna nie zmienia werdyktu (T36, T46, T50, T51).
+
+Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane rok po roku. Dlatego pod opisem jest zdanie, które wersje dały wynik. „Kiedy przestać” jest tylko przy strategii z przewagą.
 
 ## Pułapki
 - Moneta z T42 rozstrzyga przed potwierdzeniami. Po nich wiedziałaby, która strona zostanie potwierdzona.

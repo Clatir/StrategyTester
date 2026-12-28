@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "nazwa": "10.2 Wybicie, gdy ciągną obie waluty",
+  "uzasadnienie": "Wybicie, za którym stoją obie waluty, ma iść dalej częściej niż wybicie z powodu jednej z nich.",
+  "kontekst": [
+    {
+      "klocek": "sila_walut",
+      "interwal": "D",
+      "ustawienia": {
+        "krotki": 5,
+        "sredni": 21,
+        "dlugi": 63,
+        "zgodnosc": "sredni"
+      }
+    }
+  ],
+  "sygnal": {
+    "klocek": "donchian",
+    "interwal": "H4",
+    "ustawienia": {
+      "kanal": 30,
+      "kanal_wyjscia": 30,
+      "sl_atr": 3
+    }
+  },
+  "potwierdzenie": [],
+  "waznosc": {
+    "swiece": 1,
+    "interwal": "H1"
+  },
+  "godziny": [],
+  "sl": {
+    "typ": "sygnal"
+  },
+  "tp": {
+    "typ": "sygnal"
+  },
+  "trzymanie": {
+    "dni": 20,
+    "weekend": true
+  },
+  "warianty": [
+    {
+      "kontekst.0.ustawienia.zgodnosc": "wszystkie"
+    },
+    {
+      "sygnal.ustawienia.kanal": 60
+    },
+    {
+      "tp": {
+        "typ": "r",
+        "razy": 3
+      }
+    }
+  ]
+}

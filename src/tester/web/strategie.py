@@ -73,11 +73,11 @@ def _sprawdz_warianty(d: dict, zmiany: object) -> None:
         raise ZlePole("Warianty mają zły zapis. Ułóż je jeszcze raz w edytorze.", "definicja.warianty")
 
 
-_SCIEZKA = r"(sygnal|(kontekst|potwierdzenie)\.\d{1,3})\.(ustawienia\.\w+|interwal|klocek)|waznosc\.(swiece|interwal)|godziny|sl|tp|kontekst|sygnal|potwierdzenie"
+_SCIEZKA = r"(sygnal|(kontekst|potwierdzenie)\.\d{1,3})\.(ustawienia\.\w+|interwal|klocek)|waznosc\.(swiece|interwal)|godziny|dni|sl|tp|kontekst|sygnal|potwierdzenie"
 _POCZATKI = (
     ("Podaj nazwę", "nazwa"), ("Kontekst", "kontekst"), ("Sygnał", "sygnal"), ("Potwierdzenie", "potwierdzenie"),
     ("To potwierdzenie", "potwierdzenie"), ("SL", "sl"), ("TP", "tp"), ("Podaj ważność", "waznosc"), ("Ważność", "waznosc"),
-    ("Godzin", "godziny"), ("Warunki muszą", "kontekst"),
+    ("Trzymanie", "trzymanie"), ("Godzin", "godziny"), ("Dni wejścia", "dni"), ("Warunki muszą", "kontekst"),
 )  # fmt: skip
 
 
@@ -112,7 +112,14 @@ def id_z_nazwy(nazwa: str) -> str:
 
 
 def _pliki(folder: Path) -> dict[str, Path]:
-    return {p.stem: p for p in sorted(folder.glob("*.json"))}
+    # 10.1 comes after 9.8, not before 5.1.
+    kolejno = sorted(
+        folder.glob("*.json"),
+        key=lambda p: [
+            (not x.isdigit(), int(x) if x.isdigit() else x) for x in re.split(r"(\d+)", p.stem) if x
+        ],
+    )
+    return {p.stem: p for p in kolejno}
 
 
 def _gdzie(id_: object, folder: Path) -> Path:
@@ -150,7 +157,11 @@ def folder() -> Path:
 
 
 def _wbudowane() -> dict[str, Path]:
-    return {id_z_nazwy(p.stem): p for p in sorted(sciezki.wbudowane().glob("*.json")) if p.name != "badanie.json"}  # fmt: skip
+    # The same folder holds the lists of what each study covers.
+    pliki_ = [
+        p for p in sorted(sciezki.wbudowane().glob("*.json")) if not re.match(r"badanie|runda-\d", p.name)
+    ]
+    return {id_z_nazwy(p.stem): p for p in pliki_}
 
 
 def _doloz_nowe(f: Path) -> None:

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "9.5 Wymiatanie swingu H4 i zmiana struktury na H1",
+  "uzasadnienie": "Zebranie SL za ostatnim swingiem z H4 i zmiana struktury na H1 mają zaczynać ruch na wiele dni. SL jest dalszy niż w wersji na jeden dzień, więc koszt jest mniejszą częścią ryzyka.",
+  "kontekst": [
+    {"klocek": "wymiatanie", "interwal": "H4", "ustawienia": {"zrodlo": "swing", "poziom_z": "H4", "aktywne": 72, "maks_gl": 1, "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "struktura", "interwal": "H1", "ustawienia": {"rodzaj": "mss", "wejscie": "luka", "cel": "plynnosc", "min_rr": 2, "min_sl": 20}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 12, "interwal": "H1"},
+  "godziny": [],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "trzymanie": {"dni": 20, "weekend": true},
+  "warianty": [
+    {"sygnal.ustawienia.wejscie": "srodek"},
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
+    {"sygnal.ustawienia.min_rr": 3}
+  ]
+}

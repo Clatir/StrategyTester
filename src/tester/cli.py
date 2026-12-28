@@ -102,13 +102,16 @@ def kalibracja(a: argparse.Namespace) -> int:
     tryb = "zepsuta" if a.zepsuta else "przewaga" if a.przewaga else "szum"
     z_kosztami = not (a.bez_kosztow or a.zepsuta)
     tryb += ("" if z_kosztami else "_bez_kosztow") + ("_wklad" if a.wklad else "")
+    tryb += f"_runda{a.runda}" if a.runda else ""
 
     def postep(i: int, n: int) -> None:
         if i % 10 == 0 or i == n:
             print(f"{i}/{n}", flush=True)
 
     plik = sciezki.wyniki() / "kalibracja" / f"{tryb}.jsonl"
-    w = policz(a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta, a.wklad)
+    w = policz(
+        a.zestawy, a.przewaga, z_kosztami, plik, a.procesy or None, postep, a.zepsuta, a.wklad, a.runda
+    )
     _zapisz(f"kalibracja/{tryb}.json", json.dumps(w, ensure_ascii=False, indent=1))
     print(json.dumps(w, ensure_ascii=False, indent=1))
     print(f"Dane syntetyczne. Zestawy z werdyktem „Obiecująca”: {w['z_obiecujaca']:.1%} z {w['zestawy']}.")
@@ -123,12 +126,11 @@ KROCEJ = {"ile": 4, "gesto": 8}  # for versions made only of blocks that passed 
 
 def _bez_wiedzy(p: Protokol, para: str, definicje: list[dict], ile_kontroli: dict[str, int]) -> None:
     """The check that `przebieg.policz_pare` does before each result, without the result."""
-    from . import protokol
     from .przyszlosc import sprawdz
     from .strategia import Rynek, budowniczy, wczytaj, zbuduj
 
     u = p.ustawienia
-    m1 = protokol.Prawdziwe(sciezki.dane(), u.zakres.od, u.zakres.do)(para).do(u.zakres.do)
+    m1 = p.ceny()(para).do(u.zakres.do)
     rynek = Rynek(m1)
     for d in definicje:
         s = wczytaj(d, ablacja=True)
@@ -166,7 +168,7 @@ def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
     from . import protokol
     from .wersja import wersja_metody
 
-    ceny = protokol.Prawdziwe(sciezki.dane(), p.ustawienia.zakres.od, p.ustawienia.zakres.do)
+    ceny = p.ceny()
     zapis = json.loads(plik.read_text(encoding="utf-8")) if plik.exists() else {}
     if zapis.get("metoda") != wersja_metody():
         zapis = {"metoda": wersja_metody(), "pary": {}}
@@ -200,13 +202,12 @@ def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
 
 def _sprawdzone(p: Protokol, plik: Path) -> bool:
     """Did the guard already pass everything here, with this very method and on these very candles?"""
-    from . import protokol
     from .wersja import wersja_metody
 
     if not plik.exists():
         return False
     zapis = json.loads(plik.read_text(encoding="utf-8"))
-    ceny = protokol.Prawdziwe(sciezki.dane(), p.ustawienia.zakres.od, p.ustawienia.zakres.do)
+    ceny = p.ceny()
     wszystkie = set().union(*_do_sprawdzenia(p))
     return zapis["metoda"] == wersja_metody() and all(
         (x := zapis["pary"].get(para))
@@ -223,12 +224,16 @@ def badanie(a: argparse.Namespace) -> int:
     from .wersja import wersja_metody
 
     repo = Path(a.repo)
-    p = protokol.wczytaj(repo / "strategie")
-    folder = sciezki.wyniki() / "badanie"
+    # A later round is a study of its own: other strategies, other rules on paper, its own results.
+    if a.runda and (a.zamroz or a.sejf):
+        raise SejfZamkniety("Sejf jest tylko dla strategii z pierwszego badania.")
+    nazwa = f"runda-{a.runda}" if a.runda else "badanie"
+    p = protokol.wczytaj(repo / "strategie", f"{nazwa}.json")
+    folder = sciezki.wyniki() / nazwa
     if a.straznik:
         with pula(a.procesy or None) as procesy:
             return _straznik(p, folder / "straznik.json", procesy)
-    dokument = repo / "docs/protokol.md"
+    dokument = repo / (f"docs/{nazwa}.md" if a.runda else "docs/protokol.md")
     p.pilnuj(dokument)
     if wersja_metody() not in dokument.read_text(encoding="utf-8"):
         # Otherwise a block could be corrected after the results are seen, with the same rules on paper.
@@ -254,7 +259,7 @@ def badanie(a: argparse.Namespace) -> int:
                     if x.exists():
                         protokol.zapisz(obok / x.name, x.read_text(encoding="utf-8"))
         protokol.zapisz(plik, json.dumps(w, ensure_ascii=False, allow_nan=False))
-        protokol.zapisz(folder / "raport.html", raport_badania.html(w))
+        protokol.zapisz(folder / "raport.html", raport_badania.html(w, a.runda))
         for x in w["strategie"]:
             protokol.zapisz(
                 folder / "transakcje" / f"{x['nazwa'].split()[0]}.csv", protokol.csv(x["transakcje"])
@@ -340,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         "--zepsuta", action="store_true", help="wybór wariantu widzi okno testu; to musi zostać wykryte"
     )
     x.add_argument("--wklad", action="store_true", help="sprawdź też ocenę wkładu klocków, dużo wolniej")
+    x.add_argument("--runda", type=int, default=0, help="całe badanie tej rundy zamiast zwykłego zestawu")
     x.add_argument("--procesy", type=int, default=0, help="0: tyle, ile rdzeni")
     x.set_defaults(f=kalibracja)
     x = pod.add_parser("badanie", help="całe badanie według zamrożonego protokołu")
@@ -350,6 +356,9 @@ def main(argv: list[str] | None = None) -> int:
         "--straznik",
         action="store_true",
         help="sprawdź tylko, czy żadna strategia nie czyta przyszłości; bez wyników, można przed badaniem",
+    )
+    x.add_argument(
+        "--runda", type=int, help="późniejsza runda pomysłów: strategie/runda-N.json i docs/runda-N.md"
     )
     x.add_argument("--zamroz", action="store_true", help="zamroź ostateczne wersje strategii obiecujących")
     x.add_argument("--sejf", action="store_true", help="otwórz sejf, jeden raz, dla strategii obiecujących")

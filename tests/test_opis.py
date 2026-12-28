@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from pomoc import bladzenie
+from pomoc import bladzenie, z_sasiadami
 
 from tester import sciezki
 from tester.czas import z_ny
@@ -16,7 +16,8 @@ SYGNALY = [k for k in REJESTR.values() if "sygnal" in k.role]
 
 @pytest.fixture(scope="module")
 def rynek():
-    return Rynek(bladzenie(z_ny("2020-01-05 17:00"), 60, 4))
+    od = z_ny("2020-01-05 17:00")
+    return Rynek(z_sasiadami(bladzenie(od, 60, 4), lambda para, i: bladzenie(od, 60, 5 + i, para)))
 
 
 def definicja(klocek, tp, **ustawienia):
@@ -51,6 +52,5 @@ def test_sygnaly_z_za_bliskim_sl_sa_policzone_i_opisane(klocek, rynek):
 
 
 def test_kazda_gotowa_strategia_ma_opis_bez_nawiasow_z_kodu():
-    for p in sciezki.wbudowane().glob("*.json"):
-        if p.name != "badanie.json":
-            assert "{" not in opisz(wczytaj(json.loads(p.read_text(encoding="utf-8"))))
+    for p in sciezki.wbudowane().glob("[0-9]*.json"):
+        assert "{" not in opisz(wczytaj(json.loads(p.read_text(encoding="utf-8"))))

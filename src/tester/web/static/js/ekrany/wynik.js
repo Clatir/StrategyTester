@@ -1,6 +1,6 @@
 import { pobierz, wyslij, wyslijPlik } from '../api.js';
 import { el, wymien, potwierdz, laduje, pole, bladPola, wybor, raz, ogloś } from '../dom.js';
-import { liczba, r, okres, chwila, transakcji, prob, dzien, odmien, naLiczbe, doPola, procent, przedzial } from '../format.js';
+import { liczba, r, okres, chwila, transakcji, prob, dzien, odmien, naLiczbe, doPola, procent, przedzial, DNI_WEJSCIA } from '../format.js';
 import { krzywe, slupki, przedzialObraz, osPrzedzialu, zakresOsi, liniaSpreadow } from '../wykresy.js';
 import { MIARY, WERDYKTY, znak, opisDanych, miara, zMiary } from '../miary.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
@@ -152,7 +152,7 @@ function zdanieWerdyktu(s) {
 function miary(s, w) {
   const z = (k, klasa) => zMiary(MIARY[k], s, w, klasa);
   return [
-    el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), s.prog_przerwania ? z('stop') : null, z('losowe'), z('trafnosc', 'mniejsza'),
+    el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), s.prog_przerwania && ['Obiecująca', 'Potwierdzona w sejfie'].includes(s.werdykt) ? z('stop') : null, z('losowe'), z('trafnosc', 'mniejsza'),
       s.serie ? [z('straty', 'mniejsza'), z('czekanie', 'mniejsza'), z('tempo', 'mniejsza'), Number.isFinite(s.serie.naraz) ? z('naraz', 'mniejsza') : null] : null),
     ostrozniej(s),
     naProcenty(s),
@@ -315,10 +315,21 @@ function czegoNieWidac(s) {
   return el('p', { class: 'cichy', id: 'wykrywalna' }, `Test tej wielkości wykrywa zwykle przewagę od ${liczba(x, 2)} R na transakcję; mniejsza mogła pozostać niezauważona.`);
 }
 
+/** The rules above are always those of the base version, while other ones could have played the test. */
+function grajace(s) {
+  const okna = s.okna.filter((o) => o.n);
+  if (okna.every((o) => o.wariant === 0)) return null;
+  const wersje = new Map();
+  okna.forEach((o) => wersje.set(o.wariant, [...(wersje.get(o.wariant) ?? []), o]));
+  const lista = [...wersje].map(([v, x]) => ({ v, x, ile: x.reduce((a, o) => a + o.n, 0) })).sort((a, b) => b.ile - a.ile);
+  return el('div', { id: 'grajace' }, el('p', {}, 'To zasady wersji podstawowej. Na każdy okres program wybierał wersję najlepszą wcześniej. W teście grała:'),
+    el('ul', {}, lista.map(({ v, x, ile }) => el('li', {}, `${v === 0 ? 'wersja podstawowa' : `wersja ze zmianą: ${x[0].opis}`} (okna: ${x.length} z ${s.okna.length}, transakcje: ${liczba(ile)})`))));
+}
+
 function koszty(s) {
   const k = s.koszty;
   const prog = k.prog_spreadu;
-  const proguTekst = !prog ? '–' : prog.razy === 0 ? 'traci nawet bez spreadu' : prog.wiecej ? `zarabia jeszcze przy × ${liczba(prog.razy, 0, 1)}` : `× ${liczba(prog.razy, 0, 2)} założonego`;
+  const proguTekst = !prog ? '–' : prog.razy === 0 ? `traci nawet bez spreadu${k.bez > 0 ? ', bo zostają poślizg i swap' : ''}` : prog.wiecej ? `zarabia jeszcze przy × ${liczba(prog.razy, 0, 1)}` : `× ${liczba(prog.razy, 0, 2)} założonego`;
   const sr = k.srednio_w_r;
   return [
     el('dl', { class: 'miary bez-linii' },
@@ -369,6 +380,7 @@ function zalozenia(w, s) {
       poz('Ceny ze świec M1', k.wykres === 'mid' ? 'środek widełek (mid)' : 'bid'),
       poz('SL i TP w jednej świecy M1', 'liczone jako strata'),
       poz('Godziny wejścia (NY)', g.length ? g.map((x) => x.join('–')).join(' i ') : 'cała doba'),
+      poz('Dni wejścia (NY)', s.definicja.dni ? DNI_WEJSCIA.filter(([kod]) => s.definicja.dni.includes(kod)).map(([, n]) => n.toLowerCase()).join(', ') : 'wszystkie'),
       poz('Koniec pozycji', 'najpóźniej piątek 16:00 NY'),
       poz('Policzono', `${chwila(w.kiedy)}, ziarno ${w.ziarno}, wersja zasad ${w.kod}`)),
     el('p', { class: 'maly cichy' }, 'Koszty to założenia, a nie dane brokera. Wynik z przeszłości niczego nie obiecuje.'));
@@ -391,6 +403,7 @@ function zmianyWariantu(baza, w) {
   }
   for (const k of ['swiece', 'interwal']) if (w.waznosc[k] !== baza.waznosc[k]) z[`waznosc.${k}`] = w.waznosc[k];
   for (const k of ['godziny', 'sl', 'tp']) if (slad(w[k]) !== slad(baza[k])) z[k] = w[k];
+  if (slad(w.dni) !== slad(baza.dni)) z.dni = w.dni || [];
   return z;
 }
 
@@ -471,7 +484,7 @@ async function jeden(miejsce, id, nr, ctx) {
         el('p', { class: 'cichy', id: 'ile' }, `${transakcji(s.n)} · ${prob(w.proby)} w liczniku w chwili testu · ${opisDanych(w.dane)}`),
         zmienioneZasady ? el('p', { class: 'maly', id: 'stare-zasady' }, 'Policzone wcześniejszą wersją zasad. Ten sam test w tej wersji może dać inne liczby.') : null,
         miary(s, w),
-        el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis))),
+        el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis), grajace(s))),
       el('div', { class: 'przyciski dalej' },
         el('button', { type: 'button', id: 'do-edytora', onclick: doEdytora }, 'Otwórz w edytorze'),
         el('button', { type: 'button', id: 'powtorz', disabled: !powtorka, 'aria-describedby': powtorka ? null : 'powod-powtorki', onclick: jeszczeRaz }, 'Powtórz z tymi ustawieniami'),
@@ -515,7 +528,7 @@ async function jeden(miejsce, id, nr, ctx) {
         el('button', { type: 'button', class: 'maly', id: 'do-listy', onclick: () => { const x = document.getElementById('transakcje'); x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); } }, 'Pokaż listę'),
         el('button', { type: 'button', class: 'maly', id: 'wszystkie-transakcje', onclick: () => { lista.wyczysc(); ogloś('Lista pokazuje znowu wszystkie transakcje.'); } }, 'Pokaż wszystkie transakcje')] : null);
     };
-    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, godziny: s.definicja.godziny, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
+    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, godziny: s.definicja.godziny, dni: s.definicja.dni, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
     wymien(transakcjeMiejsce, lista.wezel);
     if (!lista.filtr) return;
     podzielone = podzial(s, lista);

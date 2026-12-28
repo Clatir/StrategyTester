@@ -76,3 +76,13 @@ def test_ohlc_i_numery_tygodnia():
         np.array([z_ny("2024-05-10 16:59"), z_ny("2024-05-12 17:00"), z_ny("2024-05-17 16:59")])
     )
     assert a[0] + 1 == a[1] == a[2]
+
+
+def test_szybki_zegar_jest_taki_sam_jak_zwykly():
+    """Long tables are read by compiled code, short ones by numpy; both must show the same clock."""
+    t = np.arange(czas.z_utc("2012-02-01"), czas.z_utc("2013-12-01"), 1740)
+    assert len(t) > czas.DUZO
+    for x in (t, np.random.default_rng(1).permutation(t)):
+        for strefa in ("America/New_York", "Europe/London", "Asia/Tokyo"):
+            krotkie = np.concatenate([czas.lokalny(k, strefa) for k in np.array_split(x, 9)])
+            assert np.array_equal(czas.lokalny(x, strefa), krotkie)

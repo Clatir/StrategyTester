@@ -26,6 +26,7 @@ from ..bledy import BladUzytkownika
 from ..dane.magazyn import Magazyn
 from ..dane.maskowanie import zamaskuj
 from ..klocki import REJESTR
+from ..obok import z_obok
 from ..przebieg import Zakres
 from ..sejf import SejfZamkniety
 from ..silnik import Koszty
@@ -392,7 +393,8 @@ def utworz(
             if not otwarty:
                 pr.postep("Sprawdzam, czy ceny są te same co w teście", 0.05)
                 z = p.ustawienia.zakres
-                protokol.pilnuj_swiec(z, w, testy.zrodlo(z.od, z.do, probny=False))
+                zr = z_obok(testy.zrodlo(z.od, z.do, probny=False), (d for b in p.badane for d in b.warianty))
+                protokol.pilnuj_swiec(z, w, zr)
                 protokol.zamroz(p, w)
             pr.postep("Otwieram sejf", 0.1)
             folder = sciezki.wyniki() / "czesciowe" / f"sejf-{id_}"

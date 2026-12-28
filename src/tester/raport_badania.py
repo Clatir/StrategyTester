@@ -17,8 +17,8 @@ from .klocki import REJESTR
 OCENY_KLOCKOW = (
     "poprawia wynik",
     "pogarsza wynik",
-    "poprawia tylko przez mniejszy koszt w R",
-    "pogarsza tylko przez większy koszt w R",
+    f"poprawia wynik, {ocena.NIEPEWNE}",
+    f"pogarsza wynik, {ocena.NIEPEWNE}",
     "bez wyraźnego wpływu",
     "tylko zmniejsza liczbę transakcji",
 )
@@ -118,8 +118,8 @@ def _krzywa(s: dict) -> str:
     k = np.r_[0.0, np.cumsum([t["r"] for t in s["transakcje"]])]
     if len(k) < 3:
         return ""
-    k = k[np.unique(np.linspace(0, len(k) - 1, min(len(k), 600)).astype(int))]
     lo, hi = float(k.min()), float(k.max())
+    k = k[np.unique(np.linspace(0, len(k) - 1, min(len(k), 600)).astype(int))]
     y = 98 - 96 * (k - lo) / (hi - lo or 1)
     punkty = " L".join(f"{i * 1000 / (len(k) - 1):.1f} {v:.2f}" for i, v in enumerate(y))
     zero = 98 - 96 * (0 - lo) / (hi - lo or 1)
@@ -171,13 +171,33 @@ def _klocki(strategie: list[dict]) -> str:
         "Klocek, który poprawia wynik, może być w strategii, która nadal traci. Szczegóły są przy strategiach.</p>"
     )
     wiersze = [
-        [nazwa[k], *(c[o] or "" for o in kolumny), "; ".join(f"{o}: {', '.join(x)}" for o, x in gdzie.get(k, {}).items())]
+        [nazwa[k], *(c[o] or "" for o in kolumny), *(["; ".join(f"{o}: {', '.join(x)}" for o, x in gdzie.get(k, {}).items())] if gdzie else [])]
         for k, c in sorted(oceny.items(), key=lambda x: nazwa[x[0]])
     ]  # fmt: skip
     return (
         "<h2>Co wnosi każdy klocek</h2>"
         + wstep
-        + _tabela(["Klocek", *kolumny, "Gdzie"], wiersze, (len(kolumny) + 1,))
+        + _tabela(["Klocek", *kolumny, *(["Gdzie"] if gdzie else [])], wiersze, (len(kolumny) + 1,))
+    )
+
+
+def _grajace(s: dict) -> str:
+    """Which versions gave the result. The description above it is always of the base one."""
+    okna = [x for x in s["okna"] if x["n"]]
+    if all(x["wariant"] == 0 for x in okna):
+        return ""
+    wersje: dict[int, list[dict]] = {}
+    for x in okna:
+        wersje.setdefault(x["wariant"], []).append(x)
+    ile = {v: sum(x["n"] for x in o) for v, o in wersje.items()}
+    opisy = [
+        ("wersja z opisu" if v == 0 else f"wersja ze zmianą: {wersje[v][0]['opis']}")
+        + f" (okna: {len(wersje[v])} z {len(s['okna'])}, transakcje: {ile[v]})"
+        for v in sorted(wersje, key=lambda v: -ile[v])
+    ]
+    return (
+        '<p class="uwaga"><strong>To opis wersji podstawowej.</strong> Na każdy rok program wybierał wersję najlepszą '
+        f"w latach poprzednich. W teście grała: {escape('; '.join(opisy))}.</p>"
     )
 
 
@@ -185,7 +205,7 @@ def _strategia(s: dict) -> str:
     p, k, o = s["przedzial"], s["koszty"], s.get("odpornosc") or {}
     cz = [
         f"<details><summary><strong>{escape(s['nazwa'])}</strong> {escape(s['werdykt'])}, {r(s['srednia'])}</summary>",
-        f"<p>{escape(s['opis'])}</p>", f'<p class="cichy">Dlaczego może działać: {escape(s["definicja"].get("uzasadnienie", ""))}</p>',
+        f"<p>{escape(s['opis'])}</p>", _grajace(s), f'<p class="cichy">Dlaczego może działać: {escape(s["definicja"].get("uzasadnienie", ""))}</p>',
     ]  # fmt: skip
     if s["powody"]:
         cz.append(f"<p><strong>Dlaczego taki werdykt:</strong> {escape('; '.join(s['powody']))}.</p>")
@@ -202,7 +222,7 @@ def _strategia(s: dict) -> str:
         zdania.append(
             f"Największe obsunięcie w historii: {_u(s['obsuniecie'])}R. Przy innej kolejności tygodni w 95 na 100 przypadków nie przekracza {_u(m['p95'])}R."
         )
-    if s.get("prog_przerwania"):
+    if s.get("prog_przerwania") and s["werdykt"] in (ocena.OBIECUJACA, ocena.POTWIERDZONA):
         zdania.append(
             f"Kiedy przestać: spadek większy niż {_u(s['prog_przerwania'])}R w ciągu roku, liczony od początku tego roku, zdarza się tej strategii raz na 20 lat. Po takim spadku sprawdź ją od nowa."
         )
@@ -226,7 +246,7 @@ def _strategia(s: dict) -> str:
         )
     if s["losowe"]["lepsza_od"] is not None:
         zdania.append(
-            f"Lepsza od {_u(s['losowe']['lepsza_od'])}% losowych strategii, które dały średnio {r(s['losowe']['srednia'])}."
+            f"Lepsza od {_u(s['losowe']['lepsza_od'])}% losowych strategii, które dały średnio {r(s['losowe']['srednia'])} po kosztach."
         )
     if "bez" in k:
         zdania.append(
@@ -234,7 +254,7 @@ def _strategia(s: dict) -> str:
         )
     if y := k.get("prog_spreadu"):
         zdania.append(
-            "Ta strategia traci nawet bez spreadu."
+            "Ta strategia traci nawet bez spreadu" + (", bo zostają poślizg i swap." if (k.get("bez") or 0) > 0 else ".")
             if y["razy"] == 0 else f"Strategia zarabia jeszcze przy spreadzie {_u(y['razy'])} razy większym od założonego."
             if y["wiecej"] else f"Strategia przestaje zarabiać przy spreadzie {_u(y['razy'], 2)} raza większym od założonego."
             if y["razy"] > 1 else f"Strategia przestaje zarabiać już przy {_u(y['razy'], 2)} założonego spreadu."
@@ -293,8 +313,11 @@ def _strategia(s: dict) -> str:
     return "".join(cz) + "</details>"
 
 
-def html(w: dict) -> str:
+def html(w: dict, runda: int = 0) -> str:
+    """`runda`: a later study on years already seen, so a good verdict makes only a candidate."""
     s = w["strategie"]
+    if runda:
+        s = [{k: v for k, v in x.items() if k != "szansa_w_sejfie"} for x in s]
     k, z = w["koszty"], w["zakres"]
     tabela = _tabela(
         ["Strategia", "Werdykt", "Średni wynik", "Przedział 95%", "Transakcje", "Obsunięcie", "Lepsza od losowych", "p po poprawce", "Bez kosztów"],
@@ -311,13 +334,14 @@ def html(w: dict) -> str:
         "<h1>Badanie strategii na parach walutowych</h1>", syntetyczne, f'<p class="odpowiedz">{escape(odpowiedz(w))}</p>',
         f"<p>Prób w liczniku: {w['proby']}. Sejf: {'otwarty raz' if w.get('sejf') else 'zamknięty'}. "
         "Wynik z przeszłości nie mówi, co będzie dalej.</p>",
+        f'<p class="uwaga">Runda {runda}. Te same lata były już użyte we wcześniejszych badaniach, więc „Obiecująca” znaczy tu tylko kandydata do sprawdzenia na parach, których jeszcze nie oglądano.</p>' if runda else "",
         "<h2>Wszystkie strategie</h2>", tabela, "<h2>Średni wynik z przedziałem 95%</h2>",
         "<p>Kropka to średni wynik transakcji po kosztach, kreska to przedział 95%. Pionowa linia to 0R.</p>", _las(s),
         _klocki(s), "<h2>Każda strategia osobno</h2>", *map(_strategia, s), "<h2>Jak to policzono</h2>",
         f"<p>Dane: {escape(w['dane'])}, {', '.join(z['pary'])}, od {tekst_ny(z['od'])[:10]} do {tekst_ny(z['do'])[:10]}. "
         f"Wynik pochodzi tylko z okien testu od {tekst_ny(w['okna'][0][0])[:10]}; wcześniejsze lata służą do wyboru wariantu.</p>",
         f"<p>Koszty: spread w pipsach {spready}; poślizg {_u(k['poslizg'])}, swap {_u(k['swap'])} za noc; między 16:45 a 18:00 czasu nowojorskiego spread × {_u(k['mnoznik_1700'], 0)}.</p>",
-        f"<p>Porównanie z {w['ile_losowych']} losowymi strategiami. Poprawka Holma na {w['rodzina']} strategii. Zasady: docs/protokol.md, skrót {escape(str(w.get('protokol', '–')))}. "
+        f"<p>Porównanie z {w['ile_losowych']} losowymi strategiami. Poprawka Holma na {w['rodzina']} strategii. Zasady: docs/{f'runda-{runda}' if runda else 'protokol'}.md, skrót {escape(str(w.get('protokol', '–')))}. "
         f"Wersja metody: {escape(w['metoda'])}, ziarno {w['ziarno']}.</p>",
     ]  # fmt: skip
     return (
