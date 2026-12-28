@@ -13,6 +13,7 @@ from tester.czas import z_ny, z_utc
 from tester.dane.magazyn import BrakDanych
 from tester.licznik import BezLicznika, licznik_programu
 from tester.sejf import SEJF_OD, SejfZamkniety, sejf_programu
+from tester.wersja import wersja_metody
 
 STRATEGIE = Path(__file__).parent.parent / "strategie"
 OD = z_ny("2022-10-02 17:00")
@@ -155,8 +156,11 @@ def test_polecenie_badanie(plan, tmp_path, monkeypatch, capsys):
     p, _ = plan
     monkeypatch.setattr(cli, "pula", lambda _: nullcontext())
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs/protokol.md").write_text(p.skrot, encoding="utf-8")
     polecenie = ["badanie", "--repo", str(tmp_path)]
+    # The rules alone are not enough: a block or the engine corrected after the results is a new method.
+    (tmp_path / "docs/protokol.md").write_text(p.skrot, encoding="utf-8")
+    assert cli.main(polecenie) == 2 and not licznik_programu().proby()
+    (tmp_path / "docs/protokol.md").write_text(f"{p.skrot} {wersja_metody()}", encoding="utf-8")
     assert cli.main(polecenie) == 0
     plik = tmp_path / "wyniki/badanie/wynik.json"
     w = json.loads(plik.read_text(encoding="utf-8"))
@@ -166,6 +170,12 @@ def test_polecenie_badanie(plan, tmp_path, monkeypatch, capsys):
                                   zakres=p.ustawienia.zakres.slownik(), koszty={}, dane="x")  # fmt: skip
     assert licznik_programu().proby() == w["proby"] + 1
     assert cli.main([*polecenie, "--odtworz"]) == 0 and "co do bitu" in capsys.readouterr().out
+    # A result of an earlier method stays next to the new one.
+    plik.write_text(json.dumps({**w, "metoda": "dawna"}), encoding="utf-8")
+    assert cli.main(polecenie) == 0
+    dawne = list((tmp_path / "wyniki/badanie/dawne").glob("*/wynik.json"))
+    assert [json.loads(x.read_text(encoding="utf-8"))["metoda"] for x in dawne] == ["dawna"]
+    assert json.loads(plik.read_text(encoding="utf-8"))["metoda"] == wersja_metody()
     # After the opening the result is final: a plain run must not wipe it out.
     plik.write_text(json.dumps({**w, "sejf": {}}), encoding="utf-8")
     assert cli.main(polecenie) == 2

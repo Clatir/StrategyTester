@@ -114,10 +114,17 @@ def badanie(a: argparse.Namespace) -> int:
     """The frozen study. Results stay in the private folder."""
     from . import protokol, raport_badania
     from .licznik import licznik_programu
+    from .wersja import wersja_metody
 
     repo = Path(a.repo)
     p = protokol.wczytaj(repo / "strategie")
-    p.pilnuj(repo / "docs/protokol.md")
+    dokument = repo / "docs/protokol.md"
+    p.pilnuj(dokument)
+    if wersja_metody() not in dokument.read_text(encoding="utf-8"):
+        # Otherwise a block could be corrected after the results are seen, with the same rules on paper.
+        raise protokol.NieZamrozone(
+            f"Protokół w {dokument} opisuje inną wersję metody niż ta ({wersja_metody()}). Zmiana metody to aneks."
+        )
     folder = sciezki.wyniki() / "badanie"
     plik = folder / "wynik.json"
 
@@ -125,6 +132,13 @@ def badanie(a: argparse.Namespace) -> int:
         print(f"{etap}: {i}/{n} par", flush=True)
 
     def zapisz(w: dict) -> None:
+        if plik.exists():
+            dawny = json.loads(plik.read_text(encoding="utf-8"))
+            if (dawny["metoda"], dawny["protokol"]) != (w["metoda"], w["protokol"]):
+                obok = folder / "dawne" / f"{dawny['metoda']}-{dawny['protokol']}"
+                for x in (plik, folder / "raport.html"):
+                    if x.exists():
+                        protokol.zapisz(obok / x.name, x.read_text(encoding="utf-8"))
         protokol.zapisz(plik, json.dumps(w, ensure_ascii=False, allow_nan=False))
         protokol.zapisz(folder / "raport.html", raport_badania.html(w))
         for x in w["strategie"]:
