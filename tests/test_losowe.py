@@ -216,3 +216,20 @@ def test_wspolna_godzina_nie_zalezy_od_pary():
     )
     assert modul._ostatnia_minuta(wy) == modul.DOBA_DO - 11 * 60
     assert modul._ostatnia_minuta(Wyjscia.brak()) == modul.DOBA_DO
+
+
+@pytest.mark.parametrize("godzin", [24, 1])
+def test_pierwsza_dozwolona_minuta(dane, godzin):
+    """Against the definition itself: the first one after, and when there is none, the first of all."""
+    g = np.random.default_rng(3)
+    lok = lokalny(dane.t)
+    godz = lok // 3600 % godzin
+    wolno = (g.random(len(lok)) < 0.02) & (godz != 5) & (lok < lok[-1] - 30 * 86400)
+    cel = g.integers(lok[0] // 60 - 3000, lok[-1] // 60 + 3000, (40, 50)) * 60
+    if godzin == 1:
+        cel = np.maximum(cel, lok[0])
+    w = modul._pierwsza_od(cel, lok, godz, wolno, godzin)
+    for a, b in np.ndindex(cel.shape):
+        c = np.flatnonzero(wolno & (godz == cel[a, b] // 3600 % godzin))
+        po = c[lok[c] >= cel[a, b]]
+        assert w[a, b] == (po[0] if len(po) else c[0] if len(c) else len(lok))

@@ -21,11 +21,48 @@ def _wolno_wejsc(d: DaneM1, wy: Wyjscia, d_bid: np.ndarray, d_ask: np.ndarray, k
     """
     if not len(wy.znane):
         return np.ones(len(d), bool)
-    j = np.searchsorted(wy.znane, d.t, side="right") - 1
     stan, sl = (wy.long, wy.sl_long) if kier > 0 else (wy.short, wy.sl_short)
-    stop = np.where(j >= 0, sl[j], np.nan)
-    za_stopem = kier * (d.o + (-d_bid if kier > 0 else d_ask) - stop) <= EPS
-    return ~(za_stopem | (stan[j] & (j >= 0)))
+    return _bez_wyjscia(d.t, d.o + (-d_bid if kier > 0 else d_ask), wy.znane, stan, sl, kier)
+
+
+@njit(cache=True)
+def _bez_wyjscia(t, cena, znane, stan, sl, kier):
+    w, j = np.ones(len(t), np.bool_), -1
+    for i in range(len(t)):
+        while j + 1 < len(znane) and znane[j + 1] <= t[i]:
+            j += 1
+        w[i] = j < 0 or not (stan[j] or kier * (cena[i] - sl[j]) <= EPS)
+    return w
+
+
+@njit(cache=True)
+def _pierwsza_od(cel, t, godz, wolno, godzin):
+    """For each wanted time the first allowed minute of its hour, or the first of all when none is later.
+
+    `t` is New York time. It never goes back, because clocks change when the market is closed. `godz`:
+    the hour of each minute, or 0 everywhere with `godzin` = 1. Returns len(t) when the hour has no
+    allowed minute at all.
+    """
+    od, brak = t[0] // 60, len(t)
+    nastepna = np.full(godzin, brak)
+    # One field for each minute of the calendar, filled from the end.
+    siatka, i = np.empty(t[-1] // 60 - od + 1, np.int64), brak - 1
+    for m in range(len(siatka) - 1, -1, -1):
+        while i >= 0 and t[i] // 60 - od >= m:
+            if wolno[i]:
+                nastepna[godz[i]] = i
+            i -= 1
+        siatka[m] = nastepna[(od + m) // 60 % godzin]
+    w = np.empty(cel.shape, np.int64)
+    for a in range(cel.shape[0]):
+        for b in range(cel.shape[1]):
+            m = -(-cel[a, b] // 60) - od
+            while m < 0:
+                m += 1440
+            w[a, b] = siatka[m] if m < len(siatka) else brak
+            if w[a, b] == brak:
+                w[a, b] = nastepna[(od + m) // 60 % godzin]
+    return w
 
 
 @njit(cache=True)
@@ -165,21 +202,21 @@ def losowe(
     else:
         los = np.random.default_rng(ziarno).random((len(x), ile))
     for kier in (1, -1):
+        moje = np.flatnonzero(x.kier == kier)
+        if not len(moje):
+            continue
         m = wolno & _wolno_wejsc(d, wyjscia, d_bid, d_ask, kier)
-        if maski is not None:
-            m &= maski[kier]
-        for g in np.unique(godz[we[x.kier == kier]]):
-            c = np.flatnonzero(m & (godz == g))
-            w = np.flatnonzero((x.kier == kier) & (godz[we] == g))
-            if not len(c):
-                # No such minute at all: the trade itself stands in, which can only make the comparison harder.
-                minuty[w] = we[w, None]
-            elif maski is None:
-                # The first one after, never the nearest: the last minute before a condition ends is known
-                # only from the future.
-                minuty[w] = c[np.searchsorted(lok[c], cel[w]) % len(c)]
-            else:
-                minuty[w] = c[(los[w] * len(c)).astype(np.int64)]
+        if maski is None:
+            # The first one after, never the nearest: the last minute before a condition ends is known
+            # only from the future.
+            minuty[moje] = _pierwsza_od(cel[moje], lok, godz, m, 1 if zegar else 24)
+            continue
+        m &= maski[kier]
+        for g in np.unique(godz[we[moje]]):
+            c, w = np.flatnonzero(m & (godz == g)), moje[godz[we[moje]] == g]
+            minuty[w] = c[(los[w] * len(c)).astype(np.int64)] if len(c) else len(d)
+    # No such minute at all: the trade itself stands in, which can only make the comparison harder.
+    minuty = np.where(minuty < len(d), minuty, we[:, None])
     return _policz(
         minuty, x.kier.astype(np.int64), x.kier * (x.wejscie - x.sl), x.kier * (x.tp1 - x.wejscie),
         x.kier * (x.tp2 - x.wejscie), udzial1, limit, maks, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek,
