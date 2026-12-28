@@ -301,6 +301,57 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .wirtualna tbody tr.odstep td { padding: 0; border: 0; }
 .wirtualna td button { border: 0; background: none; padding: 0; color: var(--akcent); text-decoration: underline; }
 
+/* automat */
+#wiecej[open] summary { margin-bottom: .6rem; }
+.automat > div > .blok > fieldset:first-child { border-top: 0; padding-top: 0; }
+.wstep { max-width: 60rem; }
+#wybor-strategii { margin-top: .4rem; }
+#wybor-strategii .rzad { margin: .4rem 0; }
+.szablon { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.wlasna-liczba { margin: 0; }
+.os { border-top: 1px solid var(--linia); padding: .3rem 0; }
+.os-gora { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.wartosci { padding: .2rem 0 .3rem 1.45rem; max-height: 14rem; overflow-y: auto; }
+.ile-szukania strong { font-size: 1.2rem; }
+/* the place of the answer is kept, so that the button does not run away from under the pointer */
+.przed-startem { min-height: 6.1rem; }
+.przed-startem .uwaga { margin-bottom: .6rem; }
+.szukania { list-style: none; margin: 0; padding: 0; }
+#gotowe-szukania { max-height: 26rem; overflow-y: auto; }
+.szukania li { border-top: 1px solid var(--linia); padding: .55rem 0; }
+.szukania li:first-child { border-top: 0; }
+.szukanie-gora { display: flex; justify-content: space-between; align-items: flex-start; gap: .4rem .75rem; }
+.szukanie-gora strong { min-width: 0; overflow-wrap: anywhere; }
+.szukanie-gora .przyciski { flex: none; }
+.opis-szukania { margin: .15rem 0; }
+.szukania progress, .postep-szukania progress { width: 100%; height: .6rem; accent-color: var(--akcent); }
+.finalisci { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: .75rem 1rem; }
+.finalista { margin: 0; display: flex; flex-direction: column; }
+.finalista > .przyciski { margin-top: auto; }
+.finalista td, .finalista thead th { width: 38%; }
+.finalista tbody th { font-weight: 400; color: var(--cichy); }
+.finalista .sredni { font-size: 1.2rem; }
+.skrot-finalisty { margin: .5rem 0 .9rem; padding: 0 .5rem; }
+.skrot-finalisty div { display: flex; justify-content: space-between; gap: 1rem; padding: .15rem 0; }
+.skrot-finalisty dt { color: var(--cichy); }
+.skrot-finalisty dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.werdykt-finalisty { font-weight: 600; }
+.opisy-finalistow { margin-top: .75rem; }
+.nad-wierszami { margin-top: .6rem; }
+.ustawienia-szukania { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .5rem 1.5rem; margin: 0; }
+.ustawienia-szukania dt { color: var(--cichy); font-size: .9rem; }
+.ustawienia-szukania dd { margin: 0; overflow-wrap: anywhere; }
+/* fixed, because the rows out of view do not exist and could not hold the widths of the columns */
+#tabela-konfiguracji { table-layout: fixed; }
+#tabela-konfiguracji td { overflow: hidden; text-overflow: ellipsis; }
+#tabela-konfiguracji .finalista-wiersz td { font-weight: 600; }
+col.k-nr { width: 4.2rem; }
+col.k-podstawa { width: 15rem; }
+col.k-pary { width: 7rem; }
+col.k-srednia, col.k-n, col.k-trafnosc { width: 8rem; }
+col.k-przedzial { width: 13rem; }
+col.k-powod { width: 15rem; }
+
 dialog { background: var(--panel); color: var(--tekst); border: 1px solid var(--linia-mocna); border-radius: 6px; padding: 1.1rem 1.25rem; width: min(32rem, 94vw); box-shadow: 0 12px 40px rgb(0 0 0 / .3); }
 /* focused as a whole after a click on the chart; the ring would go round the entire window */
 dialog:focus-visible { outline: none; }
@@ -326,6 +377,11 @@ dialog.szerokie { width: 96vw; max-width: 110rem; max-height: 96vh; }
   .opis-tekst { max-height: none; }
   .lista-kolumna { max-height: 18rem; overflow-y: auto; }
   .lista-kolumna.z-lista { max-height: 26rem; }
+  /* the hit rate must not be left alone in view, so on a narrow screen it is in the window of one configuration */
+  #tabela-konfiguracji { min-width: 0; }
+  #tabela-konfiguracji .szeroka { display: none; }
+  #tabela-konfiguracji col.k-nr { width: 3.6rem; }
+  #tabela-konfiguracji col.k-srednia { width: 7.8rem; }
 }
 @media (max-height: 800px) and (min-width: 901px) {
   /* a low window: the heading says nothing that the text under it does not */

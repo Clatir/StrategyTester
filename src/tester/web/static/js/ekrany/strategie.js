@@ -83,12 +83,13 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   // the second half of a double click would make one more copy
   const nowaG = el('button', { type: 'button', id: 'zapisz-nowa', onclick: (e) => { if (e.detail < 2) zapisz(true); } }, 'Zapisz jako nową');
   const testG = el('button', { type: 'button', id: 'przetestuj', onclick: () => przetestuj() }, 'Przetestuj');
+  const szukajG = el('button', { type: 'button', id: 'przeszukaj', onclick: () => przetestuj('automat/nowe') }, 'Przeszukaj ustawienia');
   const plikG = el('button', { type: 'button', id: 'pobierz-plik', onclick: () => { location.href = `/api/strategie/${id}/plik`; } }, 'Pobierz plik');
   const usunG = el('button', { type: 'button', id: 'usun', class: 'grozny', onclick: () => kasuj() }, 'Usuń strategię');
-  const przyciski = [zapiszG, nowaG, testG, usunG];
+  const przyciski = [zapiszG, nowaG, testG, szukajG, usunG];
   const panel = el('div', { class: 'opis-calosci' },
     el('h2', {}, 'Cała strategia w jednym opisie'), opisMiejsce,
-    el('div', { class: 'przyciski' }, zapiszG, nowaG, testG, plikG, stanZapisu, odrzucG, usunG),
+    el('div', { class: 'przyciski' }, zapiszG, nowaG, testG, szukajG, plikG, stanZapisu, odrzucG, usunG),
     el('div', { class: 'przyciski ostatnia-zmiana' }, cofnijG, opisZmiany),
     bladZapisu);
 
@@ -102,6 +103,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     stanZapisu.textContent = zmieniona ? (wrociloZeSzkicu ? 'Przywrócono niezapisane zmiany' : 'Niezapisane zmiany') : id ? 'Zapisane' : 'Jeszcze niezapisana';
     if (zmieniona && id) stanZapisu.append(' · plik na dysku jest sprzed zmian');
     testG.textContent = zmieniona || !id ? 'Zapisz i przetestuj' : 'Przetestuj';
+    szukajG.textContent = zmieniona || !id ? 'Zapisz i przeszukaj' : 'Przeszukaj ustawienia';
     for (const g of [nowaG, plikG, usunG]) g.hidden = !id;
     odrzucG.hidden = !zmieniona;
     const krok = historia.at(-1);
@@ -553,10 +555,10 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     }
   }
 
-  async function przetestuj() {
+  async function przetestuj(ekran = 'test') {
     if ((brudny() || !id) && !await zapisz()) return;
     if (brudny()) return; // something was typed during the save: it has to be seen before the test
-    ctx.idz(`#/test/${id}`);
+    ctx.idz(`#/${ekran}/${id}`);
   }
 
   async function kasuj() {

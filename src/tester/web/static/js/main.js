@@ -7,12 +7,13 @@ import { panelPostepu, wstawPanel, ileProcent } from './postep.js';
 import * as aktualizacja from './aktualizacja.js';
 import * as strategie from './ekrany/strategie.js';
 import * as test from './ekrany/test.js';
+import * as automat from './ekrany/automat.js';
 import * as wynik from './ekrany/wynik.js';
 import * as porownanie from './ekrany/porownanie.js';
 import * as dane from './ekrany/dane.js';
 
 const EKRANY = {
-  strategie: [strategie, 'Strategie'], test: [test, 'Test'], wynik: [wynik, 'Wynik'], porownanie: [porownanie, 'Porównanie'], dane: [dane, 'Dane'],
+  strategie: [strategie, 'Strategie'], test: [test, 'Test'], automat: [automat, 'Automat'], wynik: [wynik, 'Wynik'], porownanie: [porownanie, 'Porównanie'], dane: [dane, 'Dane'],
 };
 const PO_SEKUNDZIE = 1000; // a shorter wait is not worth a message that flashes
 const $ = (id) => document.getElementById(id);
@@ -116,8 +117,10 @@ async function pokaz() {
 // --- the job that runs in the background
 
 const panel = panelPostepu({ krotki: true });
-const swojPanel = (p) => (p.rodzaj === 'test' && nazwaEkranu === 'test') || (p.rodzaj === 'dane' && nazwaEkranu === 'dane');
-const obejrzany = (p) => p.stan === 'gotowe' && p.wynik && biezacyHash.startsWith(`#/wynik/${p.wynik}`);
+const swojPanel = (p) => (p.rodzaj === 'test' && nazwaEkranu === 'test') || (p.rodzaj === 'dane' && nazwaEkranu === 'dane') || (p.rodzaj === 'szukanie' && nazwaEkranu === 'automat');
+const adresWyniku = (p) => (p.rodzaj === 'szukanie' ? `#/automat/${p.wynik}` : `#/wynik/${p.wynik}/0`);
+// a search that stopped is shown by its own queue
+const obejrzany = (p) => (p.stan === 'gotowe' ? p.wynik && biezacyHash.startsWith(adresWyniku(p).replace(/\/0$/, '')) : p.rodzaj === 'szukanie' && p.stan !== 'trwa' && nazwaEkranu === 'automat');
 let pokazanaPraca = '';
 
 function tytulKarty() {
@@ -150,9 +153,10 @@ function pasekPracy(p) {
     return;
   }
   if (!nowa && miejsce.firstChild) return;
-  const tekst = p.stan === 'gotowe' ? 'Gotowe.' : p.stan === 'przerwane' ? 'Przerwano.' : `Nie udało się: ${p.komunikat}`;
+  const szukanie = p.rodzaj === 'szukanie';
+  const tekst = p.stan === 'gotowe' ? 'Gotowe.' : p.stan === 'przerwane' ? (szukanie ? 'Wstrzymano przeszukiwanie.' : 'Przerwano.') : `Nie udało się: ${p.komunikat}`;
   wymien(miejsce, el('span', { class: p.stan === 'blad' ? 'opis-pracy blad' : 'opis-pracy', title: `${p.opis}. ${tekst}` }, tekst),
-    p.stan === 'gotowe' && p.wynik ? el('a', { href: `#/wynik/${p.wynik}/0` }, 'Zobacz wynik') : null,
+    p.stan === 'gotowe' && p.wynik ? el('a', { href: adresWyniku(p) }, 'Zobacz wynik') : szukanie ? el('a', { href: '#/automat' }, 'Pokaż kolejkę') : null,
     el('button', { type: 'button', class: 'maly', 'aria-label': 'Ukryj wiadomość o pracy', onclick: () => schowajPrace(p.od) }, '×'));
   if (nowa) ogloś(`${p.opis}. ${tekst}`);
 }
@@ -245,7 +249,7 @@ const pisze = (e) => e.target.closest?.('textarea, select, input:not([type="chec
 const SKROTY = [
   ['Ctrl + S', 'zapisz strategię'],
   ['Ctrl + Z', 'cofnij ostatnią zmianę w strategii (w polu tekstowym cofa pisanie)'],
-  ['Ctrl + Enter', 'uruchom test, na ekranie „Test”'],
+  ['Ctrl + Enter', 'uruchom test albo przeszukiwanie, na ekranach „Test” i „Automat”'],
   ['↑ i ↓', 'zmień liczbę w polu albo przejdź po liście transakcji'],
   ['← i →', 'poprzednia i następna transakcja na wykresie; celownik na krzywej'],
   ['Shift + ← i →', 'przewiń wykres transakcji'],
@@ -333,7 +337,10 @@ async function zainstaluj() {
 
 $('zamknij').addEventListener('click', raz(async () => {
   // a long count cannot be brought back, so this is asked only while one is running
-  if (stan?.praca?.stan === 'trwa' && !await potwierdz('Przerwać pracę i zamknąć program?', `${stan.praca.opis} jeszcze trwa. Policzone próby zostaną w liczniku, a wyniku nie będzie.`, 'Przerwij i zamknij')) return;
+  const p = stan?.praca;
+  if (p?.stan === 'trwa' && !await (p.rodzaj === 'szukanie'
+    ? potwierdz('Zamknąć program w trakcie przeszukiwania?', `${p.opis} jeszcze trwa. To, co policzone, zostaje: po otwarciu programu przeszukiwanie ruszy samo od tego miejsca.`, 'Zamknij program')
+    : potwierdz('Przerwać pracę i zamknąć program?', `${p.opis} jeszcze trwa. Policzone próby zostaną w liczniku, a wyniku nie będzie.`, 'Przerwij i zamknij'))) return;
   try {
     await dokonczPamiec();
     const o = await wyslij('/api/zamknij');
