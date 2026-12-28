@@ -51,6 +51,5 @@ def test_sygnaly_z_za_bliskim_sl_sa_policzone_i_opisane(klocek, rynek):
 
 
 def test_kazda_gotowa_strategia_ma_opis_bez_nawiasow_z_kodu():
-    for p in sciezki.wbudowane().glob("*.json"):
-        if p.name != "badanie.json":
-            assert "{" not in opisz(wczytaj(json.loads(p.read_text(encoding="utf-8"))))
+    for p in sciezki.wbudowane().glob("[0-9]*.json"):
+        assert "{" not in opisz(wczytaj(json.loads(p.read_text(encoding="utf-8"))))

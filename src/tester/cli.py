@@ -223,12 +223,16 @@ def badanie(a: argparse.Namespace) -> int:
     from .wersja import wersja_metody
 
     repo = Path(a.repo)
-    p = protokol.wczytaj(repo / "strategie")
-    folder = sciezki.wyniki() / "badanie"
+    # A later round is a study of its own: other strategies, other rules on paper, its own results.
+    if a.runda and (a.zamroz or a.sejf):
+        raise SejfZamkniety("Sejf jest tylko dla strategii z pierwszego badania.")
+    nazwa = f"runda-{a.runda}" if a.runda else "badanie"
+    p = protokol.wczytaj(repo / "strategie", f"{nazwa}.json")
+    folder = sciezki.wyniki() / nazwa
     if a.straznik:
         with pula(a.procesy or None) as procesy:
             return _straznik(p, folder / "straznik.json", procesy)
-    dokument = repo / "docs/protokol.md"
+    dokument = repo / (f"docs/{nazwa}.md" if a.runda else "docs/protokol.md")
     p.pilnuj(dokument)
     if wersja_metody() not in dokument.read_text(encoding="utf-8"):
         # Otherwise a block could be corrected after the results are seen, with the same rules on paper.
@@ -350,6 +354,9 @@ def main(argv: list[str] | None = None) -> int:
         "--straznik",
         action="store_true",
         help="sprawdź tylko, czy żadna strategia nie czyta przyszłości; bez wyników, można przed badaniem",
+    )
+    x.add_argument(
+        "--runda", type=int, help="późniejsza runda pomysłów: strategie/runda-N.json i docs/runda-N.md"
     )
     x.add_argument("--zamroz", action="store_true", help="zamroź ostateczne wersje strategii obiecujących")
     x.add_argument("--sejf", action="store_true", help="otwórz sejf, jeden raz, dla strategii obiecujących")

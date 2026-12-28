@@ -1,9 +1,11 @@
 # Postęp
 
 ## Teraz
-- **Projekt zakończony, wersja 1.0.0.** Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
-- Badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
+- **Trwa runda 1** (`docs/runda-1.md`, plan w `docs/plan.md`): silnik i klocki gotowe, żadnego nowego wyniku jeszcze nie policzono.
+- **Program: wersja 1.0.0.** Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
+- Kod w tej gałęzi ma już inną metodę niż pierwsze badanie, więc odtworzyć je można tylko na wydaniu 1.0.0.
 - Zmiana silnika, klocków, statystyki albo `dane/magazyn.py` zmienia metodę. Wymaga nowej kalibracji, aneksu w protokole i nowych prób.
 - Dane: pięć par M1 od 25.09.2009 do 25.12.2026 w `~/.local/share/tester-strategii/dane` (270 MB). Po utracie maszyny: `tester pobierz`, `tester pobierz --interwal H1 --od 2020-09-01`, `tester kontrola-danych`, razem ok. 2 minut i 1400 wywołań.
 

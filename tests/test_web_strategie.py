@@ -9,7 +9,7 @@ from tester import sciezki
 from tester.klocki import REJESTR
 from tester.web import strategie
 
-GOTOWE = [p for p in sciezki.wbudowane().glob("*.json") if p.name != "badanie.json"]
+GOTOWE = list(sciezki.wbudowane().glob("[0-9]*.json"))
 
 
 @pytest.fixture(autouse=True)

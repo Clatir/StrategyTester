@@ -22,6 +22,14 @@ Każda transakcja dostaje inną minutę wejścia, a zostają: para, kierunek, go
 - Strategia, która jest samą godziną, dostaje losowe strategie o innych godzinach. Godzina jest wspólna dla wszystkich par i transakcji jednej losowej strategii. Pozycja bez godziny wyjścia może zacząć się o każdej porze doby. Średnie porównywane są po podzieleniu przez swój błąd (T37).
 - Porównanie do werdyktu nie patrzy na kontekst, tak jak mówi zlecenie. Dopiero przy liczeniu wkładu sygnału losowane są tylko minuty, w których kontekst był spełniony. Dla poziomów (wsparcie, opór, Fibo) kontekst oznacza „cena jest w strefie”, a wejście pada zwykle już po odbiciu, więc losowe wejścia stoją bliżej poziomu niż prawdziwe. Raport o tym mówi.
 
+## Strategie, które trzymają pozycję przez weekend
+- Przerwa przed oknem testu rośnie o tyle, o ile najdłuższa transakcja przekracza 5 dni (`badanie.przerwa`).
+- Bootstrap losuje serie tygodni o średniej długości równej podwojonemu czasowi trzymania (`pracownik.tygodni_razem`), a losowe strategie przesuwają całe bloki tylu tygodni. Przy pojedynczych tygodniach przedział byłby za wąski, bo sąsiednie transakcje dzielą ten sam ruch.
+- Gdy pozycję kończy kontekst, losowa transakcja trwa tyle, ile planowo trwałaby prawdziwa, i kontekstu nie czyta (`na_czas`).
+
+## Kolejne rundy
+`tester badanie --runda N` bierze zakres z `strategie/runda-N.json`, zasady z `docs/runda-N.md`, a wyniki zapisuje w `runda-N/`. `wczesniej` to liczba strategii z poprzednich badań; w poprawce Holma każda ma p = 1. Sejf jest dla rund zamknięty w kodzie.
+
 ## Wkład klocka
 Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych samych wylosowanych tygodniach, osobno z kosztami i bez nich.
 - „Poprawia tylko przez mniejszy koszt w R” znaczy, że bez kosztów różnicy nie widać: klocek odsuwa SL, więc ten sam spread jest mniejszą częścią ryzyka.

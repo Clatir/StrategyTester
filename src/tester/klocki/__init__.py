@@ -4,6 +4,7 @@ from . import (
     fibo,
     harmoniczne,
     kalendarz,
+    korekty,
     odwrocenie,
     oscylatory,
     plynnosc,
@@ -16,6 +17,6 @@ from . import (
 from .baza import REJESTR, Klocek, Parametr, Zdarzenia
 
 __all__ = [
-    "REJESTR", "Klocek", "Parametr", "Zdarzenia", "fibo", "harmoniczne", "kalendarz", "odwrocenie", "oscylatory", "plynnosc",
+    "REJESTR", "Klocek", "Parametr", "Zdarzenia", "fibo", "harmoniczne", "kalendarz", "korekty", "odwrocenie", "oscylatory", "plynnosc",
     "price_action", "trend", "wskazniki", "wybicia", "zmiennosc",
 ]  # fmt: skip

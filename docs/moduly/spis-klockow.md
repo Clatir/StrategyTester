@@ -9,6 +9,17 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 - SL: za początkiem ruchu (100%). TP: połowa na końcu ruchu (0%), reszta na 127,2%.
 - Ustawienia: Strefa zniesienia od: 61,8 %; Strefa zniesienia do: 78,6 %; Najmniejszy ruch: 2 × ATR(14); Swing: 5 świec; Od czego liczyć, gdy potwierdza harmoniczną: od pierwszego odbicia ze strefy D.
 
+## Geometria korekt
+
+**Sekwencja szczytów i dołków** (`sekwencja`; kontekst)
+- Warunek: dwa ostatnie szczyty i dwa ostatnie dołki rosną, a cena nie zamknęła się pod ostatnim dołkiem (swing 5 świec).
+- Ustawienia: Swing: 5 świec.
+
+**Koniec korekty w impulsie** (`korekta`; sygnał, potwierdzenie)
+- Warunek: koniec korekty pędzącej 1:1: po nowym szczycie C cena cofa się o tyle, ile w poprzedniej korekcie AB (tolerancja 10% długości AB, a 50% albo 61,8% fali BC wypada najwyżej 8 pipsów od D); wejście po zamknięciu świecy, która dotknęła strefy i nie zamknęła się za nią.
+- SL: 8 pipsów za strefą D. TP: szczyt C.
+- Ustawienia: Układ: korekta pędząca 1:1 (C dalej niż A); Wejście: po zamknięciu świecy, która dotknęła strefy; Zniesienie 50% albo 61,8% przy D: wymagane; Poziomy najwyżej tak daleko od siebie: 8 pipsów; Tolerancja równości fal: 10 % AB; SL za strefą: 8 pipsów; Najmniejszy zysk do ryzyka: 2 × ryzyko; Połowę zamknij po takiej części drogi: 0 % drogi do celu; Swing: 5 świec; Najdłuższy impuls przed korektą: 288 świec; Najdłużej czekaj na D: 96 świec od C.
+
 ## Harmoniczne
 
 **Formacja harmoniczna** (`harmoniczne`; sygnał)
@@ -199,19 +210,23 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 **Przełamanie struktury (MSS, BOS)** (`struktura`; sygnał, potwierdzenie, kontekst)
 - Warunek: świeca z korpusem co najmniej 1 × ATR(14) zamyka się nad ostatnim szczytem sprzed dołka ruchu, najpóźniej 24 świece po dołku (zmiana struktury, MSS) (dla short odwrotnie).
 - SL: za początkiem ruchu, który przełamał strukturę. TP: 2 × ryzyko.
-- Ustawienia: Rodzaj: zmiana struktury (MSS): szczyt sprzed dołka ruchu; MSS najpóźniej po dołku: 24 świec; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Wejście: na zamknięciu świecy przełamania; Najbliższy dozwolony SL: 10 pipsów.
+- Ustawienia: Rodzaj: zmiana struktury (MSS): szczyt sprzed dołka ruchu; MSS najpóźniej po dołku: 24 świec; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Wejście: na zamknięciu świecy przełamania; Najbliższy dozwolony SL: 10 pipsów; Cel (TP): 2 × ryzyko; Cel na płynności co najmniej: 2 × ryzyko.
 
 **Blok zleceń** (`blok`; sygnał, kontekst)
 - Warunek: cena wraca do bloku zleceń, czyli ostatniej przeciwnej świecy przed ruchem (do 5 świec przed jego początkiem), który przełamał strukturę (korpus przełamania co najmniej 1, a wysokość bloku najwyżej 1 × ATR(14)), najpóźniej 120 świec później.
 - SL: za blokiem i początkiem ruchu. TP: 2 × ryzyko.
 - Ustawienia: Rodzaj bloku: zwykły; Która świeca jest blokiem: ostatnia przeciwna przed ruchem; Ruch musi zostawić lukę (FVG): nie; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Wejście: zlecenie na bliższej krawędzi; Blok działa przez: 120 świec; Najbliższy dozwolony SL: 10 pipsów.
 
+**Kierunek dnia** (`kierunek_dnia`; kontekst)
+- Warunek: ostatnia świeca zamknęła się nad szczytem poprzedniej albo zeszła pod jej dołek i wróciła (po świecy wewnątrz poprzedniej kierunek zostaje).
+- Ustawienia: .
+
 ## Wybicia
 
 **Wybicie z kanału Donchiana** (`donchian`; sygnał, potwierdzenie)
 - Warunek: cena przebija kanał z 20 świec w stronę transakcji.
 - SL: 2 × ATR(20) od wejścia. TP: brak, wychodzę po przebiciu kanału z 10 świec w drugą stronę.
-- Ustawienia: Długość kanału: 20 świec; SL: ile razy ATR(20) od wejścia: 2.
+- Ustawienia: Długość kanału: 20 świec; SL: ile razy ATR(20) od wejścia: 2; Kanał, po którego przebiciu wychodzę: 10 świec.
 
 **Wybicie z zakresu Asia** (`zakres`; sygnał, potwierdzenie)
 - Warunek: cena przebija zakres z godzin 20:00–00:00 NY w stronę transakcji.

@@ -118,7 +118,8 @@ def _godziny(p: dict) -> None:
 
 
 def wyjscia(s: Swiece, p: dict) -> Wyjscia:
-    return Wyjscia.kroczacy(s.znane, _kanal(s.l, KANAL_WYJSCIA, False), _kanal(s.h, KANAL_WYJSCIA, True))
+    n = p.get("kanal_wyjscia", KANAL_WYJSCIA)
+    return Wyjscia.kroczacy(s.znane, _kanal(s.l, n, False), _kanal(s.h, n, True))
 
 
 SL = Parametr("sl_atr", "SL: ile razy ATR(20) od wejścia", 2.0, 0.5, 10, 0.5)
@@ -128,8 +129,13 @@ OPIS: dict[str, Any] = {
 }
 zarejestruj(Klocek(
     "donchian", NURT, "Wybicie z kanału Donchiana", ("sygnal", "potwierdzenie"),
-    (Parametr("kanal", "Długość kanału", 20, 5, 200, jednostka="świec"), SL), donchian,
-    lambda p: f"cena przebija kanał z {p['kanal']} świec w stronę transakcji", wyjscia, **OPIS,
+    (
+        Parametr("kanal", "Długość kanału", 20, 5, 500, jednostka="świec"), SL,
+        Parametr("kanal_wyjscia", "Kanał, po którego przebiciu wychodzę", KANAL_WYJSCIA, 2, 500, jednostka="świec", dodany=True,
+                 podpowiedz="Większa wartość dłużej trzyma pozycję i oddaje więcej zysku na końcu ruchu."),
+    ),
+    donchian, lambda p: f"cena przebija kanał z {p['kanal']} świec w stronę transakcji", wyjscia,
+    opis_sl=OPIS["opis_sl"], opis_tp="brak, wychodzę po przebiciu kanału z {kanal_wyjscia} świec w drugą stronę",
 ))  # fmt: skip
 zarejestruj(Klocek(
     "zakres", NURT, "Wybicie z zakresu Asia", ("sygnal", "potwierdzenie"),

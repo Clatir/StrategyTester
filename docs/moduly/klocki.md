@@ -21,6 +21,7 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - **Zmienność** (`zmiennosc.py`): miary dobowe pomijają 16:45–18:00 NY, bo rozszerzony spread wygląda w cenach bid jak spadek. Doba z mniej niż 20/24 minut nie wchodzi do żadnej miary.
 - **Powrót i okrągłe poziomy** (`odwrocenie.py`): poziomy liczone są w całych punktach, bo we float 1,1000 bywa raz nad, raz pod 1,1000. φ potrzebuje na D 634 świec, więc strategia 7.10 zaczyna w 2012 roku.
 - **Popularne wskaźniki** (`wskazniki.py`): Supertrend, SAR, Heikin-Ashi i KAMA liczone są tylko do przodu. Chmura Ichimoku pochodzi z danych sprzed 26 świec. Heikin-Ashi daje tylko kierunek, a ceny wejścia są prawdziwe.
+- **Korekty** (`korekty.py`): pełny opis reguł jest w `docs/runda-1.md`. Drugie wykonanie, napisane tylko z tego opisu, jest w `tests/drugie_klocki.py`; zmiana reguły to zmiana w trzech miejscach. Zysk do ryzyka liczy się od wejścia, nie od D.
 - **Płynność** (`plynnosc.py`): poziom, luka i blok są znane dopiero po zamknięciu świecy, która je tworzy, a zlecenie oczekujące czeka na dotknięcie.
 
 ## Pułapki

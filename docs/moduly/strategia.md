@@ -12,7 +12,8 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
 4. **Ważność** liczymy w minutach otwartego rynku: 12 świec H1 od piątku 15:00 kończy się w poniedziałek o 3:00 NY. Obejmuje też czekanie na godziny wejścia.
 5. **Unieważnienie** sygnału albo użytego potwierdzenia przed wejściem kasuje zlecenie.
 6. **Dotknięcie poziomu bez potwierdzeń:** zlecenie limit leży na poziomie od minuty dotknięcia, a kontekst musi być znany na początku tej minuty. Z potwierdzeniami: wejście rynkowe po ostatnim z nich.
-7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu.
+7. **SL i TP** według nurtu sygnału albo własne: SL = k × ATR(14), TP = k × ryzyko. Własny TP zastępuje też wyjście z nurtu. TP „kontekst” znaczy: bez TP, pozycja kończy się, gdy przestaje trwać którykolwiek kontekst w jej kierunku (strefa kontekstu się tu nie liczy).
+8. **Trzymanie** (`trzymanie`: dni, weekend) jest w pliku tylko wtedy, gdy różni się od domyślnego (5 dni, zamknięcie w piątek). Tak samo ustawienie klocka z `dodany=True`: gdy ma wartość domyślną, znika z pełnej definicji. Dzięki temu odciski dawnych strategii się nie zmieniły.
 
 ## Strażnik przyszłości
 Przed każdym wynikiem strategia jest budowana jeszcze raz na danych uciętych w wielu chwilach: po 24 z każdego źródła (zlecenia, poznanie i unieważnienie zdarzeń, zmiany wyjść, losowe minuty) i po 48 kolejnych zamknięć świec każdego użytego interwału (dla H4 i D także co godzinę), żeby złapać sygnały kasowane wstecz. Wszystko, co miało być wtedy znane, musi wyjść identycznie, inaczej `CzytaPrzyszlosc` i nie ma wyniku. Dla zleceń na poziomie minuta dotknięcia jest zastępowana trzema sztucznymi (wraca nad poziom, zamyka się za nim, przebija go o 2%): zlecenie musi istnieć w każdej.

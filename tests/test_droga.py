@@ -79,7 +79,11 @@ def test_przerwany_test_tez_jest_policzony(dane, tmp_path):
 def test_definicja_przechodzi_przez_plik_bez_zmian():
     s = strategia()
     assert wczytaj(json.loads(json.dumps(s.slownik()))) == s
-    assert {p.name for p in fields(s)} <= set(s.slownik())
+    # Holding time is written only when it is not the usual one, so older strategies keep their fingerprints.
+    assert {p.name for p in fields(s)} - set(s.slownik()) == {"trzymanie"}
+    d = strategia("9.5-ict-na-kilka-dni")
+    assert d.slownik()["trzymanie"] == {"dni": 20, "weekend": True}
+    assert wczytaj(json.loads(json.dumps(d.slownik()))) == d
 
 
 def test_transakcje_tylko_z_podanego_zakresu(dane, tmp_path):
@@ -128,7 +132,7 @@ def test_skompilowany_kod_bierze_stale_tylko_ze_sledzonych_plikow():
                 zrodlo = (w.module or "").split(".")[-1]
                 plik = next((q for q in wersja.FOLDER.rglob(f"{zrodlo}.py")), None) if zrodlo else None
                 ok = plik and (plik.name == "stale.py" or "njit" in plik.read_text(encoding="utf-8"))
-                uzyte = {n.name for n in w.names if n.name.isupper()} - {"INTERWALY", "REJESTR"}
+                uzyte = {n.name for n in w.names if n.name.isupper()} - {"INTERWALY", "REJESTR", "DO_PIATKU"}
                 assert ok or not uzyte, (p.name, uzyte)
 
 

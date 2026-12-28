@@ -29,6 +29,10 @@ WARIANTY = [
     ("wymiatanie", {"zrodlo": "asia", "min_sl": 0}), ("wymiatanie", {"zrodlo": "swing", "poziom_z": "H1", "maks_gl": 1}), ("wymiatanie", {"zrodlo": "swieca", "min_sl": 0}),
     ("wymiatanie", {"zrodlo": "swing", "powrot": "cena", "maks_gl": 1}), ("wymiatanie", {"powrot": "nastepny_dzien", "maks_gl": 5, "min_gl": 0, "min_sl": 0}),
     ("luka", {"wejscie": "zamkniecie"}), ("luka", {"rodzaj": "odwrocona", "korpus": 0.5}), ("struktura", {"rodzaj": "bos"}), ("struktura", {"wejscie": "luka", "korpus": 0.5}),
+    ("struktura", {"cel": "plynnosc", "min_rr": 1, "min_sl": 0}), ("struktura", {"cel": "plynnosc", "wejscie": "luka", "korpus": 0.5, "min_sl": 0}),
+    ("donchian", {"kanal": 8, "kanal_wyjscia": 25}), ("korekta", {"poziomy": "nie", "min_rr": 0.5, "polowa": 33.3}), ("korekta", {"wejscie": "dotyk", "poziomy": "nie", "min_rr": 1}),
+    ("korekta", {"uklad": "prosta", "poziomy": "nie", "min_rr": 0.5}), ("korekta", {"uklad": "prosta", "wejscie": "dotyk", "klaster": 30}),
+    ("korekta", {"uklad": "zloty_srodek", "klaster": 40, "min_rr": 0.5}), ("korekta", {"uklad": "zloty_srodek", "klaster": 40, "wejscie": "dotyk", "min_rr": 1}),
     ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
 ]  # fmt: skip
 

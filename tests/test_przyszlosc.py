@@ -36,11 +36,14 @@ def strategia(plik=SREDNIE):
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
 def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, plik):
     s = strategia(plik)
-    pelny = policz_pare(s, dane, Koszty()).transakcje
+    # The guard has its own, denser test below.
+    pelny = policz_pare(s, dane, Koszty(), straznik=False).transakcje
     for dzien in (380, 520, 655):
         t = OD + dzien * 86400 + 4567 * 60
-        uciety = policz_pare(s, dane.do(t), Koszty()).transakcje
-        zamkniete = pelny.wyjscie_t + 60 <= t
+        uciety = policz_pare(s, dane.do(t), Koszty(), straznik=False).transakcje
+        # Near the end of data a strategy that holds for weeks opens nothing.
+        zdazy = t - s.trzymanie.sekundy - 86400 if s.trzymanie.weekend else t
+        zamkniete = (pelny.wyjscie_t + 60 <= t) & (pelny.wejscie_t < zdazy)
         assert len(uciety) == zamkniete.sum()
         for k, v in uciety.kolumny().items():
             if k != "zlecenie":  # numbering may shift, trades may not

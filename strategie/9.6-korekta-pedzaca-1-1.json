@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "9.6 Korekta pędząca 1:1",
+  "uzasadnienie": "Druga korekta w trendzie ma mieć ten sam zasięg co pierwsza, a poziom Fibo w tym samym miejscu ma to potwierdzać. Cel to szczyt sprzed korekty.",
+  "kontekst": [
+    {"klocek": "sekwencja", "interwal": "H1", "ustawienia": {"swing": 5}}
+  ],
+  "sygnal": {"klocek": "korekta", "interwal": "M15", "ustawienia": {"uklad": "pedzaca", "wejscie": "zamkniecie", "impuls": 288, "czekaj": 96, "sl": 8, "min_rr": 2, "klaster": 8}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M15"},
+  "godziny": [["02:00", "05:00"], ["08:30", "11:30"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wejscie": "dotyk"},
+    {"sygnal.ustawienia.poziomy": "nie"},
+    {"sygnal.ustawienia.polowa": 33.3},
+    {"sygnal.ustawienia.sl": 12},
+    {"kontekst.0.interwal": "H4", "sygnal.interwal": "H1", "sygnal.ustawienia.impuls": 72, "sygnal.ustawienia.czekaj": 24}
+  ]
+}

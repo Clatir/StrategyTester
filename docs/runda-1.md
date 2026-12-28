@@ -1,0 +1,126 @@
+# Runda 1: nowe pomysły po pierwszym badaniu
+
+**Stan: projekt zasad, jeszcze niezamrożony.** Zamrożenie nastąpi przed pierwszym wynikiem i wpisze tu skrót zasad i metody.
+
+To osobne badanie. Pierwsze (27 strategii, `docs/protokol.md`) zostaje bez zmian i odtwarza się wydaniem 1.0.0. Wszystko, czego ten dokument nie zmienia, działa tak jak tam: dane, pary, koszty, okna testu, wybór wariantu, warunki werdyktu.
+
+## Dlaczego te pomysły
+Wnioski z pierwszego badania są w folderze prywatnym. Wynikają z nich trzy kierunki:
+1. **Dłuższe trzymanie i szerszy SL.** Koszt jest stały w pipsach, więc przy SL 100 pipsów waży kilka razy mniej niż przy 12. Trendy na walutach opisane w literaturze trwają tygodnie, a pierwsza wersja zamykała wszystko w piątek.
+2. **Pełniejszy model ICT.** Pierwsza wersja nie miała kierunku dnia ani celu na płynności po drugiej stronie.
+3. **Geometria i Fibonacci** według notatek właściciela z 36 nagrań. Pierwsza wersja sprawdzała tylko układy na H4 z dalekim SL, a ta metoda to day trading z SL kilkunastu pipsów.
+
+## Uczciwość wobec wcześniejszych prób
+- Lata 2013–2020 na tych parach już widzieliśmy, dla innych strategii. Dodatni wynik jest więc tylko kandydatem.
+- Poprawka Holma obejmuje też 27 strategii z pierwszego badania, każdą jako p = 1. To ostrzejsze niż liczenie tylko nowych.
+- Kandydaci z rund są potem sprawdzani raz, na rynkach, których nikt jeszcze nie oglądał: GBPUSD, USDJPY, USDCAD i złoto.
+- Sejf zostaje zamknięty. Nowa strategia może do niego trafić tylko po osobnej zgodzie właściciela (spec. 2 zabrania tego dla strategii dodanych później).
+- Wszystkich rund jest najwyżej trzy, po najwyżej 10 strategii.
+
+## Co nowego w metodzie
+### Trzymanie przez weekend
+Strategia może mieć `trzymanie`: liczbę dni i zgodę na weekend. Wtedy pozycja nie jest zamykana w piątek o 16:00, a limit czasu to podana liczba dni. Swap liczy się jak dotąd: 0,5 pipsa za noc, w środę potrójnie, zawsze jako koszt.
+- Wejścia kończą się na tyle przed końcem danych, żeby każda transakcja mogła się skończyć. Inaczej z wyniku wypadałyby te, które trwają najdłużej.
+- Przerwa między nauką a testem jest dłuższa niż najdłuższa transakcja.
+- Transakcje z sąsiednich tygodni nakładają się na siebie. Przedział i p liczone są więc z serii kolejnych tygodni, dłuższych niż transakcja, a losowe strategie przesuwają całe serie tygodni razem.
+
+### SL na zero po TP1
+Zlecenie może mieć znacznik „po TP1 SL przechodzi na cenę wejścia”. Działa od następnej minuty po TP1.
+
+### Wyjście, gdy kończy się kontekst
+Zamiast TP strategia może wychodzić wtedy, gdy przestaje być spełniony jej kontekst, na przykład kierunek z ostatnich miesięcy. Losowe strategie trzymają wtedy pozycję tyle samo czasu, ile trzymałaby prawdziwa, bez patrzenia na kontekst. Inaczej wchodziłyby tylko w ten sam kierunek i porównanie sprawdzałoby samą chwilę wejścia.
+
+## Strategie
+| Nr | Nazwa | Skąd | Co ją obali |
+|---|---|---|---|
+| 9.1 | Momentum do zmiany kierunku | Moskowitz, Ooi, Pedersen 2012; wersja tygodniowa była w 7.17 | kierunek z 1, 3 i 12 miesięcy nie mówi nic o następnych tygodniach |
+| 9.2 | Wybicie z kilku tygodni | zasady „żółwi”, przegląd trendu 1880–2013 (Hurst i in.) | po wybiciu cena nie idzie dalej częściej niż po losowej chwili |
+| 9.3 | Cofnięcie w długim trendzie | 6.3 z szerszym SL i trzymaniem przez tygodnie | tańsze wejście nie daje więcej niż samo momentum |
+| 9.4 | Model ICT 2022 w ciągu dnia | 7.3 z kierunkiem dnia, godzinami i celem na płynności | dodane warunki niczego nie poprawiają |
+| 9.5 | Model ICT na kilka dni | te same zasady na H4 i H1 | niższy udział kosztów nie wystarcza |
+| 9.6 | Korekta pędząca 1:1 | notatki właściciela | równość fal nie wyznacza miejsca zwrotu |
+| 9.7 | Korekta prosta AB=CD | notatki właściciela | j.w. |
+| 9.8 | Złoty środek 61,8 i 161,8 | notatki właściciela | zbieg poziomów nie jest lepszy niż losowa cena |
+
+Osiem strategii zamiast dziesięciu, bo każda następna podnosi próg pozostałym.
+
+## Nowe klocki
+Wszystkie opisy są dla long. Short jest lustrzany.
+
+### Sekwencja szczytów i dołków (`sekwencja`, kontekst)
+Dwa ostatnie potwierdzone szczyty rosną (późniejszy jest wyższy) i dwa ostatnie potwierdzone dołki rosną. Swing ma 5 świec. Stan jest liczony na zamknięciu każdej świecy, już z tym swingiem, który ona potwierdza. Gdy świeca zamyka się pod ostatnim potwierdzonym dołkiem, stan się kończy i może wrócić najwcześniej na świecy, która potwierdza następny swing (szczyt albo dołek), o ile sama nie zamyka się pod ostatnim dołkiem.
+
+### Kierunek dnia (`kierunek_dnia`, kontekst na D)
+Zamknięta świeca D porównana z poprzednią:
+- zamknięcie nad szczytem poprzedniej: long,
+- wyszła pod dołek poprzedniej, ale zamknęła się nad nim, a szczytu nie przebiła: long (zebrała płynność i wróciła),
+- zamknięcie pod dołkiem albo nieudane wyjście nad szczyt: short,
+- świeca wewnątrz poprzedniej: kierunek zostaje,
+- wyszła z obu stron i zamknęła się w środku: brak kierunku.
+
+Zamknięcie dokładnie na szczycie albo dołku poprzedniej liczy się jako zamknięcie w środku.
+
+Szczyty i dołki bez minut 16:45–18:00 NY, jak w pozostałych klockach ICT. Doba bez żadnej innej minuty jest pomijana, a następna porównywana z ostatnią pełną. Kierunek trwa, dopóki następna świeca go nie zmieni.
+
+### Cel na płynności (`struktura`, ustawienie `cel`)
+TP to najbliższy nietknięty szczyt, który leży co najmniej `min_rr` × ryzyko od wejścia. Szczyty: każdego zamkniętego dnia i każdego potwierdzonego swingu H4 (5 świec), nie starsze niż 28 dni. Swingi H4 liczone są z tych samych oczyszczonych szczytów. Nietknięty znaczy, że od chwili poznania do chwili sygnału żadna zamknięta minuta poza 16:45–18:00 NY nie wyszła ponad niego. Wiek liczy się od chwili poznania. Bez takiego szczytu nie ma transakcji. Ryzyko to odległość od spodziewanego wejścia (poziom zlecenia albo zamknięcie świecy) do SL. Dla zlecenia na poziomie liczy się to, co było znane na początku minuty dotknięcia.
+
+### Korekta w impulsie (`korekta`, sygnał)
+**Punkty.** Potwierdzone swingi z 5 świec czytamy w kolejności powstania (świeca, która jest szczytem i dołkiem naraz: w kolejności minut, a gdy to ta sama minuta, pomijamy ją). Mają układać się na zmianę. Kolejny szczyt po szczycie zastępuje poprzedni, gdy jest wyższy albo równy, a niższy jest pomijany. Z dołkami odwrotnie. Gdy ostatnim punktem staje się nowy szczyt C, dwa poprzednie to B (dołek) i A (szczyt). Musi być A > B i C > B.
+**Impuls.** Idziemy od A wstecz, najdalej `impuls` świec, do pierwszej świecy ze szczytem wyższym niż A (jej nie liczymy). X to najniższa cena tych świec, bez świecy A. AB musi być krótsze niż XA.
+
+| Układ | Warunek | Punkt D | Poziomy Fibo |
+|---|---|---|---|
+| `pedzaca` 1:1 | C wyżej niż A | C − AB | 50% albo 61,8% ruchu B–C |
+| `prosta` AB=CD | C niżej niż A | C − AB | 50% albo 61,8% ruchu X–A |
+| `zloty_srodek` | C niżej niż A | wyższy z dwóch poziomów: A − 0,618 × XA i C − 1,618 × BC | te dwa poziomy |
+
+- `pedzaca` i `prosta`: strefa D to D ± `tolerancja` % długości AB. Gdy `poziomy` = tak, jeden z dwóch poziomów Fibo musi leżeć najwyżej `klaster` pipsów od D.
+- `zloty_srodek`: strefa leży między dwoma poziomami. Muszą być oddalone najwyżej o `klaster` pipsów i oba leżeć pod B.
+
+**SL:** `sl` pipsów za dalszą krawędzią strefy. **TP:** C, a w złotym środku A. Droga od wejścia do TP musi mieć co najmniej `min_rr` × odległość od wejścia do SL. Gdy `polowa` > 0, połowa pozycji zamyka się po tylu procentach drogi od wejścia do TP, a SL reszty przechodzi wtedy na zero. Wejście w tych dwóch regułach to D przy `dotyk`, a zamknięcie świecy wejścia przy `zamkniecie`.
+**Wejście** (`wejscie`):
+- `zamkniecie`: pierwsza świeca otwarta po potwierdzeniu C, która dotknęła bliższej krawędzi strefy. Wejście po jej zamknięciu.
+- `dotyk`: zlecenie na D, od potwierdzenia C.
+
+**Układ przepada bez transakcji,** gdy zdarzy się którakolwiek z tych rzeczy:
+- cena dotknęła poziomu wejścia (bliższej krawędzi albo D) po minucie szczytu C (przy równych szczytach ostatniej), a przed potwierdzeniem C,
+- cena wyszła ponad C przed wejściem; przy `zamkniecie` liczy się też świeca wejścia, przy `dotyk` tylko minuty przed minutą dotknięcia, bo czekające zlecenie nie zna jej końca,
+- przy `zamkniecie`: świeca wejścia doszła do SL albo zamknęła się za dalszą krawędzią strefy,
+- do końca `czekaj`-tej świecy po C nie było dotknięcia,
+- zysk do ryzyka na wejściu jest mniejszy niż `min_rr`.
+
+**Po sygnale** układ traci ważność, gdy świeca zamknie się za dalszą krawędzią strefy. Liczy się pierwsza świeca zamknięta po sygnale (przy `dotyk` ta, w której był dotyk) i każda następna.
+
+## Warianty
+Pełne definicje są w plikach `strategie/9.*.json`, a zakres badania w `strategie/runda-1.json`. Pierwsza wersja to podstawa. Każda następna zmienia tylko to, co wymieniono.
+
+| Nr | Podstawa | Zmiany w wariantach |
+|---|---|---|
+| 9.1 | kierunek z 21, 63 i 252 dni (większość), wejście w poniedziałek o 05:00, SL 8 × ATR(14) z H4, najdłużej 60 dni | wszystkie trzy okna; tylko 63 dni; tylko 252 dni; SL 16 × ATR |
+| 9.2 | średnie 50/200 na D, kanał 120 świec H4 (20 dni), wyjście kanałem 60, SL 5 × ATR(20) z H4, najdłużej 60 dni | kanał 330 i wyjście 120; średnie 20/100; SL 10 × ATR; wyjście 120 |
+| 9.3 | kierunek jak w 9.1, RSI(14) na H4 wraca nad 35, SL 3 × ATR(14) z H4, TP 3R, najdłużej 20 dni | tylko 252 dni; próg 40; RSI(7); TP 2R; wyjście z końcem kontekstu |
+| 9.4 | kierunek dnia, wymiatanie zakresu Asia, zmiana struktury na M5 z powrotem do luki, cel na płynności od 2R | poziom z poprzedniego dnia; swing H1; połowa luki; cel od 3R |
+| 9.5 | wymiatanie skrajnego punktu z 20 dni na H4, zmiana struktury na H1 z powrotem do luki, cel od 2R, SL od 20 pipsów, najdłużej 20 dni | 10 dni; swing H4; połowa luki; wejście po zamknięciu przełamania; cel od 3R |
+| 9.6, 9.7 | sekwencja na H1, układ na M15, wejście po zamknięciu | dotyk; bez poziomów Fibo; połowa po 1/3 drogi i SL na zero; SL 12 za strefą; całość na H4 i H1 |
+| 9.8 | sekwencja na H4, układ na M15, wejście po zamknięciu | dotyk; poziomy do 15 pipsów od siebie; połowa po 1/3 drogi i SL na zero; SL 15 za strefą; układ na H1 |
+
+Na H1 impuls ma najdalej 72 świece, a na D czekamy 24. Razem 45 wersji.
+
+## Założenia, których w notatkach nie było
+Źródło nie podaje tych wartości. Przyjęliśmy je przed wynikiem i nie będziemy ich dobierać.
+
+| Sprawa | Przyjęte | Powód |
+|---|---|---|
+| Ile świec wyznacza szczyt | 5 | tak samo w całym programie |
+| Trend | dwa rosnące szczyty i dwa rosnące dołki | najmniejsza liczba, która jest „sekwencją” |
+| Od kiedy liczyć impuls | najdalej 3 dni | jedyna liczba w źródle: „2–3 dni lub sesje” |
+| Odległość poziomu Fibo od D | 8 pipsów | górna granica „strefy 5–8 pipsów” |
+| Równość fal | 10% długości AB | przykład „37–43 przy 40” |
+| SL | 8 pipsów za strefą, czyli zwykle 12–20 od D | „najwyżej 8–10”, „10–12, na H1 do 15”, „zawsze poza poziomem” |
+| Zysk do ryzyka | co najmniej 2 | najczęściej podawane minimum |
+| Godziny | 02:00–05:00 i 08:30–11:30 NY | 8–11 i 14:30–17:30 w Polsce |
+| Wolumen | pominięty | nie mamy wolumenu z giełdy, a próg w źródle nie pada |
+
+## Aneksy
+Brak.

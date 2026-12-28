@@ -9,9 +9,9 @@ from .. import czas, licznik, sejf
 from ..czas import lokalny, numer_tygodnia_fx
 from ..swiece import DaneM1
 from .koszty import Koszty
-from .realizacja import EPS, MAKS_CZAS, Transakcje, _prowadz
+from .realizacja import EPS, Transakcje, _prowadz, piatki
 from .tasma import Tasma
-from .zlecenia import Wyjscia
+from .zlecenia import DO_PIATKU, Trzymanie, Wyjscia
 
 
 def _wolno_wejsc(d: DaneM1, wy: Wyjscia, d_bid: np.ndarray, d_ask: np.ndarray, kier: int) -> np.ndarray:
@@ -65,7 +65,7 @@ def _pierwsza_od(cel, t, godz, wolno, godzin):
 
 @njit(cache=True)
 def _policz(
-    minuty, k, sl, tp1, tp2, udzial, limit, maks,
+    minuty, k, sl, tp1, tp2, udzial, na_zero, limit, maks,
     t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, w_znane, w_long, w_short, w_sl_l, w_sl_s,
     gora, dol, spokojny,
 ):  # fmt: skip
@@ -78,7 +78,7 @@ def _policz(
             cena = o[i] + (d_ask[i] if k[a] > 0 else -d_bid[i]) + (0.0 if limit[a] else k[a] * posl)
             w = _prowadz(
                 i, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
-                k[a], cena, cena - k[a] * sl[a], cena + k[a] * tp1[a], cena + k[a] * tp2[a], udzial[a], limit[a],
+                k[a], cena, cena - k[a] * sl[a], cena + k[a] * tp1[a], cena + k[a] * tp2[a], udzial[a], na_zero[a] > 0, limit[a],
                 False, maks[a], w_znane, w_long if k[a] > 0 else w_short, w_sl_l if k[a] > 0 else w_sl_s,
                 gora, dol, spokojny,
             )  # fmt: skip
@@ -87,7 +87,7 @@ def _policz(
     return r
 
 
-def _inne_tygodnie(t: np.ndarray, od: int, do: int, ile: int, ziarno: int) -> np.ndarray:
+def _inne_tygodnie(t: np.ndarray, od: int, do: int, ile: int, ziarno: int, blok: int = 1) -> np.ndarray:
     """New York time of each trade moved to a random week, trades x `ile`.
 
     The weeks do not depend on the pair, so trades opened together on several pairs stay together. Moved
@@ -96,13 +96,17 @@ def _inne_tygodnie(t: np.ndarray, od: int, do: int, ile: int, ziarno: int) -> np
 
     A week is the one of the market, from Sunday 17:00. Counted from `od`, which can be any day, it would
     split a Monday from the Tuesday after it. Only weeks that lie wholly in [od, do) are drawn.
+
+    `blok`: weeks that move as one run. Positions held for weeks overlap across weeks too, and moved week
+    by week they would lose what they have in common.
     """
     przed, koniec = numer_tygodnia_fx(np.array([od - 1, do])).tolist()
     skad = numer_tygodnia_fx(t)
     # Drawn row by row, so the number of rows does not change the weeks of the earlier ones.
     los = np.random.default_rng(ziarno)
-    dokad = los.integers(przed + 1, max(koniec, przed + 2), (int(skad.max()) - przed + 1, ile))
-    return lokalny(t)[:, None] + (dokad[skad - przed] - skad[:, None]) * czas.TYDZIEN
+    nr, w_bloku = np.divmod(skad - przed, blok)
+    dokad = los.integers(przed + 1, max(koniec - blok + 1, przed + 2), (int(nr.max()) + 1, ile))
+    return lokalny(t)[:, None] + (dokad[nr] + w_bloku[:, None] - skad[:, None]) * czas.TYDZIEN
 
 
 # Minutes of the FX day in which a position may live without touching 17:00 or the close on Friday.
@@ -134,15 +138,15 @@ def _inna_godzina(cel: np.ndarray, ostatnia: int, ziarno: int) -> np.ndarray:
     return doba * czas.DOBA - czas.PRZESUNIECIE_DOBY + minuta * 60
 
 
-def _planowany_czas(x: Transakcje, wy: Wyjscia) -> np.ndarray:
-    """Seconds from each entry to the hour at which its strategy closes the position anyway."""
-    w = np.full(len(x), MAKS_CZAS)
+def _planowany_czas(x: Transakcje, wy: Wyjscia, maks: int) -> np.ndarray:
+    """Seconds from each entry to the moment at which its strategy closes the position anyway."""
+    w = np.full(len(x), maks)
     for k, stan in ((1, wy.long), (-1, wy.short)):
         chwile = wy.znane[stan]
         m = np.flatnonzero(x.kier == k)
         j = np.searchsorted(chwile, x.wejscie_t[m], side="right")
         jest = j < len(chwile)
-        w[m[jest]] = np.minimum(MAKS_CZAS, chwile[j[jest]] - x.wejscie_t[m[jest]])
+        w[m[jest]] = np.minimum(maks, chwile[j[jest]] - x.wejscie_t[m[jest]])
     return w
 
 
@@ -161,6 +165,10 @@ def losowe(
     ziarno: int = 0,
     maski: dict[int, np.ndarray] | None = None,
     zegar: bool = False,
+    na_czas: bool = False,
+    na_zero: np.ndarray | None = None,
+    trzymanie: Trzymanie = DO_PIATKU,
+    blok: int = 1,
     przepustka: sejf.Przepustka | None = None,
     skrot: str | None = None,
     proba: licznik.Proba | None = None,
@@ -177,6 +185,11 @@ def losowe(
 
     `zegar`: the strategy is nothing but an hour. It is compared with the same rule at other hours, held
     for the same time, because at the same hour of another week it would be compared with itself.
+
+    `na_czas`: the position ends when the context of the strategy does. A random trade is then held for as
+    long as the real one would be and does not look at the context: otherwise it could only start in the
+    same trend, and following that trend would be compared with itself.
+    `blok`: see `_inne_tygodnie`.
     """
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
@@ -187,21 +200,23 @@ def losowe(
     spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
     d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
     # Close to the end of the data a random trade could not be followed to its exit.
-    do = min(do, d.wiedza_do - MAKS_CZAS - 86400)
+    do = min(do, d.wiedza_do - trzymanie.sekundy - 86400)
     wolno = tasma.dozwolone([] if zegar else godziny) & (d.t >= od) & (d.t < do)
     godz = np.zeros(len(d), np.int64) if zegar else tasma.minuta // 60
-    maks = np.full(len(x), MAKS_CZAS)
+    maks = np.full(len(x), trzymanie.sekundy)
     if zegar:
-        ostatnia, maks = _ostatnia_minuta(wyjscia), _planowany_czas(x, wyjscia)
+        ostatnia, maks = _ostatnia_minuta(wyjscia), _planowany_czas(x, wyjscia, trzymanie.sekundy)
         wyjscia = Wyjscia.brak()
         if maski is not None:
             w_dobie = (tasma.minuta - 17 * 60) % 1440
             wolno &= (w_dobie >= DOBA_OD) & (w_dobie < ostatnia)
+    elif na_czas:
+        maks, wyjscia = _planowany_czas(x, wyjscia, trzymanie.sekundy), Wyjscia.brak()
     we = np.searchsorted(d.t, x.wejscie_t)
     minuty = np.empty((len(x), ile), np.int64)
     lok = lokalny(d.t)
     if maski is None:
-        cel = _inne_tygodnie(x.wejscie_t, od, do, ile, ziarno)
+        cel = _inne_tygodnie(x.wejscie_t, od, do, ile, ziarno, blok)
         if zegar:
             cel = _inna_godzina(cel, ostatnia, ziarno)
     else:
@@ -224,7 +239,8 @@ def losowe(
     minuty = np.where(minuty < len(d), minuty, we[:, None])
     return _policz(
         minuty, x.kier.astype(np.int64), x.kier * (x.wejscie - x.sl), x.kier * (x.tp1 - x.wejscie),
-        x.kier * (x.tp2 - x.wejscie), udzial1, limit, maks, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, tasma.piatek,
+        x.kier * (x.tp2 - x.wejscie), udzial1, np.zeros(len(x), np.int64) if na_zero is None else na_zero, limit, maks,
+        d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, piatki(tasma, trzymanie),
         tasma.luka, koszty.poslizg * d.pip, koszty.swap * d.pip, wyjscia.znane, wyjscia.long, wyjscia.short,
         wyjscia.sl_long, wyjscia.sl_short, *tasma.bloki,
     )  # fmt: skip

@@ -131,6 +131,7 @@ def policz_pare(
         skrot=skrot,
         proba=proba,
         ziarno=ziarno,
+        trzymanie=s.trzymanie,
     )
     return WynikPary(m1.para, t, plan, dane or skrot_danych(m1))
 

@@ -9,6 +9,21 @@ import numpy as np
 from .stale import CENA, NIGDY
 
 
+@dataclass(frozen=True)
+class Trzymanie:
+    """How long a position may live. Without `weekend` it is closed on Friday at 16:00 New York."""
+
+    dni: int = 5
+    weekend: bool = False
+
+    @property
+    def sekundy(self) -> int:
+        return self.dni * 86400
+
+
+DO_PIATKU = Trzymanie()
+
+
 class ZlecenieBezPrzyszlosci(Exception):
     """A strategy used something that was not known yet."""
 
@@ -27,8 +42,12 @@ class Zlecenia:
     tp1: np.ndarray
     tp2: np.ndarray
     udzial1: np.ndarray
+    # 1: after TP1 the stop of the rest moves to the entry price. Nobody, when it is not given.
+    na_zero: np.ndarray = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
+        if self.na_zero is None:
+            object.__setattr__(self, "na_zero", np.zeros(len(self.sygnal), np.int64))
         for p in fields(self):
             typ = np.float64 if p.name in ("limit", "sl", "tp1", "tp2", "udzial1") else np.int64
             object.__setattr__(self, p.name, np.asarray(getattr(self, p.name), typ))
@@ -49,7 +68,9 @@ class Zlecenia:
     def z_listy(lista: list[dict]) -> Zlecenia:
         """Convenience for tests and small cases; missing fields get neutral values."""
         n = float("nan")
-        domyslne = dict(niewazne_od=NIGDY, limit=n, sl_typ=CENA, tp_typ=CENA, tp1=n, tp2=n, udzial1=1.0)
+        domyslne = dict(
+            niewazne_od=NIGDY, limit=n, sl_typ=CENA, tp_typ=CENA, tp1=n, tp2=n, udzial1=1.0, na_zero=0
+        )
         w = [{**domyslne, "gotowe": z["sygnal"], **z} for z in lista]
         return Zlecenia(*(np.array([z[p.name] for z in w]) for p in fields(Zlecenia)))
 

@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "nazwa": "9.3 Cofnięcie w długim trendzie",
+  "uzasadnienie": "Kilkudniowe cofnięcie w trendzie z ostatnich miesięcy daje lepszą cenę wejścia, a daleki SL i cel zostawiają kosztom mały udział.",
+  "kontekst": [
+    {"klocek": "momentum", "interwal": "D", "ustawienia": {"krotki": 21, "sredni": 63, "dlugi": 252, "zgodnosc": "wiekszosc"}}
+  ],
+  "sygnal": {"klocek": "rsi", "interwal": "H4", "ustawienia": {"okres": 14, "prog": 35}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H4"},
+  "godziny": [],
+  "sl": {"typ": "atr", "razy": 3},
+  "tp": {"typ": "r", "razy": 3},
+  "trzymanie": {"dni": 20, "weekend": true},
+  "warianty": [
+    {"kontekst.0.ustawienia.zgodnosc": "dlugi"},
+    {"sygnal.ustawienia.prog": 40},
+    {"sygnal.ustawienia.okres": 7},
+    {"tp": {"typ": "r", "razy": 2}},
+    {"tp": {"typ": "kontekst"}}
+  ]
+}

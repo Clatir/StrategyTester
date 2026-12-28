@@ -29,6 +29,11 @@ async function zbudujStrategie(strona, { adres, api }) {
   await strona.selectOption('#sl-typ', 'sygnal');
   await strona.selectOption('#tp-typ', 'sygnal');
   await strona.locator('.opis-calosci', { hasText: '02:00–04:40 i 07:00–10:00 czasu' }).waitFor();
+  await strona.selectOption('#trzymanie-typ', 'weekend');
+  await strona.fill('#trzymanie-dni', '30');
+  await strona.locator('.opis-calosci', { hasText: 'także przez weekend, najdłużej 30 dni' }).waitFor();
+  await strona.selectOption('#trzymanie-typ', 'piatek');
+  await strona.locator('.opis-calosci', { hasText: 'W piątek o 16:00' }).waitFor();
   await strona.keyboard.press('Control+s');
   await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
 
@@ -52,9 +57,24 @@ async function przetestuj(strona) {
   await strona.locator('#praca').waitFor({ state: 'hidden' });
 }
 
+/** A change of the name may not lose how long the position is held. */
+async function dlugieTrzymanie(strona, { adres, api }) {
+  const wzor = (await api('strategie')).find((s) => s.id.startsWith('9.1-'));
+  await strona.goto(`${adres}/#/strategie/${wzor.id}`);
+  await gotowe(strona, `**/#/strategie/${wzor.id}`);
+  warunek(await strona.inputValue('#trzymanie-typ') === 'weekend' && await strona.inputValue('#trzymanie-dni') === '60', 'edytor pokazuje, jak długo trwa pozycja');
+  warunek(await strona.inputValue('#tp-typ') === 'kontekst', 'edytor pokazuje wyjście z końcem kontekstu');
+  await strona.fill('#uzasadnienie', 'Inne zdanie.');
+  await strona.keyboard.press('Control+s');
+  await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
+  const po = (await api('strategie')).find((s) => s.id === wzor.id);
+  warunek(po.definicja.uzasadnienie === 'Inne zdanie.' && isDeepStrictEqual({ ...po.definicja, uzasadnienie: '' }, { ...wzor.definicja, uzasadnienie: '' }), 'zapis zmienia tylko to, co zmieniono');
+}
+
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const { adres, api } = serwer;
   const strona = await nowaStrona(przegladarka);
+  await dlugieTrzymanie(strona, serwer);
   const id = await zbudujStrategie(strona, serwer);
   await strona.click('#przetestuj');
   await gotowe(strona, `**/#/test/${id}`);

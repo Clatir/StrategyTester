@@ -77,18 +77,20 @@ class Protokol:
             raise NieZamrozone(f"Protokół w {dokument} nie opisuje tych zasad (brak skrótu {self.skrot}).")
 
 
-def wczytaj(folder: Path) -> Protokol:
-    d = json.loads((folder / "badanie.json").read_text(encoding="utf-8"))
+def wczytaj(folder: Path, plik: str = "badanie.json") -> Protokol:
+    d = json.loads((folder / plik).read_text(encoding="utf-8"))
     badane = tuple(rozwin(json.loads((folder / x).read_text(encoding="utf-8"))) for x in d["strategie"])
     zakres = Zakres(tuple(d["pary"]), czas.z_utc(d["od"]), czas.z_utc(d["do"]))
     u = Ustawienia(
-        zakres, okna_lat(zakres.od, zakres.do, d["pierwszy_rok_testu"]), Koszty(), d["losowe"], d["ziarno"]
-    )
+        zakres, okna_lat(zakres.od, zakres.do, d["pierwszy_rok_testu"]), Koszty(), d["losowe"], d["ziarno"],
+        wczesniej=d.get("wczesniej", 0),
+    )  # fmt: skip
     tresc = {
         "strategie": [[skrot_definicji(w) for w in b.warianty] for b in badane], "zakres": zakres.slownik(),
         "okna": u.okna, "koszty": u.koszty.slownik(), "losowe": u.ile_losowych, "ziarno": u.ziarno,
         "wybor": [MIN_NAUKI, u.przerwa], "kontrole": [STRES, SPREADY, OPOZNIENIA], "sejf": [SEJF_OD, SEJF_DO],
         "progi": [ocena.PROG_TRANSAKCJI, ocena.PROG_LOSOWYCH, ocena.PROG_SEJFU, ocena.MIN_WKLADU, st.UFNOSC, st.PROBKI],
+        **({"wczesniej": u.wczesniej} if u.wczesniej else {}),
     }  # fmt: skip
     return Protokol(badane, u, skrot(tresc)[:16])
 

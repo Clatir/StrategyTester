@@ -17,8 +17,14 @@ Pliki: `src/tester/silnik/`. Ten dokument jest pełnym opisem reguł realizacji.
 | `sl_typ`, `sl` | `cena`: poziom na wykresie; `dystans`: odległość od ceny wejścia |
 | `tp_typ`, `tp1`, `tp2` | `cena`, `dystans` od wejścia albo `r` (wielokrotność ryzyka); mogą być puste, ale `tp2` tylko razem z `tp1` |
 | `udzial1` | część pozycji zamykana na TP1; gdy nie ma TP2, zawsze całość |
+| `na_zero` | 1: gdy TP1 zamknął część pozycji, od następnej minuty stały SL reszty leży na cenie wejścia, o ile to bliżej ceny niż dotąd. Powód zamknięcia to nadal „SL” |
 
 **Wyjścia strategii** (opcjonalne): stany „warunek wyjścia spełniony” dla long i short oraz poziomy kroczącego SL dla long i short, każdy z chwilą `znane`, od której obowiązuje, do następnego wpisu. Pierwszy wpis przed danymi nie istnieje: wtedy warunek nie jest spełniony, a poziomu nie ma.
+
+**Trzymanie** (jedno dla całej strategii): liczba dni (domyślnie 5) i zgoda na weekend (domyślnie nie). Ze zgodą na weekend:
+- pozycja nie jest zamykana w piątek o 16:00, a limit czasu to podana liczba dni × 24 h,
+- wejść można tylko w minucie `t` wcześniejszej niż `koniec danych − limit czasu − 24 h`. Koniec danych to koniec ostatniej minuty (`wiedza_do`). Transakcja ucięta końcem danych wypada z wyniku, a przy długim trzymaniu byłyby to głównie zyskowne,
+- swap za weekend jest już w potrójnej środzie, a sam weekend nic nie dolicza.
 
 **Godziny wejść:** lista przedziałów czasu nowojorskiego `[od, do)` w minutach doby. Pusta lista = cała doba. Przedział może przechodzić przez północ (20:00–02:00).
 
@@ -62,7 +68,7 @@ Dla każdego zlecenia minuta wejścia jest liczona niezależnie. Potem zlecenia 
 Kolejne minuty, od minuty wejścia włącznie. W każdej, w tej kolejności:
 1. **Swap**, jeśli między poprzednią minutą a tą minęła 17:00 NY (nie dotyczy minuty wejścia). Jeśli minęło kilka dób, każda się liczy: poniedziałek, wtorek, czwartek, piątek po 1, środa 3, sobota i niedziela 0.
 2. **SL na otwarciu** (nie dotyczy minuty wejścia): cena zamknięcia na otwarciu jest na SL lub za nim → zamknięcie po cenie otwarcia z poślizgiem. SL to bliższy cenie z dwóch poziomów: stałego i kroczącego znanego w chwili `t`. Powód „SL”, a gdy bliższy jest kroczący, „SL kroczący”. Kroczący poziom może się cofnąć albo zniknąć z kolejnym wpisem.
-3. **Wyjście o czasie** (nie dotyczy minuty wejścia), po cenie otwarcia z poślizgiem, gdy: `t` jest równe lub późniejsze niż piątek 16:00 NY tygodnia wejścia („weekend”), `t >= wejście + 5 × 24 h` („czas”; przy zamykaniu na weekend ten limit nigdy nie zadziała pierwszy, zostaje jako zabezpieczenie), albo stan „warunek wyjścia spełniony” znany w chwili `t` jest włączony („sygnał wyjścia”). Kolejność powodów jak na tej liście.
+3. **Wyjście o czasie** (nie dotyczy minuty wejścia), po cenie otwarcia z poślizgiem, gdy: `t` jest równe lub późniejsze niż piątek 16:00 NY tygodnia wejścia („weekend”, tylko bez zgody na weekend), `t >= wejście + liczba dni × 24 h` („czas”; bez zgody na weekend i przy 5 dniach ten limit nigdy nie zadziała pierwszy, zostaje jako zabezpieczenie), albo stan „warunek wyjścia spełniony” znany w chwili `t` jest włączony („sygnał wyjścia”). Kolejność powodów jak na tej liście.
 4. **SL w środku minuty:** cena zamknięcia dotknęła SL → zamknięcie całej pozostałej pozycji na poziomie SL z poślizgiem. Jeśli w tej samej minucie był też TP, liczy się tylko SL.
 5. **TP:** cena zamknięcia dotknęła TP1 → zamknięcie `udzial1` dokładnie po TP1. Potem, także w tej samej minucie, TP2 → zamknięcie reszty. Lepsza cena przy luce nie jest liczona. W minucie wejścia limitem TP się nie liczy, bo nie wiadomo, czy był po wejściu (tak samo, gdy limit wypełnił się już na otwarciu: ostrożniej).
 

@@ -77,7 +77,7 @@ _SCIEZKA = r"(sygnal|(kontekst|potwierdzenie)\.\d{1,3})\.(ustawienia\.\w+|interw
 _POCZATKI = (
     ("Podaj nazwę", "nazwa"), ("Kontekst", "kontekst"), ("Sygnał", "sygnal"), ("Potwierdzenie", "potwierdzenie"),
     ("To potwierdzenie", "potwierdzenie"), ("SL", "sl"), ("TP", "tp"), ("Podaj ważność", "waznosc"), ("Ważność", "waznosc"),
-    ("Godzin", "godziny"), ("Warunki muszą", "kontekst"),
+    ("Trzymanie", "trzymanie"), ("Godzin", "godziny"), ("Warunki muszą", "kontekst"),
 )  # fmt: skip
 
 
@@ -150,7 +150,11 @@ def folder() -> Path:
 
 
 def _wbudowane() -> dict[str, Path]:
-    return {id_z_nazwy(p.stem): p for p in sorted(sciezki.wbudowane().glob("*.json")) if p.name != "badanie.json"}  # fmt: skip
+    # The same folder holds the lists of what each study covers.
+    pliki_ = [
+        p for p in sorted(sciezki.wbudowane().glob("*.json")) if not re.match(r"badanie|runda-\d", p.name)
+    ]
+    return {id_z_nazwy(p.stem): p for p in pliki_}
 
 
 def _doloz_nowe(f: Path) -> None:

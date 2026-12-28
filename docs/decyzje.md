@@ -137,3 +137,15 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 **T54** (28.12.2026) Protokół podaje też odcisk metody, a badanie nie rusza, gdy kod liczący wynik jest inny. Wynik wcześniejszej metody zostaje obok nowego. | pilnować tylko zasad strategii | Bez tego po zobaczeniu wyników dałoby się poprawić klocek albo silnik, a dokument nadal by się zgadzał. | `cli.badanie`.
 
 **T55** (28.12.2026) Strażnik przyszłości dla całego badania chodzi osobnym poleceniem `tester badanie --straznik`, przed badaniem. Badanie pomija go tylko wtedy, gdy ta sama metoda i te same ceny przeszły go dla każdego wariantu i każdej wersji bez klocka. | strażnik w środku każdego liczenia | Zajmował ok. 95% czasu badania i odtworzenia, a wyniku nie pokazuje, więc może pójść przed zamrożeniem protokołu. Warianty mają pełną kontrolę. Wersje bez klocka mają krótszą, bo wszystkie ich klocki przeszły już pełną, a łączy je ten sam kod. Sejf nadal sprawdza wszystko od nowa. | `cli._straznik`, `cli._sprawdzone`.
+
+**D20** (28.12.2026) Właściciel polecił prowadzić dalsze szukanie samodzielnie, po wysłaniu notatek z 36 nagrań o geometrii i Fibonaccim. Notatki są w folderze prywatnym, a w repozytorium tylko same reguły. | – | – | `docs/runda-1.md`.
+
+**T56** (28.12.2026) Dalsze pomysły idą w rundach: najwyżej trzy, po najwyżej 10 strategii. Kandydat z rundy jest potem sprawdzany jeden raz na parach, których dotąd nie oglądaliśmy, a nie w sejfie. | dopisać strategie do pierwszego badania | Lata 2013–2020 na pięciu parach są już obejrzane, więc każda następna próba na nich jest słabszym dowodem. | `docs/runda-1.md`.
+
+**T57** (28.12.2026) W poprawce Holma rundy liczy się też 27 strategii z pierwszego badania, każda z p = 1. | liczyć tylko nowe osiem | Szukamy dalej dlatego, że poprzednie zawiodły, więc one też są próbami. | `Ustawienia.wczesniej`.
+
+**T58** (28.12.2026) Strategia może trzymać pozycję przez weekend, do 60 dni. Wejścia kończą się na tyle przed końcem danych, żeby każda transakcja zdążyła się skończyć. | zostawić zamykanie w piątek | Trendy opisane w literaturze trwają tygodnie, a koszt przy szerokim SL waży kilka razy mniej. Bez odcięcia z wyniku wypadałyby najdłuższe, czyli głównie zyskowne transakcje. | `silnik/realizacja.py`.
+
+**T59** (28.12.2026) Dla takich strategii przedział i p liczone są z serii tygodni dwa razy dłuższych niż najdłuższa transakcja, a losowe strategie przesuwają całe takie bloki. | losować pojedyncze tygodnie | Transakcje z sąsiednich tygodni dzielą ten sam ruch ceny. Osobno udawałyby niezależne dowody. | `pracownik.tygodni_razem`.
+
+**T60** (28.12.2026) W korektach zysk do ryzyka i połowa drogi liczą się od wejścia, a nie od punktu D. | liczyć od D, jak na rysunku układu | Po zamknięciu świecy cena bywa daleko od D. Pierwsza część zysku wypadała wtedy za wejściem i silnik odrzucał zlecenie. Zmiana sprzed pierwszego wyniku. | `klocki/korekty.py`.

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 from numba import njit
@@ -13,12 +13,14 @@ from numba import njit
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
 from .klocki.narzedzia import ZA_BLISKO, atr, odmien
-from .silnik import Wyjscia, Zlecenia
-from .silnik.stale import DYSTANS, R
+from .silnik import Trzymanie, Wyjscia, Zlecenia
+from .silnik.stale import DYSTANS, NIGDY, R
+from .silnik.zlecenia import DO_PIATKU
 from .swiece import INTERWALY, DaneM1, Swiece, zloz
 
 FORMAT = 1
 ROLE = {"kontekst": "Kontekst", "sygnal": "Sygnał", "potwierdzenie": "Potwierdzenie"}
+MAKS_DNI = 60
 INTERWALY_KLOCKOW = ("M5", "M15", "M30", "H1", "H4", "D")
 
 
@@ -47,6 +49,7 @@ class Strategia:
     godziny: tuple[tuple[str, str], ...]
     sl: dict
     tp: dict
+    trzymanie: Trzymanie = DO_PIATKU
 
     @property
     def okna(self) -> list[tuple[int, int]]:
@@ -61,7 +64,7 @@ class Strategia:
         """Full definition with every setting written out, so defaults can change without changing it."""
 
         def w(x: Warunek) -> dict:
-            return {"klocek": x.klocek.id, "interwal": x.interwal, "ustawienia": x.ustawienia}
+            return {"klocek": x.klocek.id, "interwal": x.interwal, "ustawienia": x.klocek.zapis(x.ustawienia)}
 
         return {
             "format": FORMAT, "nazwa": self.nazwa, "uzasadnienie": self.uzasadnienie,
@@ -69,6 +72,8 @@ class Strategia:
             "potwierdzenie": [w(x) for x in self.potwierdzenie],
             "waznosc": {"swiece": self.waznosc[0], "interwal": self.waznosc[1]},
             "godziny": [list(x) for x in self.godziny], "sl": self.sl, "tp": self.tp,
+            # Left out when it is the usual one, so that older strategies keep their fingerprints.
+            **({} if self.trzymanie == DO_PIATKU else {"trzymanie": asdict(self.trzymanie)}),
         }  # fmt: skip
 
 
@@ -111,11 +116,22 @@ def _poziom(x: object, typy: dict[str, bool], nazwa: str) -> dict:
     return {"typ": x["typ"], "razy": razy}
 
 
+def _trzymanie(x: object) -> Trzymanie:
+    if x is None:
+        return DO_PIATKU
+    if not isinstance(x, dict) or set(x) != {"dni", "weekend"} or not isinstance(x["weekend"], bool):
+        raise ZlaStrategia("Trzymanie: podaj liczbę dni i to, czy pozycja zostaje na weekend.")
+    maks = MAKS_DNI if x["weekend"] else DO_PIATKU.dni
+    if isinstance(x["dni"], bool) or not isinstance(x["dni"], int) or not 1 <= x["dni"] <= maks:
+        raise ZlaStrategia(f"Trzymanie: od 1 do {maks} dni.")
+    return Trzymanie(x["dni"], x["weekend"])
+
+
 def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     """Checks a definition. `ablacja`: a version without one block may use a single interval."""
     if not isinstance(d, dict) or d.get("format", FORMAT) != FORMAT:
         raise ZlaStrategia("To nie jest plik strategii z tego programu.")
-    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "warianty"}  # fmt: skip
+    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "trzymanie", "warianty"}  # fmt: skip
     if obce := set(d) - znane:
         raise ZlaStrategia(f"Nieznane pola w pliku strategii: {', '.join(sorted(map(str, obce)))}.")
 
@@ -163,11 +179,14 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
         if not isinstance(g, list | tuple) or len(g) != 2 or _minuty(str(g[0])) == _minuty(str(g[1])):
             raise ZlaStrategia("Godziny wejścia podaj jako pary „od” i „do”.")
         godziny.append((_minuty(str(g[0])), _minuty(str(g[1]))))
+    tp = _poziom(d.get("tp", {"typ": "sygnal"}), {"sygnal": False, "r": True, "kontekst": False}, "TP")
+    if tp["typ"] == "kontekst" and not kontekst and not ablacja:
+        raise ZlaStrategia("TP: żeby wychodzić z końcem kontekstu, strategia musi mieć kontekst.")
     return Strategia(
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
         (ile, waz["interwal"]), _scal(godziny),
         _poziom(d.get("sl", {"typ": "sygnal"}), {"sygnal": False, "atr": True}, "SL"),
-        _poziom(d.get("tp", {"typ": "sygnal"}), {"sygnal": False, "r": True}, "TP"),
+        tp, _trzymanie(d.get("trzymanie")),
     )  # fmt: skip
 
 
@@ -239,11 +258,20 @@ def opisz(s: Strategia) -> str:
     zdania.append(f"Wchodzę w godzinach {okna} czasu nowojorskiego." if okna else "Wchodzę przez całą dobę.")
     k, p = s.sygnal.klocek, s.sygnal.ustawienia
     sl = k.opis_poziomu("sl", p) if s.sl["typ"] == "sygnal" else f"{s.sl['razy']:g} × ATR(14) od wejścia"
-    tp = k.opis_poziomu("tp", p) if s.tp["typ"] == "sygnal" else f"{s.tp['razy']:g} × ryzyko"
+    tp = {
+        "sygnal": lambda: k.opis_poziomu("tp", p), "r": lambda: f"{s.tp['razy']:g} × ryzyko",
+        "kontekst": lambda: "brak, wychodzę, gdy kontekst przestaje być spełniony",
+    }[s.tp["typ"]]()  # fmt: skip
     zdania.append(f"SL: {sl}. TP: {tp}.")
     if p.get("min_sl"):
         zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")
-    zdania.append("W piątek o 16:00 czasu nowojorskiego zamykam pozycję.")
+    dni = f"{s.trzymanie.dni} {odmien(s.trzymanie.dni, 'dzień', 'dni', 'dni')}"
+    if s.trzymanie.weekend:
+        zdania.append(f"Pozycję trzymam także przez weekend, najdłużej {dni}.")
+    else:
+        zdania.append("W piątek o 16:00 czasu nowojorskiego zamykam pozycję.")
+        if s.trzymanie != DO_PIATKU:
+            zdania.append(f"Zamykam ją też po {dni}.")
     if not (k.zegar and k.zegar(p)):  # a strategy that is only an hour has one direction, chosen in advance
         zdania.append("Dla short wszystko działa odwrotnie.")
     return po_polsku(" ".join(zdania))
@@ -363,6 +391,27 @@ def maski_kontekstu(plan: Plan, m1: DaneM1) -> dict[int, np.ndarray]:
     return w
 
 
+def _koniec_kontekstu(konteksty: tuple[Zdarzenia, ...], m1: DaneM1) -> Wyjscia:
+    """The way out opens for a direction when any of its contexts is over. Zones do not count here."""
+    if not len(m1) or not konteksty:
+        return Wyjscia.brak()
+    chwile = np.unique(
+        np.concatenate([m1.t[:1], *(np.r_[k.znane, k.niewazne[k.niewazne < NIGDY]] for k in konteksty)])
+    )
+    stan = {}
+    for kier in (1, -1):
+        trwa = np.ones(len(chwile), bool)
+        for k in konteksty:
+            m = k.kier == kier
+            # How many events have begun by each moment, less those that are over.
+            zaczete = np.searchsorted(np.sort(k.znane[m]), chwile, side="right")
+            trwa &= zaczete > np.searchsorted(
+                np.sort(np.maximum(k.niewazne[m], k.znane[m])), chwile, side="right"
+            )
+        stan[kier] = ~trwa
+    return Wyjscia.stany(chwile, stan[1], stan[-1])
+
+
 def _moneta(t: np.ndarray) -> np.ndarray:
     """1 or -1 for every moment: looks random, but is the same in every run and on every pair."""
     x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
@@ -435,6 +484,7 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
         lejek["bez potwierdzenia"] = lejek.get("bez potwierdzenia", 0) + int((ok & ~jest).sum())
         ok &= jest
     tp_typ, tp1, tp2, udzial1 = syg.tp_typ, syg.tp1, syg.tp2, syg.udzial1
+    na_zero = syg.na_zero if s.tp["typ"] == "sygnal" else np.zeros(len(syg), np.int64)
     wyjscia = Wyjscia.brak()
     if s.tp["typ"] == "r":
         n = len(syg)
@@ -444,10 +494,16 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
             np.full(n, np.nan),
             np.ones(n),
         )
+    elif s.tp["typ"] == "kontekst":
+        n = len(syg)
+        tp1, tp2, udzial1 = np.full(n, np.nan), np.full(n, np.nan), np.ones(n)
+        wyjscia = _koniec_kontekstu(konteksty, rynek.m1)
     elif s.sygnal.klocek.wyjscia:
         wyjscia = s.sygnal.klocek.wyjscia(rynek.swiece(s.sygnal.interwal), s.sygnal.ustawienia)
     limit = np.where(z_poziomu, syg.limit, np.nan)
-    z = Zlecenia(kiedy, gotowe, wazne_do, niewazne, syg.kier, limit, sl_typ, sl, tp_typ, tp1, tp2, udzial1)
+    z = Zlecenia(
+        kiedy, gotowe, wazne_do, niewazne, syg.kier, limit, sl_typ, sl, tp_typ, tp1, tp2, udzial1, na_zero
+    )
     nr = np.flatnonzero(ok)
     lejek["zlecenia"] = len(nr)
     return Plan(z.wybierz(nr), wyjscia, syg, konteksty, potw, nr, nr_k[nr], nr_p[nr], lejek)

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "9.4 Kierunek dnia, wymiatanie, zmiana struktury, cel na płynności",
+  "uzasadnienie": "W stronę kierunku dnia rynek ma najpierw zebrać SL po złej stronie, odwrócić strukturę na M5, a potem dojść do SL po drugiej stronie.",
+  "kontekst": [
+    {"klocek": "kierunek_dnia", "interwal": "D", "ustawienia": {}},
+    {"klocek": "wymiatanie", "interwal": "M15", "ustawienia": {"zrodlo": "asia", "aktywne": 4, "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "struktura", "interwal": "M5", "ustawienia": {"rodzaj": "mss", "wejscie": "luka", "cel": "plynnosc", "min_rr": 2}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 12, "interwal": "M5"},
+  "godziny": [["02:00", "05:00"], ["08:30", "11:30"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"kontekst.1.ustawienia.zrodlo": "dzien"},
+    {"kontekst.1.ustawienia.zrodlo": "swing", "kontekst.1.ustawienia.poziom_z": "H1"},
+    {"sygnal.ustawienia.wejscie": "srodek"},
+    {"sygnal.ustawienia.min_rr": 3}
+  ]
+}
