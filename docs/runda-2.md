@@ -1,8 +1,10 @@
 # Runda 2: co mówią inne pary
 
-**Stan: projekt zasad, jeszcze niezamrożony.** Zamrożenie nastąpi przed pierwszym wynikiem i wpisze tu skrót zasad i metody.
+**Zamrożony 28.12.2026, przed pierwszym wynikiem tych strategii na prawdziwych cenach.** Dowodem kolejności jest data commita. Skrót zasad: `eb01c5de54d2063c`. Metoda: `17b186e1d9f7`. Program odmawia badania, gdy zasady albo kod metody są inne. Każda późniejsza zmiana to aneks na końcu tego pliku, na zasadach z `docs/protokol.md`.
 
-To osobne badanie. Wszystko, czego ten dokument nie zmienia, działa tak jak w `docs/runda-1.md` i `docs/protokol.md`: dane, pary, lata, koszty, okna testu, wybór wariantu, warunki werdyktu, nieoglądane rynki i zamknięty sejf. Dodatkowy warunek dla długiego trzymania (T64) dotyczy tu 10.1, 10.2 i 10.4.
+Przed zamrożeniem przeszły dwie kontrole tej samej metody: strażnik przyszłości na prawdziwych cenach i kalibracja całej rundy na 100 zestawach sztucznych cen bez przewagi. Żadna strategia nie dostała na nich werdyktu „Obiecująca”.
+
+To osobne badanie. Wszystko, czego ten dokument nie zmienia, działa tak jak w `docs/runda-1.md` i `docs/protokol.md`: dane, pary, lata, koszty, okna testu, wybór wariantu, warunki werdyktu, nieoglądane rynki i zamknięty sejf. Dodatkowy warunek z T64 dotyczy tu wszystkich czterech strategii: werdykt „Obiecująca” musi się obronić także z błędem średniej większym o 15%. Miał dotyczyć tylko długiego trzymania, ale na sztucznych cenach średnia 10.3 wahała się o ok. 10% mocniej, niż mówi jej błąd.
 
 ## Dlaczego te pomysły
 Dotąd każda strategia widziała tylko wykres swojej pary. Tymczasem EURUSD rośnie z dwóch różnych powodów: bo zyskuje euro albo bo traci dolar. Na jednym wykresie nie da się tego odróżnić, na kilku tak.

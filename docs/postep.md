@@ -2,7 +2,7 @@
 
 ## Teraz
 - **Runda 1 zamknięta** (`docs/runda-1.md`): policzona, odtworzona i sprawdzona przez niezależną kontrolę. Wynik w folderze prywatnym.
-- **Trwa runda 2** (`docs/runda-2.md`, plan w `docs/plan.md`): klocki porównujące pary są gotowe i zgodne z drugim wykonaniem. Następne kroki: przegląd zasad, strażnik, kalibracja, zamrożenie. Żadnego wyniku na prawdziwych cenach jeszcze nie policzono.
+- **Trwa runda 2** (`docs/runda-2.md`, plan w `docs/plan.md`): klocki porównujące pary są gotowe i zgodne z drugim wykonaniem. Następne kroki: wynik, odtworzenie, niezależna kontrola, raport. Zasady są zamrożone po przeglądzie, strażniku i kalibracji.
 - **Program: wersja 1.0.0.** Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
