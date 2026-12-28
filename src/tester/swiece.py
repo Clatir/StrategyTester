@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from numba import njit
@@ -38,6 +39,7 @@ class DaneM1:
         DaneM1, ...
     ] = ()  # other pairs, for blocks that compare them; always cut together with this one
     makro: Makro | None = None  # numbers from outside the charts, cut by the moment they became known
+    skrot: Skrot | None = field(default=None, compare=False, repr=False)  # only a faster way to the same
 
     def __len__(self) -> int:
         return len(self.t)
@@ -54,6 +56,46 @@ class DaneM1:
             min(chwila, self.wiedza_do), self.prawdziwe, self.zakaz[:n], self.wiedza_od,
             tuple(x.do(chwila) for x in self.obok), self.makro and self.makro.do(chwila),
         )  # fmt: skip
+
+
+class Gotowe:
+    """What closed candles and past minutes say, computed once on all data.
+
+    The future guard builds a strategy on hundreds of cuts of the same data. `do` gives the same cut as
+    `DaneM1.do`, but it takes the beginning of these arrays instead of computing them again. Only facts
+    that later minutes cannot change belong here. The guard also builds a few cuts from raw minutes, so
+    a mistake here would stop the strategy.
+    """
+
+    def __init__(self, m1: DaneM1) -> None:
+        self.m1 = m1
+        self.obok = tuple(Gotowe(x) for x in m1.obok)
+        self._pamiec: dict[object, object] = {}
+
+    def wez[T](self, klucz: object, policz: Callable[[DaneM1], T]) -> T:
+        if klucz not in self._pamiec:
+            self._pamiec[klucz] = policz(self.m1)
+        return self._pamiec[klucz]  # type: ignore[return-value]
+
+    def swiece(self, interwal: str) -> Swiece:
+        return self.wez(("swiece", interwal), lambda d: _zloz(d, interwal))
+
+    def do(self, chwila: int) -> DaneM1:
+        return self._podepnij(self.m1.do(chwila))
+
+    def _podepnij(self, d: DaneM1) -> DaneM1:
+        obok = tuple(g._podepnij(x) for g, x in zip(self.obok, d.obok, strict=True))
+        return replace(d, skrot=Skrot(self, len(d)), obok=obok)
+
+
+@dataclass(frozen=True)
+class Skrot:
+    calosc: Gotowe
+    minut: int  # this many first minutes are the same as in the whole data; what follows is made up
+
+    def wiedza_do(self, m1: DaneM1) -> int:
+        """Candles closed by this moment consist only of the shared minutes."""
+        return m1.wiedza_do if self.minut == len(m1) else int(m1.t[self.minut - 1]) + 60
 
 
 @dataclass(frozen=True)
@@ -85,6 +127,13 @@ class Swiece:
 
     def pierwsze(self, ile: int) -> Swiece:
         return self._wytnij(0, ile)
+
+    def od_numeru(self, i: int) -> Swiece:
+        return self._wytnij(i, len(self))
+
+    def dopisz(self, s: Swiece) -> Swiece:
+        x, y = ((q.t, q.znane, q.o, q.h, q.l, q.c, q.n, q.h_t, q.l_t) for q in (self, s))
+        return Swiece(self.para, self.interwal, *(np.concatenate(q) for q in zip(x, y, strict=True)))
 
     def okno(self, od: int, do: int) -> Swiece:
         return self._wytnij(*(int(i) for i in np.searchsorted(self.t, [od, do])))
@@ -131,6 +180,52 @@ def _skrajne(h, l, poz, konce):
 
 
 def zloz(m1: DaneM1, interwal: str) -> Swiece:
+    if not m1.skrot or not m1.skrot.minut:
+        return _zloz(m1, interwal)
+    cale = m1.skrot.calosc.swiece(interwal)
+    s = cale.pierwsze(int(np.searchsorted(cale.znane, m1.skrot.wiedza_do(m1), side="right")))
+    if m1.skrot.minut == len(m1):
+        return s
+    od = int(np.searchsorted(m1.t, s.znane[-1])) if len(s) else 0
+    return s.dopisz(_zloz(_od_minuty(m1, od), interwal))
+
+
+def _od_minuty(m1: DaneM1, od: int) -> DaneM1:
+    ceny = {k: getattr(m1, k)[od:] for k in ("t", "o", "h", "l", "c", "zakaz")}
+    return replace(m1, **ceny, obok=(), makro=None, skrot=None)
+
+
+def po_minutach(
+    m1: DaneM1, nazwa: str, policz: Callable[[DaneM1], tuple[np.ndarray, ...]]
+) -> tuple[np.ndarray, ...]:
+    """`policz(m1)`, for arrays in which every minute follows from this minute alone, like the clock."""
+    if not m1.skrot:
+        return policz(m1)
+    n = m1.skrot.minut
+    w = tuple(x[:n] for x in m1.skrot.calosc.wez(("minuty", nazwa), policz))
+    if n == len(m1):
+        return w
+    return tuple(np.concatenate(x) for x in zip(w, policz(_od_minuty(m1, n)), strict=True))
+
+
+def po_swiecach(
+    s: Swiece, m1: DaneM1, nazwa: str, policz: Callable[[Swiece, DaneM1], tuple[np.ndarray, ...]]
+) -> tuple[np.ndarray, ...]:
+    """`policz(s, m1)`, for arrays in which every candle follows from its own minutes alone."""
+    if not m1.skrot or not m1.skrot.minut:
+        return policz(s, m1)
+    calosc = m1.skrot.calosc
+    cale = calosc.swiece(s.interwal)
+    n = int(np.searchsorted(s.znane, m1.skrot.wiedza_do(m1), side="right"))
+    if not np.array_equal(s.t[:n], cale.t[:n]):
+        return policz(s, m1)  # other candles than usual: nothing ready for them
+    w = tuple(x[:n] for x in calosc.wez((nazwa, s.interwal), lambda d: policz(cale, d)))
+    if n == len(s):
+        return w
+    return tuple(np.concatenate(x) for x in zip(w, policz(s.od_numeru(n), m1), strict=True))
+
+
+def _zloz(m1: DaneM1, interwal: str) -> Swiece:
     sek = INTERWALY[interwal]
     if len(m1) == 0:
         z = np.empty(0)

@@ -7,15 +7,17 @@ no result is produced.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
-from dataclasses import fields, replace
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass, fields, replace
+from functools import partial
 
 import numpy as np
 
 from .czas import poczatek_swiecy, tekst_ny
 from .silnik import Wyjscia, Zlecenia
 from .silnik.stale import NIGDY
-from .strategia import Budowniczy, Plan
+from .strategia import Plan, Rynek, Strategia, zbuduj
 from .swiece import DaneM1
 
 # Checks per source of moments. A peek at an open candle guesses right about two times in three,
@@ -83,11 +85,10 @@ def _porownaj(pelny: Plan, uciety: Plan, chwila: int) -> None:
 DOTYKI = ((0.0, True), (0.0, False), (0.02, True))
 
 
-def _z_dotykiem(m1: DaneM1, t: int, limit: float, kier: int, gleboko: float, wraca: bool) -> DaneM1:
-    """Data known at `t` plus one made-up minute that touches the level."""
-    d = m1.do(t)
+def _z_dotykiem(d: DaneM1, t: int, limit: float, kier: int, gleboko: float, wraca: bool) -> DaneM1:
+    """`d`: data known at `t`; adds one made-up minute that touches the level."""
     o = float(d.c[-1])
-    dalej = limit - kier * max(m1.pip, gleboko * limit)
+    dalej = limit - kier * max(d.pip, gleboko * limit)
     h, l, c = max(o, dalej), min(o, dalej), o if wraca else dalej
 
     def dopisz(x: np.ndarray, v: float | bool) -> np.ndarray:
@@ -112,51 +113,109 @@ def _chwile(p: Plan) -> list[np.ndarray]:
     ]  # fmt: skip
 
 
-def sprawdz(
-    buduj: Budowniczy,
-    m1: DaneM1,
-    pelny: Plan,
-    *,
-    szybko: Callable[[int], Plan] | None = None,
-    ile: int = KONTROLE,
-    gesto: int = GESTO,
-    kroki: Collection[int] = (3600,),
-    ziarno: int = 0,
-) -> None:
-    """Raises `CzytaPrzyszlosc`. `szybko`: the same plan at a moment, built from ready candles.
+@dataclass(frozen=True)
+class Wersja:
+    """One version of a strategy: its plan on all data and the way to build it again."""
 
-    `kroki`: candle lengths used by the strategy, in seconds.
+    plan: Plan
+    buduj: Callable[[Rynek], Plan]
+    kroki: Collection[int] = (3600,)  # candle lengths it uses, in seconds
+
+
+def wersje(strategie: Iterable[Strategia], rynek: Rynek) -> list[Wersja]:
+    return [Wersja(zbuduj(s, rynek), partial(zbuduj, s), s.kroki) for s in strategie]
+
+
+def _losuj(kogo: dict[int, set[int]], nr: int, skad: np.ndarray, ile: int, g: np.random.Generator) -> None:
+    """Gives version `nr` its `ile` moments from `skad`, first those that only other versions have.
+
+    What it has already drawn elsewhere is not counted again, so it gets as many as if it were alone.
     """
-    if not len(m1):
-        return
-    g = np.random.default_rng(ziarno)
-    chwile: set[int] = set()
-    for zrodlo in _chwile(pelny):
-        x = np.unique(zrodlo[(zrodlo <= m1.wiedza_do) & (zrodlo > m1.t[0])])
-        chwile |= {int(v) for v in g.choice(x, min(len(x), ile), replace=False)}
-    chwile |= {int(v) for v in m1.t[g.integers(0, len(m1), ile)]}
+    cudze = np.isin(skad, [t for t, x in kogo.items() if nr not in x])
+    stare = g.choice(skad[cudze], min(int(cudze.sum()), ile), replace=False)
+    nowe = g.choice(skad[~cudze], min(int((~cudze).sum()), ile - len(stare)), replace=False)
+    for t in (*stare, *nowe):
+        kogo[int(t)].add(nr)
+
+
+def _chwile_wersji(
+    w: Sequence[Wersja], m1: DaneM1, ile: int, gesto: int, g: np.random.Generator
+) -> dict[int, set[int]]:
+    """Moment -> versions checked then."""
+    kogo: dict[int, set[int]] = defaultdict(set)
+    for i, x in enumerate(w):
+        for zrodlo in _chwile(x.plan):
+            _losuj(kogo, i, np.unique(zrodlo[(zrodlo <= m1.wiedza_do) & (zrodlo > m1.t[0])]), ile, g)
+    for t in m1.t[g.integers(0, len(m1), ile)]:
+        kogo[int(t)] |= set(range(len(w)))
     # Besides its own candles also every hour, to see inside H4 and D.
-    for krok in {*kroki, min(*kroki, 3600)}:
+    kroki = [{*x.kroki, min(*x.kroki, 3600)} for x in w]
+    for krok in sorted(set().union(*kroki)):
         zamkniecia = np.unique(poczatek_swiecy(m1.t, krok))
         od = int(g.integers(0, max(1, len(zamkniecia) - gesto)))
-        chwile |= {int(v) for v in zamkniecia[od : od + gesto]}
-    kolejne = g.permutation(sorted(chwile))
-    for i, chwila in enumerate(int(v) for v in kolejne):
-        plan = szybko(chwila) if szybko and i >= PELNE else buduj(m1.do(chwila))
-        _porownaj(pelny, plan, chwila)
-    z = pelny.zlecenia
-    z_poziomu = np.flatnonzero(~np.isnan(z.limit))
-    for a in g.choice(z_poziomu, min(len(z_poziomu), ile), replace=False):
-        t = int(z.gotowe[a])
-        # Every field has to follow from what was known before the minute, not from how it went.
-        # An invalidation that comes later is not known yet in either version.
-        wzor = _tabela(z.wybierz(np.array([a])), t + 60, od_kiedy=t)
+        for t in zamkniecia[od : od + gesto]:
+            kogo[int(t)] |= {i for i, k in enumerate(kroki) if krok in k}
+    return kogo
+
+
+def sprawdz(
+    w: Sequence[Wersja],
+    rynek: Rynek,
+    *,
+    ile: int = KONTROLE,
+    gesto: int = GESTO,
+    ziarno: int = 0,
+    czesc: tuple[int, int] = (0, 1),
+) -> None:
+    """Raises `CzytaPrzyszlosc` when any of the versions knows the future.
+
+    Versions of one strategy share most of their blocks, so they are checked at the same moments and
+    every block is computed there once. Each version still gets as many checks as if it were alone.
+    `czesc`: (i, n) does every n-th check, starting from the i-th. All n parts together are the whole.
+    """
+    m1 = rynek.m1
+    if not len(m1) or not w:
+        return
+    nr, z_ilu = czesc
+    g = np.random.default_rng(ziarno)
+    kogo = _chwile_wersji(w, m1, ile, gesto, g)
+    for i, chwila in list(enumerate(int(v) for v in g.permutation(sorted(kogo))))[nr::z_ilu]:
+        r = rynek.do(chwila) if i >= PELNE else Rynek(m1.do(chwila))
+        for x in sorted(kogo[chwila]):
+            _porownaj(w[x].plan, w[x].buduj(r), chwila)
+    dotyki = _dotyki(w, ile, g)
+    for i, ((t, limit, kier), zlecenia) in list(enumerate(dotyki.items()))[nr::z_ilu]:
+        znane = rynek.do(t).m1 if i >= PELNE else m1.do(t)
         for gleboko, wraca in DOTYKI:
-            proba = buduj(_z_dotykiem(m1, t, float(z.limit[a]), int(z.kier[a]), gleboko, wraca)).zlecenia
-            inne = _tabela(proba, t + 60, od_kiedy=t)
-            if np.isclose(inne, wzor, 0, 1e-12, equal_nan=True).all(axis=1).any():
-                continue
-            raise CzytaPrzyszlosc(
-                f"Zlecenie na poziomie z {tekst_ny(t)} (NY) używa czegoś, co nie było wcześniej znane. "
-                "Wynik nie został policzony."
-            )
+            r = Rynek(_z_dotykiem(znane, t, limit, kier, gleboko, wraca))
+            for x, a in zlecenia.items():
+                _porownaj_dotyk(w[x], r, a, t)
+
+
+def _dotyki(
+    w: Sequence[Wersja], ile: int, g: np.random.Generator
+) -> dict[tuple[int, float, int], dict[int, int]]:
+    """Order at a level (minute, level, direction) -> its number in every version checked there."""
+    kogo: dict[tuple[int, float, int], dict[int, int]] = {}
+    for i, x in enumerate(w):
+        z = x.plan.zlecenia
+        moje = {(int(z.gotowe[a]), float(z.limit[a]), int(z.kier[a])): int(a) for a in np.flatnonzero(~np.isnan(z.limit))}  # fmt: skip
+        stare = [k for k in kogo if k in moje]
+        nowe = [k for k in moje if k not in kogo]
+        for k in stare[:ile]:
+            kogo[k][i] = moje[k]
+        for j in g.choice(len(nowe), min(len(nowe), max(0, ile - len(stare))), replace=False):
+            kogo[nowe[j]] = {i: moje[nowe[j]]}
+    return kogo
+
+
+def _porownaj_dotyk(w: Wersja, r: Rynek, a: int, t: int) -> None:
+    # Every field has to follow from what was known before the minute, not from how it went.
+    # An invalidation that comes later is not known yet in either version.
+    wzor = _tabela(w.plan.zlecenia.wybierz(np.array([a])), t + 60, od_kiedy=t)
+    inne = _tabela(w.buduj(r).zlecenia, t + 60, od_kiedy=t)
+    if not np.isclose(inne, wzor, 0, 1e-12, equal_nan=True).all(axis=1).any():
+        raise CzytaPrzyszlosc(
+            f"Zlecenie na poziomie z {tekst_ny(t)} (NY) używa czegoś, co nie było wcześniej znane. "
+            "Wynik nie został policzony."
+        )

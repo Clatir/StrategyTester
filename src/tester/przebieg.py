@@ -10,9 +10,9 @@ import numpy as np
 
 from . import sejf, statystyka
 from .licznik import Licznik, Proba, pilnuj
-from .przyszlosc import sprawdz
+from .przyszlosc import Wersja, sprawdz
 from .silnik import Koszty, Tasma, Transakcje, symuluj
-from .strategia import Budowniczy, Plan, Rynek, Strategia, budowniczy, zbuduj
+from .strategia import Budowniczy, Plan, Rynek, Strategia, zbuduj
 from .swiece import DaneM1
 
 
@@ -73,6 +73,8 @@ def skrot_danych(d: DaneM1) -> str:
     h = hashlib.blake2b(digest_size=8)
     for p in fields(d):
         v = getattr(d, p.name)
+        if p.name == "skrot":
+            continue
         if p.name == "obok":
             # Nothing is added without other pairs, so fingerprints of older results stay the same.
             h.update("".join(skrot_danych(x) for x in v).encode())
@@ -113,8 +115,8 @@ def policz_pare(
     rynek = rynek or Rynek(m1)
     plan = buduj(m1) if buduj else zbuduj(s, rynek)
     if straznik:
-        szybko = None if buduj else lambda chwila: zbuduj(s, rynek.do(chwila))
-        sprawdz(buduj or budowniczy(s), m1, plan, szybko=szybko, kroki=s.kroki, ziarno=ziarno)
+        jeszcze_raz = (lambda r: buduj(r.m1)) if buduj else (lambda r: zbuduj(s, r))
+        sprawdz([Wersja(plan, jeszcze_raz, s.kroki)], rynek, ziarno=ziarno)
     if od is not None:
         plan = plan.od(od)
     if opoznienie:

@@ -12,9 +12,9 @@ from tester import czas
 from tester.czas import z_ny
 from tester.klocki.baza import zdarzenia
 from tester.przebieg import policz_pare
-from tester.przyszlosc import CzytaPrzyszlosc, sprawdz
+from tester.przyszlosc import CzytaPrzyszlosc, Wersja, _chwile, _chwile_wersji, _dotyki, sprawdz, wersje
 from tester.silnik import Koszty, Wyjscia, Zlecenia
-from tester.strategia import Plan, Rynek, budowniczy, wczytaj, zbuduj
+from tester.strategia import Plan, Rynek, bez_klocka, klocki, wczytaj, zbuduj
 from tester.swiece import DaneM1, zloz
 
 STRATEGIE = sorted((Path(__file__).parent.parent / "strategie").glob("[0-9]*.json"))
@@ -59,8 +59,8 @@ def test_obciecie_nie_zmienia_wyniku_do_dnia_t(dane, dane_par, plik):
 @pytest.mark.parametrize("plik", STRATEGIE, ids=lambda p: p.stem)
 def test_uczciwa_strategia_przechodzi_gesta_kontrole(dane, dane_par, plik):
     s = strategia(plik)
-    dane = dane_par if s.obok or s.makro else dane
-    sprawdz(budowniczy(s), dane, zbuduj(s, Rynek(dane)), ile=30, gesto=100, ziarno=1)
+    r = Rynek(dane_par if s.obok or s.makro else dane)
+    sprawdz(wersje([s], r), r, ile=30, gesto=100, ziarno=1)
 
 
 def plan(d: DaneM1, znane, kier, limit=None, wyjscia=None) -> Plan:
@@ -254,4 +254,76 @@ def test_seria_zamkniec_obejmuje_tez_swiece_dzienne(dane):
 
     for ziarno in range(4):
         with pytest.raises(CzytaPrzyszlosc):
-            sprawdz(buduj, dane, buduj(dane), ile=1, kroki={86400}, ziarno=ziarno)
+            sprawdz([Wersja(buduj(dane), lambda r: buduj(r.m1), {86400})], Rynek(dane), ile=1, ziarno=ziarno)
+
+
+POZIOM = next(p for p in STRATEGIE if p.name.startswith("7.5"))
+
+
+def rozne_wersje(r: Rynek, plik=POZIOM) -> list[Wersja]:
+    """A strategy, its variants and versions without one block, as the study counts them."""
+    d = strategia(plik).slownik()
+    inna = json.loads(json.dumps(d))
+    inna["sygnal"]["interwal"] = "M15"
+    lista = [d, inna, *(x for y in (d, inna) for k in klocki(y) if (x := bez_klocka(y, *k)))]
+    return wersje([wczytaj(x, ablacja=True) for x in lista], r)
+
+
+@pytest.mark.parametrize(
+    "oszust",
+    [oszust_h4, oszust_swing, oszust_wyjscia, oszust_limit, oszust_filtr, oszust_plytki, oszust_kasujacy, oszust_tp2],
+)  # fmt: skip
+def test_oszust_wsrod_uczciwych_wersji_zostaje_zatrzymany(dane, oszust):
+    r = Rynek(dane)
+    uczciwe = rozne_wersje(r)
+    assert len(uczciwe) >= 4
+    zly = Wersja(oszust(dane), lambda x: oszust(x.m1), strategia().kroki)
+    for ziarno, w in enumerate(([zly, *uczciwe], [*uczciwe, zly], [*uczciwe[:2], zly, *uczciwe[2:]])):
+        with pytest.raises(CzytaPrzyszlosc, match=r"przyszłości|nie było wcześniej znane"):
+            sprawdz(w, r, ziarno=ziarno)
+
+
+def test_kazda_wersja_ma_tyle_kontroli_co_osobno(dane):
+    r = Rynek(dane)
+    w, ile, gesto = rozne_wersje(r), 24, 48
+    for ziarno in range(5):
+        kogo = _chwile_wersji(w, dane, ile, gesto, np.random.default_rng(ziarno))
+        osobno = 0
+        for i, x in enumerate(w):
+            moje = np.array(sorted(t for t, kto in kogo.items() if i in kto))
+            for zrodlo in _chwile(x.plan):
+                z = np.unique(zrodlo[(zrodlo <= dane.wiedza_do) & (zrodlo > dane.t[0])])
+                assert np.isin(z, moje).sum() >= min(ile, len(z))
+            for krok in {*x.kroki, min(*x.kroki, 3600)}:
+                seria = np.isin(np.unique(czas.poczatek_swiecy(dane.t, krok)), moje)
+                najdluzsza = max(len(s) for s in "".join("x" if y else " " for y in seria).split())
+                assert najdluzsza >= gesto
+            osobno += len(_chwile_wersji([x], dane, ile, gesto, np.random.default_rng(ziarno)))
+        assert len(kogo) < 0.7 * osobno  # shared moments are the whole gain
+        dotyki = _dotyki(w, ile, np.random.default_rng(ziarno))
+        for i, x in enumerate(w):
+            z = x.plan.zlecenia
+            jest = np.flatnonzero(~np.isnan(z.limit))
+            rozne = {(int(z.gotowe[a]), float(z.limit[a]), int(z.kier[a])) for a in jest}
+            moje = {k: a[i] for k, a in dotyki.items() if i in a}
+            assert len(moje) >= min(ile, len(rozne))
+            assert all((int(z.gotowe[a]), float(z.limit[a]), int(z.kier[a])) == k for k, a in moje.items())
+
+
+def test_czesci_kontroli_razem_to_calosc(dane):
+    """The work is split between processes: nothing may be left out, whatever their number."""
+    r = Rynek(dane)
+
+    def kontrole(czesc):
+        widziane = []
+
+        def zapisuj(nr, x):
+            return lambda r: widziane.append((nr, r.m1.wiedza_do, len(r.m1), float(r.m1.c[-1]))) or x.buduj(r)
+
+        w = [replace(x, buduj=zapisuj(i, x)) for i, x in enumerate(rozne_wersje(r))]
+        sprawdz(w, r, czesc=czesc)
+        return widziane
+
+    calosc = sorted(kontrole((0, 1)))
+    for n in (2, 5):
+        assert sorted(x for i in range(n) for x in kontrole((i, n))) == calosc

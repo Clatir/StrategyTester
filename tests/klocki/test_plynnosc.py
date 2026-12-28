@@ -10,7 +10,7 @@ from test_price_action import zdarzenia
 
 from tester import czas
 from tester.klocki import REJESTR, plynnosc
-from tester.klocki.narzedzia import BUFOR, NIGDY, atr
+from tester.klocki.narzedzia import BUFOR, EPS, NIGDY, atr
 from tester.swiece import zloz
 
 P = 1e-4
@@ -821,3 +821,29 @@ def test_krotkie_dane_nie_przewracaja_klockow(losowe, minut):
                 z = k.zdarzenia(zloz(m1, "M15"), m1, ustawienia)
                 assert (z.znane <= m1.wiedza_do).all()
                 assert k.opis(ustawienia) and k.opis_poziomu("sl", ustawienia)
+
+
+def test_pomijanie_blokow_minut_nie_zmienia_znalezionej_minuty():
+    """Levels at the very highs and lows, searched from and to any minute, against a plain loop."""
+    m1 = bladzenie(OD, 12, 3, krok=0.0002)
+    spokojna, g = plynnosc._spokojne(m1), np.random.default_rng(4)
+    bloki, n = plynnosc._bloki(m1, spokojna), 400
+    od = m1.t[g.integers(0, len(m1), n)] + g.integers(0, 60, n)
+    do, dlugo = od + g.integers(60, 6 * 86400, n), 2 * 86400
+    kier, j = np.where(g.random(n) < 0.5, 1.0, -1.0), g.integers(0, len(m1), n)
+    poziom = np.where(kier > 0, m1.l[j], m1.h[j]) + g.choice([0, 1e-5, -1e-5], n)
+
+    def pierwsza(e, warunek, koniec):
+        i = np.flatnonzero((m1.t >= od[e]) & koniec & spokojna & warunek)
+        return i[0] if len(i) else -1
+
+    dotyk = [
+        pierwsza(e, m1.l <= p + EPS if k > 0 else m1.h >= p - EPS, m1.t < do[e])
+        for e, (p, k) in enumerate(zip(poziom, kier, strict=True))
+    ]
+    assert list(plynnosc._dotyk(m1.t, m1.h, m1.l, spokojna, bloki, od, do, poziom, kier)) == dotyk
+    assert 50 < np.count_nonzero(np.array(dotyk) >= 0) < n - 50
+    for k, x, skraj in ((1, m1.h, bloki[0]), (-1, m1.l, bloki[1])):
+        za = [pierwsza(e, k * (x - p) > EPS, m1.t <= od[e] + dlugo) for e, p in enumerate(poziom)]
+        koniec = plynnosc._koniec_poziomu(m1.t, x, spokojna, skraj, od, poziom, k, dlugo)
+        assert list(koniec) == [m1.t[i] + 60 if i >= 0 else NIGDY for i in za]

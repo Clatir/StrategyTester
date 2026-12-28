@@ -16,7 +16,7 @@ from .klocki.narzedzia import ZA_BLISKO, atr, odmien
 from .silnik import Trzymanie, Wyjscia, Zlecenia
 from .silnik.stale import DYSTANS, NIGDY, R
 from .silnik.zlecenia import DO_PIATKU
-from .swiece import INTERWALY, DaneM1, Swiece, zloz
+from .swiece import INTERWALY, DaneM1, Gotowe, Swiece, zloz
 
 FORMAT = 1
 ROLE = {"kontekst": "Kontekst", "sygnal": "Sygnał", "potwierdzenie": "Potwierdzenie"}
@@ -357,14 +357,13 @@ class Rynek:
         self._swiece: dict[str, Swiece] = {}
         self._zdarzenia: dict[tuple, Zdarzenia] = {}
         self._obok = {x.para: Rynek(x) for x in m1.obok}
+        self._gotowe: Gotowe | None = None
 
     def do(self, chwila: int) -> Rynek:
-        """The market as known at `chwila`. Ready candles are cut, not built again."""
-        r = Rynek(self.m1.do(chwila))
-        for caly, uciety in ((self, r), *((x, r._obok[p]) for p, x in self._obok.items())):
-            for i, s in caly._swiece.items():
-                uciety._swiece[i] = s.pierwsze(int(np.searchsorted(s.znane, chwila, side="right")))
-        return r
+        """The market as known at `chwila`. What closed candles say is cut, not computed again."""
+        if self._gotowe is None:
+            self._gotowe = Gotowe(self.m1)
+        return Rynek(self._gotowe.do(chwila))
 
     def swiece(self, interwal: str) -> Swiece:
         if interwal not in self._swiece:
@@ -565,11 +564,7 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
 Budowniczy = Callable[[DaneM1], Plan]
 
 
-def budowniczy(s: Strategia) -> Budowniczy:
-    return lambda m1: zbuduj(s, Rynek(m1))
-
-
 __all__ = [
-    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "budowniczy", "klocki",
+    "Budowniczy", "Plan", "Rynek", "Strategia", "Warunek", "ZlaStrategia", "bez_klocka", "klocki",
     "maski_kontekstu", "opisz", "tylko_godzina", "wczytaj", "zbuduj",
 ]  # fmt: skip

@@ -9,7 +9,6 @@ import sys
 import tempfile
 from concurrent.futures import Executor, as_completed
 from dataclasses import replace
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +16,7 @@ from . import __version__, sciezki
 from .dane.eodhd import MAKS_DNI, BladEODHD, KlientEODHD, LicznikWywolan
 from .dane.magazyn import BrakDanych, Magazyn
 from .licznik import BezLicznika
+from .pracownik import Kontrola, skontroluj
 from .rownolegle import pula
 from .sejf import SejfZamkniety, skrot_definicji
 
@@ -127,46 +127,11 @@ def kalibracja(a: argparse.Namespace) -> int:
     return int(bool(zle)) if not a.zepsuta else int(not zle)  # a spoiled method must not pass
 
 
-PACZKA = 6  # versions checked by one process at a time, so that an interrupted check loses little
-KROCEJ = {"ile": 4, "gesto": 8}  # for versions made only of blocks that passed the full check elsewhere
+def _do_sprawdzenia(p: Protokol) -> dict[str, dict[str, dict]]:
+    """Strategy -> every version the study may count, by fingerprint."""
+    from .badanie import wersje_bez
 
-
-def _bez_wiedzy(p: Protokol, para: str, definicje: list[dict], ile_kontroli: dict[str, int]) -> None:
-    """The check that `przebieg.policz_pare` does before each result, without the result."""
-    from .przyszlosc import sprawdz
-    from .strategia import Rynek, budowniczy, wczytaj, zbuduj
-
-    u = p.ustawienia
-    m1 = p.ceny()(para).do(u.zakres.do)
-    rynek = Rynek(m1)
-    for d in definicje:
-        s = wczytaj(d, ablacja=True)
-        szybko = partial(lambda s, chwila: zbuduj(s, rynek.do(chwila)), s)
-        sprawdz(budowniczy(s), m1, zbuduj(s, rynek), szybko=szybko, kroki=s.kroki, **ile_kontroli)
-
-
-def _warunki(d: dict) -> list[dict]:
-    return [*d["kontekst"], d["sygnal"], *d["potwierdzenie"]]
-
-
-def _do_sprawdzenia(p: Protokol) -> tuple[dict[str, dict], dict[str, dict]]:
-    """Every version the study may count, by fingerprint: those for the full check, and the rest.
-
-    The rest are variants without one block. Their blocks were all checked in the full version and are
-    joined by the same code, so a shorter check is enough. A block that changes its settings when the
-    signal is gone is new, and gets the full one.
-    """
-    from .strategia import bez_klocka, klocki
-
-    pelne = {skrot_definicji(d): d for b in p.badane for d in b.warianty}
-    znane = {json.dumps(x, sort_keys=True) for d in pelne.values() for x in _warunki(d)}
-    krotkie: dict[str, dict] = {}
-    for d in list(pelne.values()):
-        for k in klocki(d):
-            if bez := bez_klocka(d, *k):
-                nowy = any(json.dumps(x, sort_keys=True) not in znane for x in _warunki(bez))
-                (pelne if nowy else krotkie).setdefault(skrot_definicji(bez), bez)
-    return pelne, {s: d for s, d in krotkie.items() if s not in pelne}
+    return {b.nazwa: {skrot_definicji(d): d for d in b.warianty} | wersje_bez(b) for b in p.badane}
 
 
 def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
@@ -179,31 +144,33 @@ def _straznik(p: Protokol, plik: Path, procesy: Executor | None) -> int:
     zapis = json.loads(plik.read_text(encoding="utf-8")) if plik.exists() else {}
     if zapis.get("metoda") != wersja_metody():
         zapis = {"metoda": wersja_metody(), "pary": {}}
-    pelne, krotkie = _do_sprawdzenia(p)
-    prace: list[tuple[str, dict[str, dict], dict[str, int]]] = []
-    for wersje, ile in ((pelne, {}), (krotkie, KROCEJ)):
-        for para in p.ustawienia.zakres.pary:
-            x = zapis["pary"].get(para)
-            if not x or x["odcisk"] != ceny.odcisk(para):
-                x = zapis["pary"][para] = {"odcisk": ceny.odcisk(para), "sprawdzone": []}
-            zostaly = [(s, d) for s, d in wersje.items() if s not in x["sprawdzone"]]
-            prace += [(para, dict(zostaly[i : i + PACZKA]), ile) for i in range(0, len(zostaly), PACZKA)]
+    prace: list[tuple[Kontrola, list[str]]] = []
+    for para in p.ustawienia.zakres.pary:
+        x = zapis["pary"].get(para)
+        if not x or x["odcisk"] != ceny.odcisk(para):
+            x = zapis["pary"][para] = {"odcisk": ceny.odcisk(para), "sprawdzone": []}
+        byly = set(x["sprawdzone"])
+        for wersje in _do_sprawdzenia(p).values():
+            if nowe := {s: d for s, d in wersje.items() if s not in byly}:
+                prace.append((Kontrola(para, tuple(nowe.values()), p.ustawienia.zakres.do), list(nowe)))
+                byly |= set(nowe)
 
-    def gotowe(i: int, para: str, wersje: dict[str, dict]) -> None:
-        zapis["pary"][para]["sprawdzone"] += wersje
+    def gotowe(i: int, k: Kontrola, skroty: list[str]) -> None:
+        zapis["pary"][k.para]["sprawdzone"] += skroty
         protokol.zapisz(plik, json.dumps(zapis, indent=1))
-        print(f"strażnik: {i}/{len(prace)} {para}", flush=True)
+        print(f"strażnik: {i}/{len(prace)} {k.para}", flush=True)
 
     if procesy is None:
-        for i, (para, wersje, ile) in enumerate(prace):
-            _bez_wiedzy(p, para, list(wersje.values()), ile)
-            gotowe(i + 1, para, wersje)
+        for i, (k, skroty) in enumerate(prace):
+            skontroluj(ceny, k)
+            gotowe(i + 1, k, skroty)
     else:
-        w_toku = {procesy.submit(_bez_wiedzy, p, x[0], list(x[1].values()), x[2]): x for x in prace}
+        w_toku = {procesy.submit(skontroluj, ceny, k): (k, skroty) for k, skroty in prace}
         for i, f in enumerate(as_completed(w_toku)):
             f.result()
-            gotowe(i + 1, *w_toku[f][:2])
-    print(f"Żadna z {len(pelne) + len(krotkie)} wersji strategii nie czyta przyszłości.")
+            gotowe(i + 1, *w_toku[f])
+    ile = len({s for w in _do_sprawdzenia(p).values() for s in w})
+    print(f"Żadna z {ile} wersji strategii nie czyta przyszłości.")
     return 0
 
 
@@ -215,7 +182,7 @@ def _sprawdzone(p: Protokol, plik: Path) -> bool:
         return False
     zapis = json.loads(plik.read_text(encoding="utf-8"))
     ceny = p.ceny()
-    wszystkie = set().union(*_do_sprawdzenia(p))
+    wszystkie = set().union(*_do_sprawdzenia(p).values())
     return zapis["metoda"] == wersja_metody() and all(
         (x := zapis["pary"].get(para))
         and x["odcisk"] == ceny.odcisk(para)
@@ -255,7 +222,7 @@ def badanie(a: argparse.Namespace) -> int:
         q = replace(p, ustawienia=replace(p.ustawienia, straznik=False))
 
     def postep(etap: str, i: int, n: int) -> None:
-        print(f"{etap}: {i}/{n} par", flush=True)
+        print(f"{etap}: {i}/{n}", flush=True)
 
     def zapisz(w: dict) -> None:
         if plik.exists():

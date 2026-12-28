@@ -15,8 +15,8 @@ import numpy as np
 from numba import njit
 
 from .. import czas
-from ..silnik.stale import CENA, NIGDY, R
-from ..swiece import INTERWALY, DaneM1, Swiece, zloz
+from ..silnik.stale import BLOK, CENA, NIGDY, R
+from ..swiece import INTERWALY, DaneM1, Swiece, po_minutach, po_swiecach, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
 from .narzedzia import BUFOR, EPS, ZA_BLISKO, atr, odcinki, odmien, swingi
@@ -76,27 +76,54 @@ def _bez_spreadu(t, h, l, spokojna, od, do):
     return wh, wl, ht, lt
 
 
-def _zegar(m1: DaneM1) -> tuple[np.ndarray, np.ndarray]:
-    """Minutes after 17:00 New York and the FX day of every M1. The clock is read once per hour."""
+def _zegar(m1: DaneM1) -> tuple[np.ndarray, ...]:
+    """Minutes after 17:00 New York, the FX day and is the spread usual, for every M1."""
+    return po_minutach(m1, "zegar", _czytaj_zegar)
+
+
+def _czytaj_zegar(m1: DaneM1) -> tuple[np.ndarray, ...]:
+    """The clock is read once per hour."""
     godzina = m1.t // czas.GODZINA
     poz = np.flatnonzero(np.diff(godzina, prepend=-1))
     lokalny = czas.lokalny(godzina[poz] * czas.GODZINA) + czas.PRZESUNIECIE_DOBY
     ile = np.diff(np.r_[poz, len(godzina)])
     minuta = np.repeat(lokalny % czas.DOBA // czas.MINUTA, ile) + m1.t % czas.GODZINA // czas.MINUTA
-    return minuta, np.repeat(lokalny // czas.DOBA, ile)
+    return minuta, np.repeat(lokalny // czas.DOBA, ile), (minuta >= SPREAD_DO) & (minuta < SPREAD_OD)
 
 
-def _spokojne(minuta: np.ndarray) -> np.ndarray:
-    return (minuta >= SPREAD_DO) & (minuta < SPREAD_OD)
+def _spokojne(m1: DaneM1) -> np.ndarray:
+    return _zegar(m1)[2]
 
 
 def _czyste(s: Swiece, m1: DaneM1, spokojna: np.ndarray) -> _Czyste:
-    h, l, h_t, l_t = _bez_spreadu(m1.t, m1.h, m1.l, spokojna, s.t, s.znane)
+    def skraje(s: Swiece, d: DaneM1) -> tuple[np.ndarray, ...]:
+        return _bez_spreadu(d.t, d.h, d.l, spokojna if d is m1 else _spokojne(d), s.t, s.znane)
+
+    h, l, h_t, l_t = po_swiecach(s, m1, "bez spreadu", skraje)
     return _Czyste(h, l, h_t, l_t, atr(s.h, s.l, s.c, 14))
 
 
 def bez_spreadu(s: Swiece, m1: DaneM1) -> _Czyste:
-    return _czyste(s, m1, _spokojne(_zegar(m1)[0]))
+    return _czyste(s, m1, _spokojne(m1))
+
+
+@njit(cache=True)
+def _skraje_blokow(h, l, spokojna):
+    n = len(h) // BLOK
+    wh, wl = np.full(n, -np.inf), np.full(n, np.inf)
+    for b in range(n):
+        for i in range(b * BLOK, (b + 1) * BLOK):
+            if spokojna[i]:
+                wh[b], wl[b] = max(wh[b], h[i]), min(wl[b], l[i])
+    return wh, wl
+
+
+def _bloki(m1: DaneM1, spokojna: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Highest high and lowest low in the calm minutes of every full BLOK minutes, to skip most of them."""
+    if not m1.skrot:
+        return _skraje_blokow(m1.h, m1.l, spokojna)
+    w = m1.skrot.calosc.wez("bloki bez spreadu", lambda d: _skraje_blokow(d.h, d.l, _spokojne(d)))
+    return tuple(x[: m1.skrot.minut // BLOK] for x in w)
 
 
 def cale_swingi(x: _Czyste, n: int, k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -198,7 +225,7 @@ def _skrajny_z_dni(x, n, k):
 
 def _poziomy(m1: DaneM1, minuta: np.ndarray, doba: np.ndarray, p: dict) -> dict[int, _Poziomy]:
     """Levels per direction of the trade: lows for a long, highs for a short."""
-    zrodlo, spokojna = p["zrodlo"], _spokojne(minuta)
+    zrodlo, spokojna = p["zrodlo"], _spokojne(m1)
     d = zloz(m1, "D")
     atr_d = np.r_[np.nan, atr(d.h, d.l, d.c, 14)]
 
@@ -338,8 +365,7 @@ def _wymiecenia(
 
 
 def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    minuta, doba = _zegar(m1)
-    spokojna = _spokojne(minuta)
+    minuta, doba, spokojna = _zegar(m1)
     x, poziomy = _czyste(s, m1, spokojna), _poziomy(m1, minuta, doba, p)
     na_cene = p["powrot"] != "zamkniecie"
     czesci, obie = [], 0
@@ -384,16 +410,21 @@ def wymiatanie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 
 @njit(cache=True)
-def _dotyk(t, h, l, spokojna, od, do, poziom, kier):
+def _dotyk(t, h, l, spokojna, bloki, od, do, poziom, kier):
     """First minute in [od, do) that comes to the level; -1: none."""
     w = np.full(len(od), -1)
     for e in range(len(od)):
-        for i in range(np.searchsorted(t, od[e]), len(t)):
-            if t[i] >= do[e]:
-                break
-            if spokojna[i] and kier[e] * ((l[i] if kier[e] > 0 else h[i]) - poziom[e]) <= EPS:
+        x, skraj = (l, bloki[1]) if kier[e] > 0 else (h, bloki[0])
+        i = np.searchsorted(t, od[e])
+        while i < len(t) and t[i] < do[e]:
+            b = i // BLOK
+            if i % BLOK == 0 and b < len(skraj) and kier[e] * (skraj[b] - poziom[e]) > EPS:
+                i += BLOK
+                continue
+            if spokojna[i] and kier[e] * (x[i] - poziom[e]) <= EPS:
                 w[e] = i
                 break
+            i += 1
     return w
 
 
@@ -428,7 +459,7 @@ def _powroty(
         znane, limit, cena, t_powrotu = s.znane[q], np.full(len(q), np.nan), s.c[q], s.t[q]
     else:
         poziom = blisko if p["wejscie"] == "krawedz" else (blisko + daleko) / 2
-        q = _dotyk(m1.t, m1.h, m1.l, spokojna, s.znane[i], do, poziom, k)
+        q = _dotyk(m1.t, m1.h, m1.l, spokojna, _bloki(m1, spokojna), s.znane[i], do, poziom, k)
         m = np.flatnonzero(q >= 0)
         znane, limit, cena, t_powrotu = m1.t[q[m]] + 60, poziom[m], poziom[m], m1.t[q[m]]
     i, k, blisko, daleko, za = i[m], k[m], blisko[m], daleko[m], za[m]
@@ -463,7 +494,7 @@ def _luki(s: Swiece, x: _Czyste, korpus: float, wysokosc: float) -> tuple[np.nda
 
 
 def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    spokojna = _spokojne(_zegar(m1)[0])
+    spokojna = _spokojne(m1)
     x = _czyste(s, m1, spokojna)
     i, k, blisko, daleko = _luki(s, x, p["korpus"], p["wysokosc"])
     punkty = {"luka": (s.t[i - 1], daleko)}
@@ -578,7 +609,7 @@ def _powroty_do_luk(t, h, l, spokojna, c, znane, b, e, kier, do, gi, gk, gblisko
 
 
 def struktura(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    spokojna = _spokojne(_zegar(m1)[0])
+    spokojna = _spokojne(m1)
     x = _czyste(s, m1, spokojna)
     b, j, e, k = _struktura(s, x, p, p["okno"] if p["rodzaj"] == "mss" else 0)
     swing, start = x.wybrany(j, k), x.wybrany(e, -k)
@@ -620,16 +651,20 @@ def struktura(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 
 @njit(cache=True)
-def _koniec_poziomu(t, x, spokojna, od, cena, k, najdalej):
+def _koniec_poziomu(t, x, spokojna, skraj, od, cena, k, najdalej):
     """Close of the first minute beyond each level (above for k = 1), or `NIGDY` within `najdalej` seconds."""
     w = np.full(len(od), NIGDY)
     for e in range(len(od)):
-        for i in range(np.searchsorted(t, od[e]), len(t)):
-            if t[i] > od[e] + najdalej:
-                break
+        i = np.searchsorted(t, od[e])
+        while i < len(t) and t[i] <= od[e] + najdalej:
+            b = i // BLOK
+            if i % BLOK == 0 and b < len(skraj) and not k * (skraj[b] - cena[e]) > EPS:
+                i += BLOK
+                continue
             if spokojna[i] and k * (x[i] - cena[e]) > EPS:
                 w[e] = t[i] + 60
                 break
+            i += 1
     return w
 
 
@@ -653,14 +688,15 @@ def _z_celem(z: Zdarzenia, cena: np.ndarray, m1: DaneM1, spokojna: np.ndarray, m
     xd, xh = _czyste(d, m1, spokojna), _czyste(h4, m1, spokojna)
     # An order at a level knows only what was closed before the minute that filled it.
     chwila = np.where(np.isnan(z.limit), z.znane, z.znane - 60)
-    cel = np.full(len(z), np.nan)
+    cel, bloki = np.full(len(z), np.nan), _bloki(m1, spokojna)
     for k in (1, -1):
         dni = np.flatnonzero(xd.jest)
         i, potwierdza = _swingi(xh, 5, k)
         od, poziom = np.r_[d.znane[dni], h4.znane[potwierdza]], np.r_[xd.skraj(k)[0][dni], xh.skraj(k)[0][i]]
         kolej = np.argsort(od, kind="stable")
         od, poziom = od[kolej], poziom[kolej]
-        do = _koniec_poziomu(m1.t, m1.h if k > 0 else m1.l, spokojna, od, poziom, k, CEL_DNI * DOBA)
+        x, skraj = (m1.h, bloki[0]) if k > 0 else (m1.l, bloki[1])
+        do = _koniec_poziomu(m1.t, x, spokojna, skraj, od, poziom, k, CEL_DNI * DOBA)
         m = np.flatnonzero(z.kier == k)
         od_ceny = cena[m] + min_rr * (cena[m] - z.sl[m])
         cel[m] = np.r_[poziom, np.nan][_najblizszy_cel(chwila[m], od_ceny, od, do, poziom, k, CEL_DNI * DOBA)]
@@ -706,7 +742,7 @@ def kierunek_dnia(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 
 def blok(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    spokojna = _spokojne(_zegar(m1)[0])
+    spokojna = _spokojne(m1)
     x = _czyste(s, m1, spokojna)
     b, _, e, k = _struktura(s, x, p, 0)
     nr = e.copy()

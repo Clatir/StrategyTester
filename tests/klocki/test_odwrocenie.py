@@ -15,9 +15,9 @@ from tester.badanie import rozwin
 from tester.czas import tekst_ny, z_ny
 from tester.klocki import REJESTR, odwrocenie
 from tester.klocki.narzedzia import atr, sma
-from tester.przyszlosc import sprawdz
+from tester.przyszlosc import sprawdz, wersje
 from tester.silnik.stale import CENA, DYSTANS, NIGDY, R
-from tester.strategia import Rynek, budowniczy, opisz, wczytaj, zbuduj
+from tester.strategia import Rynek, opisz, wczytaj, zbuduj
 from tester.swiece import zloz
 
 P = 0.0001
@@ -556,4 +556,4 @@ def test_strategia_i_kazdy_wariant_maja_zlecenia(lata, nr):
         assert len(zbuduj(s, rynek).zlecenia) >= 1, d
     if nr == "7.10":  # test_przyszlosc.py checks the others; phi on D needs a longer sample than it has
         s = wczytaj(b.warianty[0])
-        sprawdz(budowniczy(s), lata, zbuduj(s, rynek), szybko=lambda t: zbuduj(s, rynek.do(t)), kroki=s.kroki)
+        sprawdz(wersje([s], rynek), rynek)
