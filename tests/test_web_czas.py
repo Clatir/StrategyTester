@@ -14,6 +14,7 @@ from tester import sciezki
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.przebieg import Przerwane
+from tester.strategia import wczytaj
 from tester.swiece import zloz
 from tester.web import czas_testu, testy
 from tester.web.praca import Praca
@@ -237,11 +238,23 @@ def test_podglad_nie_zwalnia():
     """All the shipped strategies with all their variants: the estimate alone may not be felt."""
     definicje = [json.loads(p.read_text()) for p in sorted(sciezki.wbudowane().glob("[0-9]*.json"))]
     z = testy.przygotuj({"strategie": definicje, "pary": ["EURUSD"], "warianty": True}, probny=True)
-    start = time.process_time()
-    for _ in range(3):
+    wersje = [d for b in z.badane for d in b.warianty]
+
+    def trwa(co):
+        start = time.process_time()
+        co()
+        return time.process_time() - start
+
+    def szacunek():
         testy._szacunek(z, 4, probny=True)
         czas_testu.poprawka_komputera()
-    assert (time.process_time() - start) / 3 < 0.05
+
+    # Reading the same strategies is the measure: a limit in seconds failed on a slow day of the build machine.
+    pary = [(trwa(szacunek), trwa(lambda: [wczytaj(d) for d in wersje])) for _ in range(5)]
+    podglad, wczytanie = (min(x) for x in zip(*pary, strict=True))
+    assert podglad < 3 * wczytanie, (
+        f"{podglad / wczytanie:.1f} razy dłużej niż wczytanie {len(wersje)} strategii"
+    )
 
 
 def test_kazdy_klocek_z_domyslnym_zleceniem_na_poziomie_jest_na_liscie():
