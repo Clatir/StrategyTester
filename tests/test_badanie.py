@@ -657,6 +657,59 @@ def test_wariant_moze_zmienic_granice_sl_i_tp():
     )
 
 
+def test_wariant_z_rownymi_granicami_podaje_dokladna_odleglosc():
+    b = rozwin(definicja(), [
+        {"sl": {"typ": "sygnal", "min": 50, "max": 50}}, {"tp": {"typ": "r", "razy": 2, "min": 62.5, "max": 62.5, "poza": "pomin"}},
+    ])  # fmt: skip
+    assert b.opisy[1:] == (
+        "SL według sygnału, dokładnie 50 pipsów",
+        "TP 2 R, bez transakcji, gdy w innej odległości niż 62,5 pipsa",
+    )
+
+
+ZARZADZANIE = {"czesc": {"po": 1, "procent": 50}, "na_zero": {"po": 1, "zapas": 1}, "kroczacy": {"typ": "swing"}}  # fmt: skip
+
+
+def test_wariant_moze_zmienic_zarzadzanie_pozycja():
+    zmiany = [
+        {"zarzadzanie": ZARZADZANIE}, {"zarzadzanie": {"na_zero": {"po": 1.5}}}, {"zarzadzanie": {"na_zero": {"po": 1, "zapas": 2}}},
+        {"zarzadzanie": {"kroczacy": {"typ": "r", "razy": 1.5}, "czesc": {"po": 0.5, "procent": 30}}, "tp": {"typ": "r", "razy": 3}},
+    ]  # fmt: skip
+    b = rozwin(definicja(), zmiany)
+    assert b.opisy[1:] == (
+        "zarządzanie: 50% po 1 R, SL na cenę wejścia po 1 R z zapasem 1 pipsa, SL za swingiem",
+        "zarządzanie: SL na cenę wejścia po 1,5 R", "zarządzanie: SL na cenę wejścia po 1 R z zapasem 2 pipsów",
+        "zarządzanie: 30% po 0,5 R, SL w odległości 1,5 R od najlepszej ceny; TP 3 R",
+    )  # fmt: skip
+    assert b.warianty[2]["zarzadzanie"] == {"na_zero": {"po": 1.5, "zapas": 0}}
+    for brak in (None, {}):
+        b = rozwin(definicja(zarzadzanie=ZARZADZANIE), [{"zarzadzanie": brak}])
+        assert b.opisy[1] == "bez zarządzania pozycją" and "zarzadzanie" not in b.warianty[1]
+        with pytest.raises(ValueError, match="powtarzają"):
+            rozwin(definicja(), [{"zarzadzanie": brak}])
+    with pytest.raises(ZlaStrategia, match="Zarządzanie pozycją: część zamyka się dopiero"):
+        rozwin(definicja(zarzadzanie=ZARZADZANIE), [{"tp": {"typ": "r", "razy": 1}}])
+
+
+def test_pola_zarzadzania_maja_wszystkie_transakcje_strategii_albo_zadna(ustawienia):
+    """The table of trades takes its columns from the first one."""
+    u = replace(ustawienia, ile_losowych=20, wklad=False)
+    inny = {"sygnal.ustawienia.knot": 60}
+    badane = [
+        rozwin(definicja(nazwa="bez"), [inny]), rozwin(definicja(nazwa="wariant"), [{"zarzadzanie": ZARZADZANIE}]),
+        rozwin(definicja(nazwa="podstawa", zarzadzanie=ZARZADZANIE), [{"zarzadzanie": None}]),
+    ]  # fmt: skip
+    w = zbadaj(badane, u, Liczenie(u, zrodlo, licznik=None, dane="syntetyczne"))
+    json.dumps(w, allow_nan=False)
+    nowe = {"czesc_t", "czesc", "limitem"}
+    pola = {}
+    for x in w["strategie"]:
+        klucze = {frozenset(t) for t in x["transakcje"]}
+        assert len(klucze) == 1
+        pola[x["nazwa"]] = next(iter(klucze))
+    assert not nowe & pola["bez"] and pola["wariant"] == pola["podstawa"] == pola["bez"] | nowe
+
+
 def test_wariant_moze_zmienic_liste_formacji():
     d = json.loads(next(STRATEGIE.glob("5.1-*.json")).read_text(encoding="utf-8"))
     klucz = "sygnal.ustawienia.formacje"

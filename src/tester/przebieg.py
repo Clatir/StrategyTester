@@ -141,6 +141,8 @@ def policz_pare(
         ziarno=ziarno,
         trzymanie=s.trzymanie,
         dni=s.numery_dni,
+        zarzadzanie=s.silnikowe,
+        za_swingiem=plan.za_swingiem,
     )
     return WynikPary(m1.para, t, plan, dane or skrot_danych(m1))
 

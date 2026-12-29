@@ -5,9 +5,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from pomoc import bladzenie
+from test_zarzadzanie_silnik import RODZAJE, WSZYSTKO, za_swingami
 
 from tester.czas import z_ny
-from tester.silnik import Koszty, Tasma, Wyjscia, Zlecenia, symuluj
+from tester.silnik import BEZ_ZARZADZANIA, Koszty, Tasma, Wyjscia, Zlecenia, symuluj
 
 OD = z_ny("2023-01-02 17:00")
 DYST = 0.0010
@@ -82,7 +83,8 @@ def test_kierunki_i_godziny_nie_maja_przewagi(tasmy):
 
 
 @pytest.mark.parametrize("konflikt", ["strata", "losowo"])
-def test_przeskok_spokojnych_minut_niczego_nie_zmienia(tasmy, konflikt):
+@pytest.mark.parametrize("rodzaj", ["bez", *RODZAJE])
+def test_przeskok_spokojnych_minut_niczego_nie_zmienia(tasmy, rodzaj, konflikt):
     """The engine may skip a block of minutes only when going through them one by one gives the same."""
     t = tasmy[0]
     gora, dol, spokojny = t.bloki
@@ -95,8 +97,11 @@ def test_przeskok_spokojnych_minut_niczego_nie_zmienia(tasmy, konflikt):
     )  # fmt: skip
     z = losowe(t.dane, 4000, 1, 0.003, tp=3.0)
     z = replace(z, tp2=np.where(np.arange(len(z)) % 2, z.tp1 + 2, np.nan), udzial1=np.full(len(z), 0.5))
+    zarz, za = RODZAJE.get(rodzaj, (BEZ_ZARZADZANIA, False))
+    # Levels rare enough to leave whole blocks without a new one.
+    sw = za_swingami(t.dane, 1100) if za else None
     a, b = (
-        symuluj(x, z, Koszty(), wy, konflikt=konflikt, ziarno=1)
+        symuluj(x, z, Koszty(), wy, konflikt=konflikt, ziarno=1, zarzadzanie=zarz, za_swingiem=sw)
         for x in (t, replace(t, bloki=(gora, dol, np.zeros_like(spokojny))))
     )
     assert len(a) > 500 and set(a.powod_tekst(i) for i in range(len(a))) >= {
@@ -105,5 +110,49 @@ def test_przeskok_spokojnych_minut_niczego_nie_zmienia(tasmy, konflikt):
         "TP",
         "weekend",
     }
+    assert ("SL na cenie wejścia" in {a.powod_tekst(i) for i in range(len(a))}) == (zarz.na_zero_po < np.inf)
+    assert (a.czesc_t > 0).any() == (zarz.czesc_po < np.inf)
     for nazwa, x in a.kolumny().items():
         assert np.array_equal(x, b.kolumny()[nazwa], equal_nan=x.dtype.kind == "f"), nazwa
+
+
+@pytest.fixture(scope="module")
+def drobne():
+    """Many small steps in a minute. With the usual eight the price jumps over SL and gains 0.02R from nothing."""
+    return [Tasma.z(bladzenie(OD, 60, 100 + z, w_minucie=100)) for z in range(24)]
+
+
+def z_kosztami_oddanymi(tasmy, koszty, zarzadzanie, za):
+    """Mean result plus costs, and its error from the differences between the worlds.
+
+    Long and short from the same moments: most of what one gains by chance the other loses, so fewer
+    candles are enough. Orders 12 hours apart form one run, and runs overlap.
+    """
+    srednie = []
+    for t in tasmy:
+        co = t.dane.t[::30]
+        n, j, nan = len(co), np.ones(len(co)), np.full(len(co), np.nan)
+        sw = za_swingami(t.dane, 60) if za else None
+        r = []
+        for k in (1, -1):
+            z = Zlecenia(co, co, co + 3600, np.full(n, 2**62), k * j, nan, j, j * DYST, j * 2, j * 2, nan, j)
+            for a in range(24):
+                w = symuluj(
+                    t, z.wybierz(np.arange(n) % 24 == a), koszty, konflikt="losowo", ziarno=a,
+                    zarzadzanie=zarzadzanie, za_swingiem=sw,
+                )  # fmt: skip
+                r.append(w.r + w.koszt)
+        srednie.append(np.concatenate(r).mean())
+    return np.mean(srednie), np.std(srednie, ddof=1) / np.sqrt(len(srednie))
+
+
+@pytest.mark.parametrize("rodzaj", RODZAJE)
+def test_zarzadzanie_nie_zarabia_na_bladzeniu(drobne, rodzaj):
+    r, blad = z_kosztami_oddanymi(drobne, Koszty.zero(), *RODZAJE[rodzaj])
+    assert blad < 0.006 and abs(r) < 0.01 + 2 * blad
+
+
+@pytest.mark.parametrize("wykres", ["bid", "mid"])
+def test_z_zarzadzaniem_strata_rowna_kosztom(drobne, wykres):
+    r, blad = z_kosztami_oddanymi(drobne, Koszty(wykres=wykres), WSZYSTKO, True)
+    assert blad < 0.006 and abs(r) < 0.01 + 2 * blad

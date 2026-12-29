@@ -30,6 +30,11 @@ RAZY = (1, 1.5, 2, 3)  # × ATR for SL, × risk for TP
 GRANICE_OSI: dict[str, tuple[dict, ...]] = {
     "sl": ({}, {"min": 10}, {"min": 15, "max": 60}), "tp": ({}, {"min": 20}, {"min": 30, "max": 120}),
 }  # fmt: skip
+NA_ZERO, CZESC = {"na_zero": {"po": 1, "zapas": 1}}, {"czesc": {"po": 1, "procent": 50}}
+# One axis for all of it: every value more is one more trial that all strategies have to pay for.
+ZARZADZANIE = (
+    None, NA_ZERO, CZESC, CZESC | NA_ZERO, {"kroczacy": {"typ": "r", "razy": 1}}, {"kroczacy": {"typ": "swing"}},
+)  # fmt: skip
 TRZYMANIE = (
     None, {"dni": 1, "weekend": False}, {"dni": 2, "weekend": False}, {"dni": 20, "weekend": True},
 )  # fmt: skip
@@ -63,7 +68,7 @@ SZABLONY = {
         Szablon("wszystko", "Po trochu wszystkiego", "Ustawienia klocków, SL, TP, czas trzymania, godziny, dni i jeden inny klocek.",
                 ("ustawienia", "interwaly", "wyjscia", "pora", "klocki")),
         Szablon("ustawienia", "Dostrój ustawienia", "Liczby, opcje i interwały klocków, które strategia już ma.", ("ustawienia", "interwaly")),
-        Szablon("wyjscia", "Dopasuj SL, TP i czas trzymania", "Odległość SL i TP, ich granice w pipsach i najdłuższy czas trzymania.", ("wyjscia",)),
+        Szablon("wyjscia", "Dopasuj SL, TP i czas trzymania", "Odległość SL i TP, ich granice w pipsach, zarządzanie pozycją i najdłuższy czas trzymania.", ("wyjscia",)),
         Szablon("pora", "Dopasuj godziny i dni", "Godziny i dni tygodnia, w których wolno wejść.", ("pora",)),
         Szablon("klocki", "Dodaj albo podmień klocek", "Jeden dodatkowy albo inny kontekst lub potwierdzenie, z ustawieniami domyślnymi.", ("klocki",)),
     )
@@ -251,6 +256,7 @@ def _osie(d: dict, dostepne: Collection[str]) -> list[tuple[Os, bool]]:
         granice = [g and g | poza for g in GRANICE_OSI[co]]
         opisane = [(g, opis) for g in granice for _, opis in jak_wariant(co, [sam_typ | g])]
         dodaj(f"{co}.granice", f"{nazwa} ▸ granice", "wyjscia", opisane)
+    dodaj("zarzadzanie", "Zarządzanie pozycją", "wyjscia", jak_wariant("zarzadzanie", ZARZADZANIE))
     dodaj("trzymanie", "Jak długo trzymać pozycję", "wyjscia", jak_wariant("trzymanie", TRZYMANIE))
     sygnal = baza["sygnal"]
     dodaj("godziny", "Godziny wejścia", "pora", jak_wariant("godziny", GODZINY), sygnal["klocek"] in O_JEDNEJ_PORZE)  # fmt: skip

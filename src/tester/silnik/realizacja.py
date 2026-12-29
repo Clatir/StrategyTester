@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
+from typing import Any
 
 import numpy as np
 from numba import njit
@@ -36,6 +38,15 @@ class Zarzadzanie:
     czesc_po: float = np.inf  # profit in R after which a part is closed
     czesc: float = 0.0  # share of what is still open
     kroczacy: float = np.inf  # distance of SL from the best price, in R
+
+    def __post_init__(self) -> None:
+        if min(self.na_zero_po, self.czesc_po, self.kroczacy) <= 0 or self.zapas < 0:
+            raise ValueError(
+                "Zarządzanie pozycją: próg i odległość muszą być większe od zera, a zapas nie może być ujemny."
+            )
+        # The whole position is what TP is for; nothing closed would still be shown as a part.
+        if self.czesc_po < np.inf and not 0 < self.czesc < 1:
+            raise ValueError("Zarządzanie pozycją: zamykana część musi być większa od 0 i mniejsza od 1.")
 
 
 BEZ_ZARZADZANIA = Zarzadzanie()
@@ -155,9 +166,17 @@ def _wejscie(
 def _prowadz(
     i0, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, n,
     k, cena, sl, tp1, tp2, udzial1, na_zero, limit, moneta, maks_czas, w_znane, w_stan, w_sl, gora, dol, spokojny,
+    zarz, slad,
 ):  # fmt: skip
-    """Follows one position to its end. Returns (minute or -1, price, reason, tp1 minute, r, costs, gap)."""
-    reszta, wynik, i1 = 1.0, 0.0, -1
+    """Follows one position to its end.
+
+    Returns (minute or -1, price, reason, tp1 minute, r, costs, gap, closed at the open, minute of the
+    part, share open before the exit).
+
+    `zarz`: None or `_parametry`. For None Numba compiles a version without any of that code, so strategies
+    without management keep their speed. `slad`: None or a list that gets the time and SL of every minute.
+    """
+    reszta, wynik, i1, i_cz, powod_staly = 1.0, 0.0, -1, -1, SL
     k_spread = (d_bid[i0] + d_ask[i0]) / 2
     k_posl = max(0.0, k * (cena - (o[i0] + (d_ask[i0] if k > 0 else -d_bid[i0]))))
     k_swap, przez = 0.0, False
@@ -165,25 +184,55 @@ def _prowadz(
         udzial1 = 1.0
     j = np.searchsorted(w_znane, t[i0], side="right") - 1
     koniec = min(piatek[i0], t[i0] + maks_czas)
+    if zarz is not None:
+        czesc_po, czesc, zero_po, zapas, odstep, s_znane, s_long, s_short = zarz
+        s_sl, ryzyko = s_long if k > 0 else s_short, k * (cena - sl)
+        # Infinitely far on the side of profit: never, or not any more.
+        p_czesc, p_zero, odstep = cena + k * czesc_po * ryzyko, cena + k * zero_po * ryzyko, odstep * ryzyko
+        if k * (p_czesc - (tp1 if udzial1 >= 1 else tp2)) > EPS:
+            p_czesc = k * np.inf
+        js = np.searchsorted(s_znane, t[i0], side="right")
     i = i0 - 1
     while i + 1 < n:
         i += 1
         while j + 1 < len(w_znane) and w_znane[j + 1] <= t[i]:
             j += 1
         d_wy = -d_bid[i] if k > 0 else d_ask[i]
-        stop, powod_sl = sl, SL
+        if zarz is not None:
+            while js < len(s_znane) and s_znane[js] <= t[i]:
+                if k * (s_sl[js] - sl) > EPS:
+                    sl, powod_staly = s_sl[js], SL_KROCZACY
+                js += 1
+        stop, powod_sl = sl, powod_staly
         if j >= 0 and k * (w_sl[j] - sl) > 0:
             stop, powod_sl = w_sl[j], SL_KROCZACY
+        if slad is not None:
+            slad.append((t[i], stop))
         b = i // BLOK
         if i > i0 and i % BLOK == 0 and b < len(spokojny) and spokojny[b]:
-            ost, cel = i + BLOK - 1, tp1 if reszta == 1.0 else tp2
+            ost, cel, najblizszy, bez_zmian = i + BLOK - 1, tp1 if i1 < 0 else tp2, stop, True
+            if zarz is not None:
+                # The order of prices inside the block is unknown, so SL counts as if it had followed the
+                # best of them from the start.
+                naj = (gora[b] if k > 0 else dol[b]) + d_wy
+                nowy = naj - k * odstep
+                if k * (nowy - cena) >= -EPS and k * (nowy - stop) > EPS:
+                    najblizszy = nowy
+                bez_zmian = (
+                    (js == len(s_znane) or s_znane[js] > t[ost])
+                    and k * (naj - p_zero) < -EPS
+                    and k * (naj - p_czesc) < -EPS
+                )
             if (
-                t[ost] < koniec
+                bez_zmian
+                and t[ost] < koniec
                 and (j + 1 == len(w_znane) or w_znane[j + 1] > t[ost])
                 and not (j >= 0 and w_stan[j])
-                and not k * ((dol[b] if k > 0 else gora[b]) + d_wy - stop) <= EPS
+                and not k * ((dol[b] if k > 0 else gora[b]) + d_wy - najblizszy) <= EPS
                 and not k * ((gora[b] if k > 0 else dol[b]) + d_wy - cel) >= -EPS
             ):
+                if zarz is not None and k * (nowy - cena) >= -EPS and k * (nowy - sl) > EPS:
+                    sl, powod_staly = nowy, SL_KROCZACY
                 i = ost
                 continue
         otw = o[i] + d_wy
@@ -205,29 +254,46 @@ def _prowadz(
             licz_tp = not (limit and i == i0)
             dobra = (h[i] if k > 0 else l[i]) + d_wy
             byl_sl = k * ((l[i] if k > 0 else h[i]) + d_wy - stop) <= EPS
-            byl_tp1 = licz_tp and reszta == 1.0 and k * (dobra - tp1) >= -EPS
-            if (byl_tp1 and (not byl_sl or moneta)) or (licz_tp and reszta < 1.0 and not byl_sl):
-                if reszta == 1.0:
-                    wynik += udzial1 * k * (tp1 - cena)
-                    k_spread += udzial1 * (d_bid[i] + d_ask[i]) / 2
-                    reszta, i1 = 1.0 - udzial1, i
-                    if reszta <= 0:
-                        return i, tp1, TP, -1, wynik, k_spread, k_posl, k_swap, przez, False
+            if zarz is not None and licz_tp and k * (dobra - p_czesc) >= -EPS and (not byl_sl or moneta):
+                if i1 < 0 and k * (p_czesc - tp1) > EPS:  # the price has passed TP1 on its way
+                    wynik += reszta * udzial1 * k * (tp1 - cena)
+                    k_spread += reszta * udzial1 * (d_bid[i] + d_ask[i]) / 2
+                    reszta, i1 = reszta * (1.0 - udzial1), i
+                wynik += reszta * czesc * k * (p_czesc - cena)
+                k_spread += reszta * czesc * (d_bid[i] + d_ask[i]) / 2
+                reszta, i_cz, p_czesc = reszta * (1.0 - czesc), i, k * np.inf
+            byl_tp1 = licz_tp and i1 < 0 and k * (dobra - tp1) >= -EPS
+            if (byl_tp1 and (not byl_sl or moneta)) or (licz_tp and i1 >= 0 and not byl_sl):
+                if i1 < 0:
+                    wynik += reszta * udzial1 * k * (tp1 - cena)
+                    k_spread += reszta * udzial1 * (d_bid[i] + d_ask[i]) / 2
+                    if udzial1 >= 1:
+                        return i, tp1, TP, -1, wynik, k_spread, k_posl, k_swap, przez, False, i_cz, reszta
+                    reszta, i1 = reszta * (1.0 - udzial1), i
                 if not byl_sl and k * (dobra - tp2) >= -EPS:
                     wynik += reszta * k * (tp2 - cena)
                     k_spread += reszta * (d_bid[i] + d_ask[i]) / 2
-                    return i, tp2, TP, i1, wynik, k_spread, k_posl, k_swap, przez, False
+                    return i, tp2, TP, i1, wynik, k_spread, k_posl, k_swap, przez, False, i_cz, reszta
             if byl_sl:
                 cena_wy, powod = stop, powod_sl
-            elif i1 == i and na_zero and k * (cena - sl) > 0:
-                sl = cena
+            else:
+                if i1 == i and na_zero and k * (cena - sl) > 0:
+                    sl, powod_staly = cena, SL
+                if zarz is not None and licz_tp:
+                    if k * (dobra - p_zero) >= -EPS:
+                        if k * (cena + k * zapas - sl) > EPS:
+                            sl, powod_staly = cena + k * zapas, SL_WEJSCIE
+                        p_zero = k * np.inf
+                    nowy = dobra - k * odstep
+                    if k * (nowy - cena) >= -EPS and k * (nowy - sl) > EPS:
+                        sl, powod_staly = nowy, SL_KROCZACY
         if powod >= 0:
             cena_wy -= k * posl
             wynik += reszta * k * (cena_wy - cena)
             k_spread += reszta * (d_bid[i] + d_ask[i]) / 2
             k_posl += reszta * posl
-            return i, cena_wy, powod, i1, wynik, k_spread, k_posl, k_swap, przez, na_otwarciu
-    return -1, np.nan, -1, i1, wynik, k_spread, k_posl, k_swap, przez, False
+            return i, cena_wy, powod, i1, wynik, k_spread, k_posl, k_swap, przez, na_otwarciu, i_cz, reszta
+    return -1, np.nan, -1, i1, wynik, k_spread, k_posl, k_swap, przez, False, i_cz, reszta
 
 
 @njit(cache=True)
@@ -249,20 +315,23 @@ def _wejscia(m, t, o, h, l, d_bid, d_ask, wolno, posl, z_i, z_f, w_znane, w_long
 @njit(cache=True)
 def _pozycje(
     kolej, we, ceny, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, maks_czas,
-    z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s, gora, dol, spokojny,
+    z_i, z_f, moneta, w_znane, w_long, w_short, w_sl_l, w_sl_s, gora, dol, spokojny, zarz,
 ):  # fmt: skip
     """One position at a time. Rows of the result follow the entry order."""
-    calk, ulam = np.empty((len(kolej), 6), np.int64), np.empty((len(kolej), 5))
+    calk, ulam = np.empty((len(kolej), 7), np.int64), np.empty((len(kolej), 6))
     ile, wolne_od, zajete, otwarta = 0, -1, 0, -1
     for a in kolej:
         if we[a] <= wolne_od:
             zajete += 1
             continue
         k = z_i[4, a]
+        # Chosen before the call: with this many arguments Numba does not compile a choice inside it.
+        stan, poziom = w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s
+        na_zero, limit = z_i[7, a] > 0, not np.isnan(z_f[0, a])
         w = _prowadz(
             we[a], t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
-            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], z_i[7, a] > 0, not np.isnan(z_f[0, a]), moneta[a], maks_czas,
-            w_znane, w_long if k > 0 else w_short, w_sl_l if k > 0 else w_sl_s, gora, dol, spokojny,
+            k, ceny[a, 0], ceny[a, 1], ceny[a, 2], ceny[a, 3], z_f[4, a], na_zero, limit, moneta[a], maks_czas,
+            w_znane, stan, poziom, gora, dol, spokojny, zarz, None,
         )  # fmt: skip
         if w[0] < 0:
             otwarta, wolne_od = we[a], len(t)
@@ -270,7 +339,7 @@ def _pozycje(
         # Closed at the open: the rest of that minute is free for the next position.
         wolne_od = w[0] - 1 if w[9] else w[0]
         calk[ile, 0], calk[ile, 1], calk[ile, 2], calk[ile, 3], calk[ile, 4] = a, w[0], w[2], w[3], int(w[8])
-        calk[ile, 5] = int(w[9])
+        calk[ile, 5], calk[ile, 6], ulam[ile, 5] = int(w[9]), w[10], w[11]
         ulam[ile, 0], ulam[ile, 1], ulam[ile, 2], ulam[ile, 3], ulam[ile, 4] = w[1], w[4], w[5], w[6], w[7]
         ile += 1
     return calk[:ile], ulam[:ile], zajete, otwarta
@@ -289,6 +358,28 @@ def zdazy(tasma: Tasma, trzymanie: Trzymanie) -> np.ndarray | bool:
     """
     d = tasma.dane
     return d.t < d.wiedza_do - trzymanie.sekundy - 86400 if trzymanie.weekend else True
+
+
+def _po_czasie(w: Wyjscia) -> Wyjscia:
+    if (np.diff(w.znane) <= 0).any():
+        raise ValueError("Wyjścia muszą być ułożone według czasu.")
+    return w
+
+
+def _parametry(z: Zarzadzanie, za_swingiem: Wyjscia | None, pip: float) -> tuple | None:
+    """Management in the form that `_prowadz` takes."""
+    if z == BEZ_ZARZADZANIA and za_swingiem is None:
+        return None
+    s = _po_czasie(za_swingiem or Wyjscia.brak())
+    liczby = (z.czesc_po, z.czesc, z.na_zero_po, z.zapas * pip, z.kroczacy)
+    return (*map(float, liczby), s.znane, s.sl_long, s.sl_short)
+
+
+def _odleglosci(tasma: Tasma, koszty: Koszty) -> tuple[np.ndarray, np.ndarray]:
+    """How far below the chart is bid and how far above it is ask, minute by minute."""
+    d = tasma.dane
+    spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
+    return (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
 
 
 def symuluj(
@@ -316,14 +407,11 @@ def symuluj(
         licznik.pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=d.para, od=od, do=d.wiedza_do)
     if konflikt not in ("strata", "losowo"):
         raise ValueError("konflikt: „strata” albo „losowo”")
-    wy = wyjscia or Wyjscia.brak()
-    if len(wy.znane) and (np.diff(wy.znane) <= 0).any():
-        raise ValueError("Wyjścia muszą być ułożone według czasu.")
+    wy = _po_czasie(wyjscia or Wyjscia.brak())
     m, z = len(zlecenia), zlecenia
     z_i = np.stack([z.sygnal, z.gotowe, z.wazne_do, z.niewazne_od, z.kier, z.sl_typ, z.tp_typ, z.na_zero, z.sl_pomin, z.tp_pomin])  # fmt: skip
     z_f = np.stack([z.limit, z.sl, z.tp1, z.tp2, z.udzial1, z.sl_min, z.sl_max, z.tp_min, z.tp_max])
-    spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
-    d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
+    d_bid, d_ask = _odleglosci(tasma, koszty)
     posl, swap = koszty.poslizg * d.pip, koszty.swap * d.pip
     wspolne = (wy.znane, wy.long, wy.short, wy.sl_long, wy.sl_short)
     we, powod, ceny = _wejscia(
@@ -345,14 +433,13 @@ def symuluj(
     moneta = np.zeros(m, bool) if konflikt == "strata" else np.random.default_rng(ziarno).random(m) < 0.5
     calk, ulam, zajete, otwarta = _pozycje(
         kolej, we, ceny, d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, piatki(tasma, trzymanie), tasma.luka, posl, swap, trzymanie.sekundy,
-        z_i, z_f, moneta, *wspolne, *tasma.bloki,
+        z_i, z_f, moneta, *wspolne, *tasma.bloki, _parametry(zarzadzanie, za_swingiem, d.pip),
     )  # fmt: skip
-    a, wyj, i1 = calk[:, 0], calk[:, 1], calk[:, 3]
+    a, wyj, i1, i_cz = calk[:, 0], calk[:, 1], calk[:, 3], calk[:, 6]
     cena, sl, tp1, tp2 = ceny[a].T
     k, ryzyko = z.kier[a], z.kier[a] * (cena - sl)
     najgorsza = np.where(k > 0, d.l[wyj] - d_bid[wyj], d.h[wyj] + d_ask[wyj]) - k * posl
-    w_srodku = np.isin(calk[:, 2], (SL, SL_KROCZACY)) & (calk[:, 5] == 0)
-    zostalo = np.where(i1 >= 0, 1 - z.udzial1[a], 1.0)
+    w_srodku = np.isin(calk[:, 2], (SL, SL_KROCZACY, SL_WEJSCIE)) & (calk[:, 5] == 0)
     ile = np.bincount(powod[powod >= 0], minlength=len(ODRZUCENIA))
     ile[ZAJETE] = zajete
     return Transakcje(
@@ -361,8 +448,45 @@ def symuluj(
         wyjscie_t=d.t[wyj], wyjscie=ulam[:, 0], powod=calk[:, 2],
         r=(ulam[:, 1] - ulam[:, 4]) / ryzyko, koszt_spread=ulam[:, 2] / ryzyko, koszt_poslizg=ulam[:, 3] / ryzyko,
         koszt_swap=ulam[:, 4] / ryzyko, przez_luke=calk[:, 4].astype(bool),
-        sl_gorzej=np.where(w_srodku, np.maximum(0, k * (ulam[:, 0] - najgorsza)) * zostalo / ryzyko, 0.0),
-        czesc_t=np.zeros(len(a), np.int64), czesc=np.full(len(a), np.nan), limitem=(~np.isnan(z.limit[a])).astype(np.int64),
+        sl_gorzej=np.where(w_srodku, np.maximum(0, k * (ulam[:, 0] - najgorsza)) * ulam[:, 5] / ryzyko, 0.0),
+        czesc_t=np.where(i_cz >= 0, d.t[i_cz], 0), czesc=np.where(i_cz >= 0, cena + k * zarzadzanie.czesc_po * ryzyko, np.nan),
+        limitem=(~np.isnan(z.limit[a])).astype(np.int64),
         odrzucone={n: int(x) for n, x in zip(ODRZUCENIA, ile, strict=True)},
         otwarta_od=int(d.t[otwarta]) if otwarta >= 0 else None,
     )  # fmt: skip
+
+
+def slad_sl(
+    tasma: Tasma,
+    x: Mapping[str, Any],
+    koszty: Koszty,
+    wyjscia: Wyjscia | None = None,
+    zarzadzanie: Zarzadzanie = BEZ_ZARZADZANIA,
+    za_swingiem: Wyjscia | None = None,
+    *,
+    na_zero: bool = False,
+) -> list[list]:
+    """[minute, level] of SL that counted in one trade: the first one, then every change until the exit.
+
+    `x`: one trade with the names of columns from `Transakcje`, also from a saved result. `tasma`: candles
+    that cover the trade, not necessarily all candles of the test. `na_zero`: from its order.
+
+    The loop is the one of the engine, but not compiled: a chart shows one trade, and waiting for the
+    compiler would take longer. It opens nothing new, so the counter of trials does not have to know.
+    """
+    d, k = tasma.dane, int(x["kier"])
+    a, b = np.searchsorted(d.t, [x["wejscie_t"], x["wyjscie_t"]]).tolist()
+    if b >= len(d) or d.t[a] != x["wejscie_t"] or d.t[b] != x["wyjscie_t"]:
+        raise ValueError("Świece nie obejmują całej transakcji.")
+    wy, tp1, tp2 = wyjscia or Wyjscia.brak(), *(np.nan if x[n] is None else x[n] for n in ("tp1", "tp2"))
+    slad: list[tuple] = []
+    # Blocks of minutes are never skipped here, because their levels are needed. The end of the week and of
+    # the longest time do not matter, because the loop ends with the minute of the exit.
+    _prowadz.py_func(
+        a, d.t, d.o, d.h, d.l, *_odleglosci(tasma, koszty), tasma.doba, np.full(len(d), NIGDY), tasma.luka, 0.0, 0.0, b + 1,
+        k, x["wejscie"], x["sl"], tp1, tp2, 0.5, na_zero, bool(x["limitem"]), False, NIGDY,
+        wy.znane, wy.long if k > 0 else wy.short, wy.sl_long if k > 0 else wy.sl_short, *tasma.bloki[:2], np.zeros(0, bool),
+        _parametry(zarzadzanie, za_swingiem, d.pip), slad,
+    )  # fmt: skip
+    zmiany = [y for i, y in enumerate(slad) if not i or y[1] != slad[i - 1][1]]
+    return [[int(t), float(poziom)] for t, poziom in zmiany]

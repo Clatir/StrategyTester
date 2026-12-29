@@ -364,6 +364,17 @@ def test_straznik_dostaje_kazdy_klocek_z_ustawieniami_i_kazdy_sposob_laczenia():
     assert all(para in moje[json.dumps(x["sygnal"])] for x, para in do_kontroli(osobno) if _osobno(x))
 
 
+def test_straznik_dostaje_sl_za_swingiem():
+    """Its levels are built from candles like a signal. The other kinds of management only read the price."""
+    swing, r = {"kroczacy": {"typ": "swing"}}, {"kroczacy": {"typ": "r", "razy": 1}}
+    p = uloz(
+        [{}, {"zarzadzanie": r}, {"zarzadzanie": swing}, {"sygnal.ustawienia.knot": 70, "zarzadzanie": swing}]
+    )
+    assert sum(x.get("zarzadzanie") == swing for x, _ in do_kontroli(p)[:2]) == 1
+    assert all("zarzadzanie" not in x for x, _ in do_kontroli(p[:2]))
+    assert do_kontroli(p[2:3], p[:2])[0][0]["zarzadzanie"] == swing
+
+
 def test_kontrola_wielu_strategii_nie_rosnie_z_liczba_konfiguracji():
     """Settings that many strategies share are checked once. Whole configurations took an hour here."""
     zmiany = [

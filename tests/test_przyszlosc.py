@@ -1,5 +1,6 @@
 """The future guard: honest strategies pass, cheating ones are stopped."""
 
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -15,7 +16,7 @@ from tester.przebieg import policz_pare
 from tester.przyszlosc import CzytaPrzyszlosc, Wersja, _chwile, _chwile_wersji, _dotyki, sprawdz, wersje
 from tester.silnik import Koszty, Wyjscia, Zlecenia
 from tester.strategia import Plan, Rynek, bez_klocka, klocki, wczytaj, zbuduj
-from tester.swiece import DaneM1, zloz
+from tester.swiece import INTERWALY, DaneM1, zloz
 
 STRATEGIE = sorted((Path(__file__).parent.parent / "strategie").glob("[0-9]*.json"))
 OD = z_ny("2020-01-05 17:00")
@@ -432,3 +433,72 @@ def test_czesci_kontroli_razem_to_calosc(dane):
     calosc = sorted(kontrole((0, 1)))
     for n in (2, 5):
         assert sorted(x for i in range(n) for x in kontrole((i, n))) == calosc
+
+
+# --- SL moved behind each new swing
+
+
+def za_swingiem(nr):
+    d = strategia(next(p for p in STRATEGIE if p.name.startswith(f"{nr}-"))).slownik()
+    return wczytaj({**d, "zarzadzanie": {"kroczacy": {"typ": "swing"}}})
+
+
+@pytest.mark.parametrize("nr", ["5.3", "5.4", "6.1", "7.5"])
+def test_uczciwy_sl_za_swingiem_przechodzi_gesta_kontrole(dane, nr):
+    r = Rynek(dane)
+    w = wersje([za_swingiem(nr)], r)
+    assert len(w[0].plan.za_swingiem.znane) > 50
+    sprawdz(w, r, ile=30, gesto=100, ziarno=1)
+
+
+def _o_swiece_za_wczesnie(p: Plan, s, r: Rynek):
+    """Right after the first candle that follows the swing, when the second may still go beyond it."""
+    w = p.za_swingiem
+    return replace(w, znane=w.znane - INTERWALY[s.sygnal.interwal])
+
+
+def _z_ostatniej_swiecy(p: Plan, s, r: Rynek):
+    """At the right moment, but how far behind the swing depends on a later candle."""
+    w = p.za_swingiem
+    return replace(w, sl_long=w.sl_long - 1e-4 * r.swiece(s.sygnal.interwal).c[-1])
+
+
+@pytest.mark.parametrize("oszust", [_o_swiece_za_wczesnie, _z_ostatniej_swiecy])
+def test_sl_za_swingiem_znany_za_wczesnie_zostaje_zatrzymany(dane, oszust):
+    for nr in ("5.4", "7.5"):
+        s, r = za_swingiem(nr), Rynek(dane)
+
+        def buduj(x, s=s):
+            p = zbuduj(s, x)
+            return replace(p, za_swingiem=oszust(p, s, x))
+
+        for ziarno in range(4):
+            with pytest.raises(CzytaPrzyszlosc, match="poziomy SL za swingiem znane do"):
+                sprawdz([Wersja(buduj(r), buduj, s.kroki)], r, ziarno=ziarno)
+
+
+def test_sl_za_swingiem_ktory_znika_z_ucietych_danych_zostaje_zatrzymany(dane):
+    s, r = za_swingiem("5.4"), Rynek(dane)
+    with pytest.raises(CzytaPrzyszlosc, match="za swingiem"):
+        sprawdz([Wersja(zbuduj(s, r), lambda x: replace(zbuduj(s, x), za_swingiem=None), s.kroki)], r)
+
+
+# Moments checked for shipped strategies, as they were before SL could follow swings: how many and which.
+CHWILE = {
+    "5.3": (262, "0e315cb13d8d984a"), "5.4": (189, "4a1b644194f21e9f"),
+    "6.1": (210, "18d0713fbae4123a"), "7.5": (163, "f459fc39c51b8f31"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("nr", CHWILE)
+def test_strategie_bez_sl_za_swingiem_sa_sprawdzane_w_tych_samych_chwilach(dane, nr):
+    r = Rynek(dane)
+    z = za_swingiem(nr)
+    bez = wczytaj({k: v for k, v in z.slownik().items() if k != "zarzadzanie"})
+    a, b = wersje([bez, z], r)
+    zrodla = ["zlecenia", "sygnal", "kontekst 0", "sygnal, koniec", "kontekst 0, koniec", "wyjscia"]
+    assert list(_chwile(a.plan)) == zrodla and list(_chwile(b.plan)) == [*zrodla, "za swingiem"]
+    assert np.array_equal(_chwile(b.plan)["za swingiem"], b.plan.za_swingiem.znane)
+    stare, nowe = (sorted(_chwile_wersji([x], dane, 24, 48, 0)) for x in (a, b))
+    assert (len(stare), hashlib.sha256(repr(stare).encode()).hexdigest()[:16]) == CHWILE[nr]
+    assert set(stare) < set(nowe)

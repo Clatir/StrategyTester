@@ -46,6 +46,13 @@ POWODY_ODRZUCENIA = (
     POZA_GRANICAMI,
 )
 
+POWOD_SL = "SL"
+POWOD_SL_WEJSCIE = "SL na cenie wejścia"
+POWOD_SL_KROCZACY = "SL kroczący"
+# Which level the winning stop came from. Three sources share one reason, so tests need to tell them apart.
+Z_PIERWSZEGO, Z_NA_ZERO, Z_WEJSCIA = "pierwszy", "na_zero zlecenia", "cena wejścia"
+Z_KROCZACEGO, Z_SWINGA, Z_WYJSC = "kroczący × ryzyko", "za swingiem", "wyjścia strategii"
+
 
 class Minuta:
     """Świeca M1 przeliczona na ceny, po których da się wejść i wyjść."""
@@ -71,6 +78,56 @@ class Stany:
         return bool(wpis["short"]), wpis["sl_short"]
 
 
+class Stop:
+    """SL prowadzony przez pozycję: tylko się zbliża i pamięta, skąd jest."""
+
+    def __init__(self, kier, poziom, t):
+        self.kier = kier
+        self.poziom = poziom
+        self.powod = POWOD_SL
+        self.zrodlo = Z_PIERWSZEGO
+        self.przesuniety_t = t
+
+    def zbliz(self, poziom, powod, zrodlo, t):
+        if self.kier * (poziom - self.poziom) > TOLERANCJA:
+            self.poziom, self.powod, self.zrodlo, self.przesuniety_t = poziom, powod, zrodlo, t
+
+
+class Zarzad:
+    """Zarządzanie pozycją przeliczone na zwykłe liczby; None = tej części nie ma."""
+
+    def __init__(self, zarzadzanie, za_swingiem, pips):
+        self.prog_wejscia = self.prog_czesci = self.kroczacy = None
+        self.zapas = self.czesc = 0.0
+        if zarzadzanie is not None:
+            self.prog_wejscia = _albo_brak(zarzadzanie.na_zero_po)
+            self.zapas = float(zarzadzanie.zapas) * pips
+            self.czesc = float(zarzadzanie.czesc)
+            if self.czesc > 0:
+                self.prog_czesci = _albo_brak(zarzadzanie.czesc_po)
+            self.kroczacy = _albo_brak(zarzadzanie.kroczacy)
+        if self.prog_czesci is not None and self.czesc >= 1:
+            # The document gives no reason of closing for a part that is the whole position.
+            raise ValueError("zamykana część musi być mniejsza niż całość")
+        self.swingi = []
+        if za_swingiem is not None:
+            for znane, dla_long, dla_short in zip(
+                za_swingiem.znane, za_swingiem.sl_long, za_swingiem.sl_short, strict=True
+            ):
+                self.swingi.append((int(znane), {1: _albo_brak(dla_long), -1: _albo_brak(dla_short)}))
+
+    def poznane(self, po, do, kier):
+        """Poziomy „za swingiem” z chwilą `znane` w (po, do]."""
+        return [
+            poziomy[kier] for znane, poziomy in self.swingi if po < znane <= do and poziomy[kier] is not None
+        ]
+
+
+def _albo_brak(liczba):
+    liczba = float(liczba)
+    return liczba if math.isfinite(liczba) else None
+
+
 class Wejscie:
     """Wejście, które przeszło wszystkie warunki. Ceny już bezwzględne."""
 
@@ -94,6 +151,8 @@ def symuluj_wolno(
     trzymanie=DOMYSLNE_TRZYMANIE,
     wiedza_do=None,
     dni_wejsc=(),
+    zarzadzanie=None,
+    za_swingiem=None,
 ):
     for numer, zlecenie in enumerate(zlecenia):
         if zlecenie["tp1"] is None and zlecenie["tp2"] is not None:
@@ -111,6 +170,7 @@ def symuluj_wolno(
     minuty = _przygotuj_minuty(swiece, godziny, koszty, pips, wejscia_przed, dni_wejsc)
     czasy = [m.t for m in minuty]
     stany = Stany(wyjscia)
+    zarzad = Zarzad(zarzadzanie, za_swingiem, pips)
 
     odrzucone = dict.fromkeys(POWODY_ODRZUCENIA, 0)
     wejscia = []
@@ -129,7 +189,9 @@ def symuluj_wolno(
         if wejscie.minuta <= zajete_do:
             odrzucone[JUZ_OTWARTA] += 1
             continue
-        transakcja, ostatnia = _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend)
+        transakcja, ostatnia = _prowadz(
+            wejscie, minuty, stany, zarzad, poslizg, swap, limit_czasu, przez_weekend
+        )
         zajete_do = ostatnia
         if transakcja is None:
             otwarta_od = minuty[wejscie.minuta].t
@@ -368,7 +430,7 @@ def _za_sl(kier, otwarcie, cena_wejscia, sl):
 # --- prowadzenie pozycji ---
 
 
-def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
+def _prowadz(wejscie, minuty, stany, zarzad, poslizg, swap, limit_czasu, przez_weekend):
     """Zwraca (transakcja, numer minuty zamknięcia); transakcja = None, gdy zabrakło danych."""
     zlecenie = wejscie.zlecenie
     kier = zlecenie["kier"]
@@ -376,7 +438,8 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
     ryzyko = abs(wejscie.cena - wejscie.sl)
     wejscie_t = minuty[wejscie.minuta].t
     koniec_tygodnia = math.inf if przez_weekend else _piatek_1600(wejscie_t)
-    staly_sl = wejscie.sl
+    stop = Stop(kier, wejscie.sl, wejscie_t)
+    cena_czesci = _cena_czesci(wejscie, zarzad, ryzyko)
 
     otwarte = 1.0
     wynik = 0.0
@@ -386,18 +449,23 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
     koszt_poslizg = max(0.0, kier * (wejscie.cena - otwarcie_wejscia))
     koszt_swap = 0.0
     wyjscie1_t = None
+    czesc_t = None
     przez_luke = False
 
     for i in range(wejscie.minuta, len(minuty)):
         m = minuty[i]
         minuta_wejscia = i == wejscie.minuta
         otwarcie, najgorsza, najlepsza = m.wyjscie[kier]
-        warunek_wyjscia, kroczacy = stany.w_chwili(m.t, kier)
-        sl, powod_sl = _blizszy_sl(kier, staly_sl, kroczacy)
 
         if not minuta_wejscia:
             przez_luke = przez_luke or m.luka_przed
             koszt_swap += otwarte * m.noce * swap
+            # Several levels can become known in missing minutes; each of them was a new level.
+            for poziom in zarzad.poznane(minuty[i - 1].t, m.t, kier):
+                stop.zbliz(poziom, POWOD_SL_KROCZACY, Z_SWINGA, m.t)
+
+        warunek_wyjscia, kroczacy = stany.w_chwili(m.t, kier)
+        sl, powod_sl, zrodlo_sl = _najblizszy_sl(stop, kroczacy)
 
         powod = None
         cena = None
@@ -417,21 +485,40 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
         if powod is not None:
             cena -= kier * poslizg
             koszt_poslizg += otwarte * poslizg
-        elif wejscie.tp1 is not None and not (minuta_wejscia and limitem):
-            if wyjscie1_t is None and _dotyka_zysku(kier, najlepsza, wejscie.tp1):
-                if wejscie.tp2 is None or zlecenie["udzial1"] >= 1:
-                    powod, cena = "TP", wejscie.tp1
-                else:
-                    udzial1 = zlecenie["udzial1"]
-                    wynik += udzial1 * (wejscie.tp1 - wejscie.cena) * kier
-                    koszt_spread += udzial1 * m.pol_spreadu
-                    otwarte -= udzial1
+        elif not (minuta_wejscia and limitem):
+            # The nearer level is reached first; on equal ones the part goes before TP1.
+            for co in _kolejnosc(kier, cena_czesci, wejscie.tp1):
+                if co == "czesc" and czesc_t is None and _dotyka_zysku(kier, najlepsza, cena_czesci):
+                    zamykane = otwarte * zarzad.czesc
+                    wynik += zamykane * (cena_czesci - wejscie.cena) * kier
+                    koszt_spread += zamykane * m.pol_spreadu
+                    otwarte -= zamykane
+                    czesc_t = m.t
+                if co == "tp1" and wyjscie1_t is None and _dotyka_zysku(kier, najlepsza, wejscie.tp1):
+                    if _tp1_zamyka_reszte(wejscie):
+                        powod, cena = "TP", wejscie.tp1
+                        break
+                    zamykane = otwarte * zlecenie["udzial1"]
+                    wynik += zamykane * (wejscie.tp1 - wejscie.cena) * kier
+                    koszt_spread += zamykane * m.pol_spreadu
+                    otwarte -= zamykane
                     wyjscie1_t = m.t
             if wyjscie1_t is not None and _dotyka_zysku(kier, najlepsza, wejscie.tp2):
                 powod, cena = "TP", wejscie.tp2
+
             # Moved only after this minute was settled, so the new stop works from the next one.
+            # On equal levels the first one keeps its reason: TP1 is settled before the end of the minute.
             if wyjscie1_t is not None and zlecenie.get("na_zero", False):
-                staly_sl = max(staly_sl, wejscie.cena) if kier > 0 else min(staly_sl, wejscie.cena)
+                stop.zbliz(wejscie.cena, POWOD_SL, Z_NA_ZERO, m.t)
+            if zarzad.prog_wejscia is not None:
+                prog = wejscie.cena + kier * zarzad.prog_wejscia * ryzyko
+                if _dotyka_zysku(kier, najlepsza, prog):
+                    poziom = wejscie.cena + kier * zarzad.zapas
+                    stop.zbliz(poziom, POWOD_SL_WEJSCIE, Z_WEJSCIA, m.t)
+            if zarzad.kroczacy is not None:
+                poziom = najlepsza - kier * zarzad.kroczacy * ryzyko
+                if _dotyka_zysku(kier, poziom, wejscie.cena):
+                    stop.zbliz(poziom, POWOD_SL_KROCZACY, Z_KROCZACEGO, m.t)
 
         if powod is not None:
             wynik += otwarte * (cena - wejscie.cena) * kier
@@ -441,6 +528,11 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
                 "wejscie_t": wejscie_t,
                 "wejscie": wejscie.cena,
                 "sl": wejscie.sl,
+                "tp1": wejscie.tp1,
+                "tp2": wejscie.tp2,
+                "limitem": limitem,
+                "czesc_t": czesc_t,
+                "czesc": None if czesc_t is None else cena_czesci,
                 "wyjscie1_t": wyjscie1_t,
                 "wyjscie_t": m.t,
                 "wyjscie": cena,
@@ -450,12 +542,41 @@ def _prowadz(wejscie, minuty, stany, poslizg, swap, limit_czasu, przez_weekend):
                 "koszt_poslizg": koszt_poslizg / ryzyko,
                 "koszt_swap": koszt_swap / ryzyko,
                 "przez_luke": przez_luke,
+                "na_otwarciu": na_otwarciu,
+                "zrodlo_sl": zrodlo_sl if powod == powod_sl else None,
+                "sl_przesuniety_t": stop.przesuniety_t,
             }
             return transakcja, i - 1 if na_otwarciu else i
     return None, len(minuty)
 
 
-def _blizszy_sl(kier, staly, kroczacy):
-    if kroczacy is not None and kier * (kroczacy - staly) > TOLERANCJA:
-        return kroczacy, "SL kroczący"
-    return staly, "SL"
+def _kolejnosc(kier, cena_czesci, tp1):
+    if cena_czesci is None:
+        return () if tp1 is None else ("tp1",)
+    if tp1 is None:
+        return ("czesc",)
+    return ("tp1", "czesc") if kier * (cena_czesci - tp1) > TOLERANCJA else ("czesc", "tp1")
+
+
+def _tp1_zamyka_reszte(wejscie):
+    return wejscie.tp2 is None or wejscie.zlecenie["udzial1"] >= 1
+
+
+def _cena_czesci(wejscie, zarzad, ryzyko):
+    """Cena, po której zamyka się część, albo None, gdy to nigdy nie nastąpi."""
+    if zarzad.prog_czesci is None:
+        return None
+    kier = wejscie.zlecenie["kier"]
+    cena = wejscie.cena + kier * zarzad.prog_czesci * ryzyko
+    ostatni_tp = wejscie.tp1 if _tp1_zamyka_reszte(wejscie) else wejscie.tp2
+    # One minute can reach both, and the part is settled first, so the order of prices is checked here.
+    if ostatni_tp is not None and kier * (cena - ostatni_tp) > TOLERANCJA:
+        return None
+    return cena
+
+
+def _najblizszy_sl(stop, kroczacy):
+    """Kroczący z wyjść strategii może się cofać, więc nie zmienia `stop`, tylko go zastępuje."""
+    if kroczacy is not None and stop.kier * (kroczacy - stop.poziom) > TOLERANCJA:
+        return kroczacy, POWOD_SL_KROCZACY, Z_WYJSC
+    return stop.poziom, stop.powod, stop.zrodlo

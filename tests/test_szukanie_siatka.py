@@ -111,6 +111,12 @@ def test_kazda_wartosc_kazdego_klocka_daje_poprawna_i_inna_strategie(klocek):
                     wczytaj(z_klockiem(klocek.id, rola, {p.klucz: v}))
 
 
+NA_ZERO, CZESC = {"na_zero": {"po": 1, "zapas": 1}}, {"czesc": {"po": 1, "procent": 50}}
+ZARZADZANIE = [
+    NA_ZERO, CZESC, CZESC | NA_ZERO, {"kroczacy": {"typ": "r", "razy": 1}}, {"kroczacy": {"typ": "swing"}},
+]  # fmt: skip
+
+
 def test_wartosci_wspolnych_osi():
     d = definicja()
     atr = [{"typ": "atr", "razy": x} for x in (1, 1.5, 2, 3)]
@@ -118,6 +124,7 @@ def test_wartosci_wspolnych_osi():
     assert os_(d, "tp") == [{"typ": "r", "razy": x} for x in (1, 1.5, 2, 3)]
     assert os_(d, "sl.granice") == [{"min": 10}, {"min": 15, "max": 60}]
     assert os_(d, "tp.granice") == [{"min": 20}, {"min": 30, "max": 120}]
+    assert os_(d, "zarzadzanie") == ZARZADZANIE
     assert os_(d, "trzymanie") == [{"dni": 1, "weekend": False}, {"dni": 2, "weekend": False}, {"dni": 20, "weekend": True}]  # fmt: skip
     assert os_(d, "godziny") == [[[a, b]] for a, b in (("02:00", "05:00"), ("07:00", "10:00"), ("08:30", "11:00"), ("20:00", "00:00"))]  # fmt: skip
     assert os_(d, "dni") == [["wt", "sr", "cz", "pt"], ["nd", "pn", "wt", "sr", "cz"], ["wt", "sr", "cz"]]
@@ -127,6 +134,38 @@ def test_wartosci_wspolnych_osi():
     assert os_(zmieniona, "sl") == [{"typ": "sygnal"}, atr[0], *atr[2:]]
     assert os_(zmieniona, "trzymanie")[0] is None and os_(zmieniona, "godziny")[0] == []
     assert os_(zmieniona, "dni")[0] is None
+
+
+def test_os_zarzadzania():
+    """One axis, because every value more is one more trial for all strategies."""
+    o = next(o for o in osie(definicja(), SZABLONY["wyjscia"], dostepne=WSZYSTKIE) if o.klucz == "zarzadzanie")  # fmt: skip
+    assert (o.nazwa, o.grupa) == ("Zarządzanie pozycją", "wyjscia")
+    assert [x["opis"] for x in o.wartosci] == [
+        "zarządzanie: SL na cenę wejścia po 1 R z zapasem 1 pipsa", "zarządzanie: 50% po 1 R",
+        "zarządzanie: 50% po 1 R, SL na cenę wejścia po 1 R z zapasem 1 pipsa",
+        "zarządzanie: SL w odległości 1 R od najlepszej ceny", "zarządzanie: SL za swingiem",
+    ]  # fmt: skip
+    assert sum(k.startswith("zarzadzanie") for k in klucze(definicja())) == 1
+
+
+def test_os_zarzadzania_gdy_strategia_juz_je_ma():
+    """Its own value never comes back as a change, and there is a way to try without it."""
+    assert os_(definicja(zarzadzanie=NA_ZERO), "zarzadzanie") == [None, *ZARZADZANIE[1:]]
+    assert os_(definicja(zarzadzanie={"na_zero": {"po": 2}}), "zarzadzanie") == [None, *ZARZADZANIE]
+    d = wczytaj(definicja(zarzadzanie=NA_ZERO)).slownik()
+    assert "zarzadzanie" not in zmien(d, {"zarzadzanie": None})
+    assert opis(d, {"zarzadzanie": None}) == "bez zarządzania pozycją"
+
+
+def test_zarzadzanie_nie_laczy_sie_z_tp_ktory_jest_blizej():
+    d = definicja()
+    o = osie(d, SZABLONY["wyjscia"], dostepne=WSZYSTKIE, wybor={"tp": [0, 1, 2, 3], "zarzadzanie": [0, 1, 2, 3, 4]})  # fmt: skip
+    p = siatka.uloz([d], [o], PARY, pary_osobno=False, limit=99, ziarno=0)
+    assert len(p) == 1 + 4 + 5 + 4 * 5 - 4  # with TP 1 R only SL behind a swing makes sense
+    z_tp1 = [k.definicja for k in p if len(k.zmiany) == 2 and k.definicja["tp"].get("razy") == 1]
+    assert [x["zarzadzanie"] for x in z_tp1] == [{"kroczacy": {"typ": "swing"}}]
+    assert "zarzadzanie" in klucze(definicja(tp={"typ": "r", "razy": 1}))
+    assert os_(definicja(tp={"typ": "r", "razy": 1}), "zarzadzanie") == [{"kroczacy": {"typ": "swing"}}]
 
 
 def test_waznosc_zmienia_sie_tylko_tam_gdzie_cos_znaczy():
@@ -436,9 +475,16 @@ def test_mala_siatka_wychodzi_cala():
         for w in itertools.product(*((None, *x.wartosci) for x in o))
         if sum(x is not None for x in w) <= siatka.MAKS_ZMIAN
     ]
-    assert len(p) == len(mozliwe) == siatka.ile_mozliwych([o], pary=1)
-    assert {skrot_definicji(k.definicja) for k in p} == {skrot_definicji(x) for x in mozliwe}
-    assert siatka.ile_mozliwych([o, o], pary=6) == 12 * len(p)
+    poprawne = [x for x in mozliwe if x]
+    assert len(p) == len(poprawne) == len({skrot_definicji(x) for x in poprawne})
+    assert {skrot_definicji(k.definicja) for k in p} == {skrot_definicji(x) for x in poprawne}
+    # What falls out: a threshold of 1 R together with TP 1 R, alone or with changes of the other axes.
+    zle = {"tp": {"typ": "r", "razy": 1}}, [{"zarzadzanie": z} for z in ZARZADZANIE[:4]]
+    inne = [len(x.wartosci) for x in o if x.klucz not in ("tp", "zarzadzanie")]
+    ile = 1 + sum(inne) + sum(a * b for a, b in itertools.combinations(inne, 2))
+    assert all(zmien(wczytaj(d).slownik(), zle[0] | z) is None for z in zle[1])
+    assert len(mozliwe) - len(p) == 4 * ile and len(mozliwe) == siatka.ile_mozliwych([o], pary=1)
+    assert siatka.ile_mozliwych([o, o], pary=6) == 12 * len(mozliwe)
 
 
 def test_jeden_klocek_naraz_w_liczbie_mozliwych():

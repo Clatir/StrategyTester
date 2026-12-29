@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from pomoc import bladzenie
 from test_droga import strategia
+from test_zarzadzanie_silnik import RODZAJE, za_swingami
 
 from tester import pracownik
 from tester.czas import dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx, z_lokalnego, z_ny
@@ -62,6 +63,36 @@ def test_wejscie_w_tej_samej_minucie_daje_wynik_silnika(dane, granice):
     r = policz(dane, s, w, maski=maski, ile=300)
     for i in range(len(x)):  # its own minute has to be among the draws
         assert np.isclose(r[i], x.r[i], atol=1e-9).any()
+
+
+@pytest.mark.parametrize("tryb", ["zwykly", "zegar", "na_czas"])
+@pytest.mark.parametrize("rodzaj", RODZAJE)
+def test_z_zarzadzaniem_ta_sama_minuta_to_ta_sama_transakcja(dane, rodzaj, tryb):
+    """Thresholds from the risk of this trade, swings from the place where it stands, in every mode."""
+    d = dane.do(OD + 60 * 86400)
+    tasma, zarz, sw = Tasma.z(d), RODZAJE[rodzaj][0], za_swingami(d) if RODZAJE[rodzaj][1] else None
+    g, n = np.random.default_rng(4), 150
+    t = np.sort(g.choice(d.t[tasma.dozwolone([(1080, 960)]) & (d.t < OD + 45 * 86400)], n, replace=False))
+    j, dwa = np.ones(n), g.random(n) < 0.5
+    z = Zlecenia(
+        t, t, t, np.full(n, 2**62), g.choice([-1, 1], n), np.full(n, np.nan), j, g.choice([0.0006, 0.001, 0.002], n), j * 2,
+        j * 1.5, np.where(dwa, 3.0, np.nan), np.where(dwa, 0.5, 1.0), dwa.astype(int),
+    )  # fmt: skip
+    co = np.arange(0, len(d), 600)  # the context ends every ten hours for a while
+    wyj = Wyjscia.stany(d.t[co], np.arange(len(co)) % 3 == 0, np.arange(len(co)) % 3 == 1)
+    x = symuluj(tasma, z, Koszty(), wyj, zarzadzanie=zarz, za_swingiem=sw)
+    bez = symuluj(tasma, z, Koszty(), wyj)
+    pary = (set(zip(w.zlecenie, np.round(w.r, 9), strict=True)) for w in (x, bez))
+    assert len(x) > 40 and len(set.difference(*pary)) > 5
+    for i in range(len(x)):
+        jedna = replace(x, **{p: v[[i]] for p, v in x.kolumny().items()})
+        maski = {k: d.t == x.wejscie_t[i] for k in (1, -1)}
+        r = losowe(
+            tasma, jedna, z.udzial1[x.zlecenie[[i]]], np.zeros(1, bool), Koszty(), wyj, [], od=OD, do=OD + 60 * 86400, ile=1,
+            maski=maski, zegar=tryb == "zegar", na_czas=tryb == "na_czas", na_zero=z.na_zero[x.zlecenie[[i]]],
+            zarzadzanie=zarz, za_swingiem=sw,
+        )  # fmt: skip
+        assert r[0, 0] == pytest.approx(x.r[i], abs=1e-9)
 
 
 def test_losowe_dostaja_sl_po_przesunieciu(dane, monkeypatch):

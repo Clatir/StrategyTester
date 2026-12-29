@@ -40,6 +40,7 @@ from .strategia import (  # fmt: skip
     klocki,
     nazwy_dni,
     opis_granic,
+    opis_zarzadzania,
     opisz,
     tylko_godzina,
     uloz_dni,
@@ -112,6 +113,8 @@ def opis_zmian(d: dict, zmiany: dict, podstawa: dict) -> str:
             czesci[
                 f"trzymanie najdłużej {v['dni']} {odmien(v['dni'], 'dzień', 'dni', 'dni')}, {koniec}" if v else "trzymanie do piątku"
             ] = []  # fmt: skip
+        elif sciezka == "zarzadzanie":
+            czesci[opis_zarzadzania(v)] = []
         elif sciezka == "waznosc.swiece":
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
@@ -158,7 +161,7 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
             x = d
             for k in droga:
                 x = x[int(k)] if isinstance(x, list) else x[k]
-            znane = set(x) if droga else {*x, "dni", "trzymanie"}
+            znane = set(x) if droga else {*x, "dni", "trzymanie", "zarzadzanie"}
             if droga[-1:] == ["ustawienia"]:  # like the days, some are left out while they have their default
                 w = d[droga[0]][int(droga[1])] if len(droga) == 3 else d[droga[0]]
                 znane |= {p.klucz for p in REJESTR[w["klocek"]].parametry}
@@ -612,7 +615,9 @@ def _strategia(
         "podzial": ocena.podzial(x) if len(r) else {},
         "odpornosc": ocena.odpornosc(x),
         "serie": ocena.serie(x, u.okna[0][0], u.okna[-1][1]),
-        "transakcje": _transakcje(x, {v: dod[i, "losowe", v] for v in uzyte}),
+        "transakcje": _transakcje(
+            x, {v: dod[i, "losowe", v] for v in uzyte}, any("zarzadzanie" in w for w in b.warianty)
+        ),
         "wklad": [], "pozniej": [],
         # What the same rule of choice would trade after the last window: the version for the vault.
         "koncowy": wybierz(tabele, [(u.zakres.do, 0)], 0)[0], "seria": seria,
@@ -732,7 +737,9 @@ def _dodaj(slowniki: list[dict[str, int]]) -> dict[str, int]:
     return {k: sum(int(s.get(k, 0)) for s in slowniki) for k in dict.fromkeys(k for s in slowniki for k in s)}
 
 
-def _transakcje(x: dict, losowe: dict[int, dict]) -> list[dict]:
+def _transakcje(x: dict, losowe: dict[int, dict], zarzadzanie: bool) -> list[dict]:
+    """`zarzadzanie`: some variant manages its positions, so all trades say what became of theirs."""
+    pominiete = {"zlecenie", "powod", "sl_gorzej", *(() if zarzadzanie else ("czesc_t", "czesc", "limitem"))}
     warunki: dict[tuple, list] = {
         (v, p, int(t)): w
         for v, pary in losowe.items() for p, y in pary.items() for t, w in zip(y["wejscie_t"], y["warunki"], strict=True)
@@ -741,7 +748,7 @@ def _transakcje(x: dict, losowe: dict[int, dict]) -> list[dict]:
     for a in range(len(x["r"])):
         w = {}
         for k, v in x.items():
-            if k in ("zlecenie", "powod", "sl_gorzej"):
+            if k in pominiete:
                 continue
             y = v[a].item() if hasattr(v[a], "item") else v[a]
             w[k] = None if isinstance(y, float) and not np.isfinite(y) else y

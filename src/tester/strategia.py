@@ -12,8 +12,8 @@ from numba import njit
 
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
-from .klocki.narzedzia import ZA_BLISKO, atr, odmien
-from .silnik import BEZ_ZARZADZANIA, Trzymanie, Wyjscia, Zarzadzanie, Zlecenia
+from .klocki.narzedzia import BUFOR, ZA_BLISKO, atr, odmien, swingi
+from .silnik import Trzymanie, Wyjscia, Zarzadzanie, Zlecenia
 from .silnik.stale import DYSTANS, NIGDY, R
 from .silnik.zlecenia import DO_PIATKU
 from .swiece import INTERWALY, DaneM1, Gotowe, Swiece, zloz
@@ -22,6 +22,8 @@ FORMAT = 1
 ROLE = {"kontekst": "Kontekst", "sygnal": "Sygnał", "potwierdzenie": "Potwierdzenie"}
 MAKS_DNI = 60
 GRANICE, MAKS_PIPSOW = ("min", "max"), 5000
+ZARZADZANIE = {"czesc": ("po", "procent"), "na_zero": ("po", "zapas"), "kroczacy": ("typ", "razy")}
+SWING = 5  # candles of a swing behind which SL is moved
 INTERWALY_KLOCKOW = ("M5", "M15", "M30", "H1", "H4", "D")
 # Calendar days in New York, in the order of the market week, with their numbers in `czas.dzien_tygodnia`.
 DNI = {
@@ -62,7 +64,16 @@ class Strategia:
     @property
     def silnikowe(self) -> Zarzadzanie:
         """The management of the position in the words of the engine."""
-        return BEZ_ZARZADZANIA
+        czesc, na_zero, kroczacy = (self.zarzadzanie.get(k, {}) for k in ZARZADZANIE)
+        return Zarzadzanie(
+            na_zero_po=float(na_zero.get("po", np.inf)), zapas=float(na_zero.get("zapas", 0)),
+            czesc_po=float(czesc.get("po", np.inf)), czesc=czesc.get("procent", 0) / 100,
+            kroczacy=float(kroczacy.get("razy", np.inf)),
+        )  # fmt: skip
+
+    @property
+    def za_swingiem(self) -> bool:
+        return self.zarzadzanie.get("kroczacy", {}).get("typ") == "swing"
 
     @property
     def numery_dni(self) -> tuple[int, ...]:
@@ -176,11 +187,127 @@ def _granice(x: dict, nazwa: str) -> dict:
     return {**w, "poza": "pomin"} if w and poza == "pomin" else w
 
 
+def _rowne(x: dict) -> bool:
+    return set(GRANICE) <= set(x) and x["min"] == x["max"]
+
+
 def opis_granic(x: dict, *, poza: bool) -> str:
     """„bliżej niż 10 albo dalej niż 30 pipsów” (`poza`) or „nie bliżej niż 10 i nie dalej niż 30 pipsów”."""
+    if _rowne(x):
+        v = x["min"]
+        pipsy = odmien(int(v), "pips", "pipsy", "pipsów") if v == int(v) else "pipsa"
+        return f"{'w innej odległości niż' if poza else 'dokładnie'} {v:g} {pipsy}"
     slowa = ("bliżej niż", "dalej niż") if poza else ("nie bliżej niż", "nie dalej niż")
     w = [f"{s} {x[k]:g}" for s, k in zip(slowa, GRANICE, strict=True) if k in x]
     return f"{(' albo ' if poza else ' i ').join(w)} pipsów" if w else ""
+
+
+def uloz_zarzadzanie(x: object) -> dict:
+    """The same management always written the same way: every setting there, and empty for none."""
+
+    def zle(tekst: str) -> ZlaStrategia:
+        return ZlaStrategia(f"Zarządzanie pozycją: {tekst}.")
+
+    def nieznane(co: object) -> ZlaStrategia:
+        return zle(f"nieznane ustawienie „{co}”")
+
+    def liczba(v: object, od: float, do: float) -> bool:
+        return isinstance(v, int | float) and not isinstance(v, bool) and od <= v <= do
+
+    if x is None:
+        return {}
+    if not isinstance(x, dict):
+        raise nieznane(x)
+    podane = {}
+    for k, v in x.items():
+        if k not in ZARZADZANIE or not isinstance(v, dict | None):
+            raise nieznane(k)
+        if v is not None:
+            podane[k] = {a: b for a, b in v.items() if b is not None}
+            if obce := [a for a in podane[k] if a not in ZARZADZANIE[k]]:
+                raise nieznane(obce[0])
+    w: dict[str, dict] = {}
+    razy = "od 0,1 do 20 × ryzyko"
+    if (c := podane.get("czesc")) is not None:
+        if not liczba(c.get("po"), 0.1, 20):
+            raise zle(f"próg zamknięcia części musi być {razy}")
+        if not liczba(c.get("procent"), 10, 90) or not isinstance(c["procent"], int):
+            raise zle("część musi być całą liczbą od 10 do 90%")
+        w["czesc"] = {"po": c["po"], "procent": c["procent"]}
+    if (z := podane.get("na_zero")) is not None:
+        z = {"zapas": 0, **z}
+        if not liczba(z.get("po"), 0.1, 20):
+            raise zle(f"próg przesunięcia SL na cenę wejścia musi być {razy}")
+        if not liczba(z["zapas"], 0, 100):
+            raise zle("zapas musi być od 0 do 100 pipsów")
+        w["na_zero"] = {"po": z["po"], "zapas": z["zapas"]}
+    if (r := podane.get("kroczacy")) is not None:
+        if r.get("typ") not in ("r", "swing"):
+            raise nieznane(r.get("typ", "kroczacy"))
+        if r["typ"] == "swing" and "razy" in r:
+            raise nieznane("razy")
+        if r["typ"] == "r" and not liczba(r.get("razy"), 0.1, 20):
+            raise zle(f"odległość SL musi być {razy}")
+        w["kroczacy"] = {k: r[k] for k in ZARZADZANIE["kroczacy"] if k in r}
+    return w
+
+
+def _zarzadzanie(x: object, tp: dict) -> dict:
+    """Refuses also what could never happen. A target from the chart is not known in advance, so it may."""
+    w = uloz_zarzadzanie(x)
+    czesc, na_zero, kroczacy = (w.get(k, {}) for k in ZARZADZANIE)
+    progi = (
+        ("część zamyka się", czesc.get("po", 0), "mniejszy próg"),
+        ("SL przesuwa się na cenę wejścia", na_zero.get("po", 0), "mniejszy próg"),
+        ("SL rusza za ceną", kroczacy.get("razy", 0), "mniejszą odległość"),
+    )
+    for co, prog, rada in progi:
+        if tp["typ"] == "r" and prog >= tp["razy"]:
+            raise ZlaStrategia(po_polsku(f"Zarządzanie pozycją: {co} dopiero po {prog:g} × ryzyko, a TP jest na {tp['razy']:g} × ryzyko. Ustaw {rada}."))  # fmt: skip
+    if na_zero and not na_zero["zapas"] and kroczacy.get("razy", np.inf) <= na_zero["po"]:
+        raise ZlaStrategia("Zarządzanie pozycją: SL podążający za ceną wcześniej dojdzie do ceny wejścia. Wyłącz jedno z dwóch.")  # fmt: skip
+    return w
+
+
+def _zapas(pipsy: float) -> str:
+    return f"z zapasem {pipsy:g} {'pipsa' if pipsy == 1 or pipsy != int(pipsy) else 'pipsów'}"
+
+
+def opis_zarzadzania(x: object) -> str:
+    """In the few words of a variant."""
+    w = uloz_zarzadzanie(x)
+    czesci = []
+    if c := w.get("czesc"):
+        czesci.append(f"{c['procent']}% po {c['po']:g} R")
+    if z := w.get("na_zero"):
+        czesci.append(f"SL na cenę wejścia po {z['po']:g} R{f' {_zapas(z["zapas"])}' if z['zapas'] else ''}")
+    if r := w.get("kroczacy"):
+        czesci.append(
+            "SL za swingiem" if r["typ"] == "swing" else f"SL w odległości {r['razy']:g} R od najlepszej ceny"
+        )
+    return po_polsku(f"zarządzanie: {', '.join(czesci)}") if czesci else "bez zarządzania pozycją"
+
+
+def _zdania_zarzadzania(s: Strategia) -> list[str]:
+    w = s.zarzadzanie
+    zdania = []
+    if c := w.get("czesc"):
+        zdania.append(f"Po zysku {c['po']:g} × ryzyko zamykam {c['procent']}% pozycji, a reszta gra dalej.")
+    if z := w.get("na_zero"):
+        cel = f"na cenę wejścia {_zapas(z['zapas'])}" if z["zapas"] else "dokładnie na cenę wejścia"
+        zdania.append(f"Po zysku {z['po']:g} × ryzyko przesuwam SL {cel}.")
+    if r := w.get("kroczacy"):
+        zdania.append(
+            f"SL przesuwam za każdy nowy swing z {SWING} świec {s.sygnal.interwal}, jeśli jest bliżej ceny." if r["typ"] == "swing"
+            else f"Gdy zysk dojdzie do {r['razy']:g} × ryzyko, SL podąża za ceną w tej odległości i się nie cofa."
+        )  # fmt: skip
+    nasze = len(set(w) - {"czesc"})
+    if nasze:
+        zdania.append("Przesunięty SL działa od następnej minuty.")
+        k = s.sygnal.klocek.kroczacy
+        if nasze > 1 or (s.tp["typ"] == "sygnal" and k and k(s.sygnal.ustawienia)):
+            zdania.append("Liczy się ten, który jest najbliżej ceny.")
+    return zdania
 
 
 def _trzymanie(x: object) -> Trzymanie:
@@ -198,7 +325,7 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     """Checks a definition. `ablacja`: a version without one block may use a single interval."""
     if not isinstance(d, dict) or d.get("format", FORMAT) != FORMAT:
         raise ZlaStrategia("To nie jest plik strategii z tego programu.")
-    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "trzymanie", "dni", "warianty"}  # fmt: skip
+    znane = {"format", "nazwa", "uzasadnienie", "opis", "kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "zarzadzanie", "trzymanie", "dni", "warianty"}  # fmt: skip
     if obce := set(d) - znane:
         raise ZlaStrategia(f"Nieznane pola w pliku strategii: {', '.join(sorted(map(str, obce)))}.")
 
@@ -269,6 +396,7 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     return Strategia(
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
         (ile, waz["interwal"]), _scal(godziny), sl, tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
+        _zarzadzanie(d.get("zarzadzanie"), tp),
     )  # fmt: skip
 
 
@@ -355,7 +483,10 @@ def opisz(s: Strategia) -> str:
         tp = tp.removesuffix(", trzymam do piątku")  # how long it stays open is said below
     zdania.append(f"SL: {sl}. TP: {tp}.")
     for nazwa, x in (("SL", s.sl), ("TP", s.tp)):
-        if g := opis_granic(x, poza=True):
+        g = opis_granic(x, poza=True)
+        if g and _rowne(x) and x.get("poza") != "pomin":
+            zdania.append(f"{nazwa} jest zawsze {opis_granic(x, poza=False)} od wejścia.")
+        elif g:
             skutek = "nie ma transakcji" if x.get("poza") == "pomin" else "przesuwam go do tej granicy"
             zdania.append(f"Gdy {nazwa} wypada {g} od wejścia, {skutek}.")
         # A target that is a multiple of the risk moves together with the stop. One from the chart does not.
@@ -363,6 +494,7 @@ def opisz(s: Strategia) -> str:
             zdania.append("TP z wykresu zostaje wtedy na swoim miejscu, więc stosunek zysku do ryzyka może być inny niż w opisie.")  # fmt: skip
     if p.get("min_sl"):
         zdania.append(f"Gdy SL z sygnału wypada bliżej niż {p['min_sl']:g} pipsów, nie ma transakcji.")
+    zdania += _zdania_zarzadzania(s)
     dni = f"{s.trzymanie.dni} {odmien(s.trzymanie.dni, 'dzień', 'dni', 'dni')}"
     if s.trzymanie.weekend:
         zdania.append(f"Pozycję trzymam także przez weekend, najdłużej {dni}.")
@@ -520,6 +652,20 @@ def _koniec_kontekstu(konteksty: tuple[Zdarzenia, ...], m1: DaneM1) -> Wyjscia:
     return Wyjscia.stany(chwile, stan[1], stan[-1])
 
 
+def _za_swingiem(s: Swiece) -> Wyjscia:
+    """Levels a bit behind each swing, from the close of the candle that confirms it."""
+    sw = swingi(s.h, s.l, SWING)
+    i, typ = sw[:, 0], sw[:, 1]
+    znany = i + SWING // 2
+    bufor = BUFOR * atr(s.h, s.l, s.c, 14)
+    # The same candle may be a high and a low, and the engine takes one row per moment.
+    long, short = np.full(len(s), np.nan), np.full(len(s), np.nan)
+    long[znany[typ < 0]] = (s.l[i] - bufor[znany])[typ < 0]
+    short[znany[typ > 0]] = (s.h[i] + bufor[znany])[typ > 0]
+    cos = ~np.isnan(long) | ~np.isnan(short)
+    return Wyjscia.kroczacy(s.znane[cos], long[cos], short[cos])
+
+
 def _moneta(t: np.ndarray) -> np.ndarray:
     """1 or -1 for every moment: looks random, but is the same in every run and on every pair."""
     x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
@@ -619,7 +765,8 @@ def zbuduj(s: Strategia, rynek: Rynek) -> Plan:
     )  # fmt: skip
     nr = np.flatnonzero(ok)
     lejek["zlecenia"] = len(nr)
-    return Plan(z.wybierz(nr), wyjscia, syg, konteksty, potw, nr, nr_k[nr], nr_p[nr], lejek)
+    swing = _za_swingiem(rynek.swiece(s.sygnal.interwal)) if s.za_swingiem else None
+    return Plan(z.wybierz(nr), wyjscia, syg, konteksty, potw, nr, nr_k[nr], nr_p[nr], lejek, swing)
 
 
 Budowniczy = Callable[[DaneM1], Plan]

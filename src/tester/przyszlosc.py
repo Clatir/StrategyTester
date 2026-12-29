@@ -64,6 +64,10 @@ def _porownaj(pelny: Plan, uciety: Plan, chwila: int) -> None:
         co = "zlecenia"
     elif not _te_same_wyjscia(pelny.wyjscia, uciety.wyjscia, chwila):
         co = "wyjścia"
+    elif not _te_same_wyjscia(
+        pelny.za_swingiem or Wyjscia.brak(), uciety.za_swingiem or Wyjscia.brak(), chwila
+    ):
+        co = "poziomy SL za swingiem"
     elif not all(
         a.rowne_do(b, chwila)
         for a, b in zip(
@@ -118,6 +122,7 @@ def _chwile(p: Plan) -> dict[str, np.ndarray]:
         **{k: z.znane for k, z in zdarzenia.items()},
         **{f"{k}, koniec": z.niewazne[z.niewazne < NIGDY] for k, z in zdarzenia.items()},
         "wyjscia": w.znane[zmiana],
+        **({"za swingiem": p.za_swingiem.znane} if p.za_swingiem else {}),
     }
 
 

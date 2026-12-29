@@ -109,7 +109,10 @@ def tygodni_razem(t: Trzymanie) -> int:
 
 def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
     plan = zbuduj(s, rynek).od(z.od)
-    wspolne: dict = dict(przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba)
+    wspolne: dict = dict(
+        przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba,
+        zarzadzanie=s.silnikowe, za_swingiem=plan.za_swingiem,
+    )  # fmt: skip
     x = symuluj(
         tasma,
         plan.zlecenia,

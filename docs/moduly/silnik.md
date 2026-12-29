@@ -95,18 +95,18 @@ Bez niego obowiązuje dokładnie to, co wyżej. Dotyczy tylko otwartej pozycji: 
 
 | Część | Ustawienia | Co robi |
 |---|---|---|
-| zamknięcie części | próg w × ryzyko, udział 0–1 | raz zamyka podany udział tego, co jest jeszcze otwarte, dokładnie po cenie progu |
+| zamknięcie części | próg w × ryzyko, udział większy od 0 i mniejszy od 1 | raz zamyka podany udział tego, co jest jeszcze otwarte, dokładnie po cenie progu |
 | SL na cenę wejścia | próg w × ryzyko, zapas w pipsach | raz przesuwa SL na cenę wejścia + zapas po stronie zysku |
 | kroczący × ryzyko | odległość w × ryzyko | SL idzie za najlepszą ceną w tej odległości, dopiero gdy zysk do niej dojdzie |
 | za swingiem | poziomy z chwilą `znane` | SL przechodzi na nowy poziom, gdy jest bliższy ceny |
 
 **Kolejność w minucie** (uzupełnia listę z „Prowadzenie pozycji”):
 1. Swap za minioną noc, tylko od otwartej części.
-2. Poziom „za swingiem” znany najpóźniej na otwarciu tej minuty. Liczą się tylko poziomy poznane **po** otwarciu minuty wejścia.
+2. Poziomy „za swingiem” znane najpóźniej na otwarciu tej minuty. Gdy po brakujących minutach jest ich kilka, zostaje najbliższy ceny. Poziom, który jest już za ceną, zamyka pozycję po otwarciu. Liczą się tylko poziomy poznane **po** otwarciu minuty wejścia.
 3. SL na otwarciu: cała reszta po cenie otwarcia z poślizgiem.
 4. Weekend, limit dni, sygnał wyjścia: cała reszta.
 5. SL w środku minuty: cała reszta po cenie SL z poślizgiem. W tej minucie nie liczy się wtedy ani część, ani TP, ani przesunięcie SL.
-6. Bez SL w tej minucie: najpierw część na swoim progu, potem TP1, potem TP2. Dokładne ceny, bez poślizgu.
+6. Bez SL w tej minucie: część na swoim progu, TP1 i TP2, w kolejności od najbliższego poziomu, a na równi najpierw część. Dokładne ceny, bez poślizgu.
 7. Koniec minuty: „SL na cenę wejścia” i kroczący × ryzyko, z najlepszej ceny tej minuty. **Nowy SL działa od następnej minuty.** Jeśli ona otworzy się już za nim, zamknięcie jest po jej otwarciu.
 
 **Skutki:**
@@ -115,7 +115,8 @@ Bez niego obowiązuje dokładnie to, co wyżej. Dotyczy tylko otwartej pozycji: 
 - Gdy działa kilka SL (pierwszy, na cenie wejścia, nasz kroczący, kroczący z wyjść strategii), wygrywa najbliższy ceny. Kroczący z wyjść strategii może się cofać jak dotąd, ale nie dalej niż pozostałe.
 - Powód zamknięcia mówi, który SL wygrał: „SL”, „SL na cenie wejścia”, a dla kroczącego i „za swingiem” „SL kroczący”.
 - Część, której próg leży dalej niż ostatni TP, nigdy się nie zdarza. Na równi z TP liczy się najpierw część.
-- Zapas większy niż próg stawia SL za ceną, więc pozycja zamyka się na następnym otwarciu po cenie rynku.
+- Zapas większy niż próg może postawić SL za ceną. Pozycja zamyka się wtedy na następnym otwarciu po cenie rynku, chyba że cena zdążyła uciec dalej niż ten SL.
+- Gdy dwa SL stają na tym samym poziomie, powód daje ten, który jest wcześniej w kolejności minuty: TP1 z `na_zero`, potem „SL na cenie wejścia”, potem kroczący.
 - Każdy udział liczy się od tego, co jest otwarte: 50% po 1 × ryzyko i `udzial1` = 0,5 dają 50%, 25% i 25%, niezależnie od kolejności. `na_zero` zleceń działa jak dotąd, z powodem „SL”.
 - Spread i poślizg liczą się od zamykanego udziału, swap od reszty. Jedna transakcja to nadal jeden wynik R.
 - Wynik podaje minutę i cenę zamkniętej części (`czesc_t` = 0, gdy jej nie było). `sl` to zawsze pierwszy SL.
@@ -137,7 +138,7 @@ Na wykresie bid long zamykany w 16:45–17:59 nie płaci potrójnego spreadu, bo
 Silnik odmawia liczenia bez trwającego wpisu w liczniku prób z tymi samymi zasadami, kosztami, parą i zakresem (`BezLicznika`) i po wejściu w sejf bez przepustki (`SejfZamkniety`).
 
 ## Tryb kontrolny
-`konflikt="losowo"`: gdy w jednej minucie są i SL, i TP1, rozstrzyga rzut monetą. Gdy wypada zysk, TP1 zamyka swoją część, a reszta pozycji kończy na SL. Tylko do testu kontrolnego 2.1 (losowe wejścia mają dawać 0R). Wszędzie indziej, także w porównaniu z losowymi strategiami, konflikt to strata.
+`konflikt="losowo"`: gdy w jednej minucie są i SL, i TP1, rozstrzyga rzut monetą. Gdy wypada zysk, część z zarządzania i TP1 zamykają swoje udziały, a reszta pozycji kończy na SL. Tylko do testu kontrolnego 2.1 (losowe wejścia mają dawać 0R). Wszędzie indziej, także w porównaniu z losowymi strategiami, konflikt to strata.
 
 ## Pułapki
 - Ceny i czasy porównuj na tablicach float64 i int64. Poziomy porównuj z tolerancją 1e-9, żeby `1.1 + 0.0001` dotykało `1.1001`.

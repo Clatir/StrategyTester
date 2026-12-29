@@ -9,7 +9,16 @@ from .. import czas, licznik, sejf
 from ..czas import lokalny, numer_tygodnia_fx
 from ..swiece import DaneM1
 from .koszty import Koszty
-from .realizacja import BEZ_ZARZADZANIA, EPS, Transakcje, Zarzadzanie, _prowadz, piatki
+from .realizacja import (
+    BEZ_ZARZADZANIA,
+    EPS,
+    Transakcje,
+    Zarzadzanie,
+    _odleglosci,
+    _parametry,
+    _prowadz,
+    piatki,
+)
 from .tasma import Tasma
 from .zlecenia import DO_PIATKU, Trzymanie, Wyjscia
 
@@ -67,7 +76,7 @@ def _pierwsza_od(cel, t, godz, wolno, godzin):
 def _policz(
     minuty, k, sl, tp1, tp2, udzial, na_zero, limit, maks,
     t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, w_znane, w_long, w_short, w_sl_l, w_sl_s,
-    gora, dol, spokojny,
+    gora, dol, spokojny, zarz,
 ):  # fmt: skip
     """`minuty`: entry minute, trades x repeats. Returns results in R; NaN when data ended first."""
     r = np.full(minuty.shape, np.nan)
@@ -76,11 +85,11 @@ def _policz(
             i = minuty[a, b]
             # The original paid no slippage when it was filled by a waiting order.
             cena = o[i] + (d_ask[i] if k[a] > 0 else -d_bid[i]) + (0.0 if limit[a] else k[a] * posl)
+            stan, poziom = w_long if k[a] > 0 else w_short, w_sl_l if k[a] > 0 else w_sl_s
             w = _prowadz(
                 i, t, o, h, l, d_bid, d_ask, doba, piatek, luka, posl, swap, len(t),
                 k[a], cena, cena - k[a] * sl[a], cena + k[a] * tp1[a], cena + k[a] * tp2[a], udzial[a], na_zero[a] > 0, limit[a],
-                False, maks[a], w_znane, w_long if k[a] > 0 else w_short, w_sl_l if k[a] > 0 else w_sl_s,
-                gora, dol, spokojny,
+                False, maks[a], w_znane, stan, poziom, gora, dol, spokojny, zarz, None,
             )  # fmt: skip
             if w[0] >= 0:
                 r[a, b] = (w[4] - w[7]) / sl[a]
@@ -193,6 +202,9 @@ def losowe(
     long as the real one would be and does not look at the context: otherwise it could only start in the
     same trend, and following that trend would be compared with itself.
     `blok`: see `_inne_tygodnie`.
+
+    `zarzadzanie`, `za_swingiem`: as in the engine, in every mode. Unlike the context they say nothing about
+    the moment of entry, so the random trade is managed by its own risk and by the swings of its own week.
     """
     d = tasma.dane
     sejf.pilnuj(d.wiedza_do, d.prawdziwe, przepustka, skrot)
@@ -200,8 +212,7 @@ def losowe(
         licznik.pilnuj(proba, zasady=skrot, koszty=koszty.slownik(), para=d.para, od=od, do=d.wiedza_do)
     if not len(x):
         return np.empty((0, ile))
-    spread = np.where(tasma.rollover, koszty.mnoznik_1700, 1.0) * koszty.spread[d.para] * d.pip
-    d_bid, d_ask = (np.zeros(len(d)), spread) if koszty.wykres == "bid" else (spread / 2, spread / 2)
+    d_bid, d_ask = _odleglosci(tasma, koszty)
     # Close to the end of the data a random trade could not be followed to its exit.
     do = min(do, d.wiedza_do - trzymanie.sekundy - 86400)
     # Moved to another hour, a trade keeps its FX day, which may be another day of the calendar.
@@ -247,5 +258,5 @@ def losowe(
         x.kier * (x.tp2 - x.wejscie), udzial1, np.zeros(len(x), np.int64) if na_zero is None else na_zero, limit, maks,
         d.t, d.o, d.h, d.l, d_bid, d_ask, tasma.doba, piatki(tasma, trzymanie),
         tasma.luka, koszty.poslizg * d.pip, koszty.swap * d.pip, wyjscia.znane, wyjscia.long, wyjscia.short,
-        wyjscia.sl_long, wyjscia.sl_short, *tasma.bloki,
+        wyjscia.sl_long, wyjscia.sl_short, *tasma.bloki, _parametry(zarzadzanie, za_swingiem, d.pip),
     )  # fmt: skip

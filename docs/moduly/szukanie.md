@@ -69,6 +69,7 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - Jeden wątek liczy jedno przeszukiwanie naraz. Po starcie programu wznawia niedokończone, chyba że zostały wstrzymane ręcznie. Po ręcznym wstrzymaniu i po końcu każdej innej pracy następne czeka 60 s: da się wtedy uruchomić zwykły test i zobaczyć, jak skończył się poprzedni.
 - `plan.json` trzyma pełne definicje, więc wznowienie nie zależy od `uloz`. „Policzone” liczy tylko pełne transze, bo reszta policzy się jeszcze raz.
 - Zmiana cen albo zasad w przerwie: liczenie rusza od nowa, z komunikatem.
+- `wlasne`: `{klucz osi: [liczby]}` dodaje liczby użytkownika do wybranych wartości. Oś przyjmuje je, gdy podgląd podaje przy niej `pole` (`min`, `maks`, `krok`, `jednostka`). Przy jednej strategii zła liczba to błąd, a przy wielu (z własnego szablonu) jest pomijana. Liczba, która pasuje dopiero razem z inną zmianą, zostaje na osi, a niepoprawne połączenia odrzuca `uloz`.
 - Własny szablon pamięta wartości słowami, bo ten sam numer w innej strategii znaczy co innego.
 - Finaliści jeszcze niepoliczeni wchodzą do poprawki Holma jako p = 1 (`wykonaj(..., inne=…)`).
 - Stan trwającego przeszukiwania jest w pamięci, a na dysk trafia co 5 s. Zajęty plik nie kończy liczenia, zapis powtarza się przy następnym postępie.
