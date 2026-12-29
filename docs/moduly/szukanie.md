@@ -57,6 +57,7 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 **Wybór (`wybor`)**
 - `przypadek` liczy test maksimum z błędem liczonym od nowa w każdym losowaniu (T88) i obejmuje tylko konfiguracje z wystarczającą liczbą transakcji. `na_100` jest zaokrąglane w górę.
 - `sciagnieta` traktuje konfiguracje jak niezależne, więc przy podobnych ściąga mocniej, niż trzeba.
+- Zdanie nad tabelą i kolejność według wyniku na ekranie pomijają powody „za mało transakcji” i „bez transakcji”. Inaczej najlepsza jest zawsze ta z jedną wygraną.
 - `sasiedzi` to konfiguracje różniące się jedną osią. Przy `wszystkich` = 0 ekran nie pokazuje tej linii.
 - Lata pisze `slownie`: końcówka roku krótsza niż 60 dni jest pomijana, jak w `badanie.okna_lat`.
 

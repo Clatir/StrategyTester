@@ -132,7 +132,6 @@ export async function pokazWynik(miejsce, id, ctx) {
 
   function tabela() {
     const n = k.nr.length;
-    const dodatni = (i) => k.n[i] > 0 && k.srednia[i] > 0;
     const powod = (i) => (k.powod[i] === null ? 'finalista' : k.powod[i]);
     // „prawie to samo co nr 213” is one reason, whatever the number
     const rodzajPowodu = (i) => powod(i).replace(/\s*(co\s+)?nr\s+\d+.*$/, '');
@@ -151,8 +150,11 @@ export async function pokazWynik(miejsce, id, ctx) {
     let widoczne = [];
     let czeka = false;
 
-    const zNich = [...Array(n).keys()].filter((i) => k.n[i] > 0).sort((a, b) => k.srednia[b] - k.srednia[a]);
-    const naPlusie = zNich.filter(dodatni).length;
+    // One lucky trade would be the best configuration of all, so results with too few trades say nothing here.
+    const dosc = (i) => k.n[i] > 0 && !/^za mało/.test(powod(i));
+    const zNich = [...Array(n).keys()].filter(dosc).sort((a, b) => k.srednia[b] - k.srednia[a]);
+    const naPlusie = zNich.filter((i) => k.srednia[i] > 0).length;
+    const OD_TRANSAKCJI = ['srednia', 'dol', 'trafnosc'];
     const ramka = el('div', { class: 'wirtualna', tabindex: -1 });
     const cialo = el('tbody', {});
     const glowa = el('tr', { 'aria-rowindex': 1 });
@@ -179,6 +181,7 @@ export async function pokazWynik(miejsce, id, ctx) {
         const [x, y] = [wartosc(a), wartosc(b)];
         // configurations without a trade go to the end in both directions
         if (pusta(x) || pusta(y)) return pusta(x) - pusta(y) || a - b;
+        if (OD_TRANSAKCJI.includes(sortuj.po) && dosc(a) !== dosc(b)) return dosc(a) ? -1 : 1;
         return (typeof x === 'string' ? x.localeCompare(y, 'pl', { numeric: true }) : x - y) * z || a - b;
       });
       const m = widoczne.length;
@@ -234,7 +237,7 @@ export async function pokazWynik(miejsce, id, ctx) {
 
     przelicz();
     return [
-      zNich.length ? el('p', { id: 'rozklad' }, `Na plusie w latach ${przesiew}: ${liczba(naPlusie)} z ${liczba(n)}. Najlepsza miała średnio ${r(k.srednia[zNich[0]], 2, 0)}, środkowa ${r(k.srednia[zNich[zNich.length >> 1]], 2, 0)}, najsłabsza ${r(k.srednia[zNich.at(-1)], 2, 0)}.`) : null,
+      zNich.length ? el('p', { id: 'rozklad' }, `Dość transakcji do oceny miało ${liczba(zNich.length)} z ${liczba(n)} konfiguracji. Na plusie w latach ${przesiew}: ${liczba(naPlusie)}. Najlepsza miała średnio ${r(k.srednia[zNich[0]], 2, 0)}, środkowa ${r(k.srednia[zNich[zNich.length >> 1]], 2, 0)}, najsłabsza ${r(k.srednia[zNich.at(-1)], 2, 0)}.`) : el('p', { id: 'rozklad' }, 'Żadna konfiguracja nie miała dość transakcji do oceny.'),
       el('div', { class: 'rzad filtry' }, pole('Szukaj', szukaj), poleStrategii, polePowodu, el('a', { class: 'przycisk', id: 'csv-szukania', href: `${adres}/konfiguracje.csv`, download: true }, 'Pobierz CSV')),
       el('p', { class: 'maly nad-wierszami' }, ile, el('span', { class: 'cichy' }, ' · Wszystkie liczby są z przesiewu, po kosztach. Kliknij wiersz, żeby zobaczyć całą konfigurację.')),
       ramka,

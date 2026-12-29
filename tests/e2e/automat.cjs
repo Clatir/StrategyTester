@@ -53,7 +53,7 @@ function zrobWynik({ id = PRZYKLAD.id, ile = 500, jaki = 'dobry', podstawy = PRZ
     k.dol.push(n ? srednia - szer : null);
     k.gora.push(n ? srednia + szer : null);
     k.trafnosc.push(n ? 0.3 + los() * 0.15 : null);
-    k.powod.push(!n ? 'bez transakcji' : srednia <= 0 ? 'strata po kosztach' : n < 100 ? 'za mało transakcji' : 'słabsza od finalistów');
+    k.powod.push(!n ? 'bez transakcji' : n < 100 ? 'za mało transakcji' : srednia <= 0 ? 'strata po kosztach' : 'słabsza od finalistów');
   }
   const najlepsze = jaki === 'brak' ? [] : [...k.nr].filter((i) => k.powod[i] === 'słabsza od finalistów').sort((a, b) => k.srednia[b] - k.srednia[a]).slice(0, 3);
   najlepsze.forEach((i) => { k.powod[i] = null; });
@@ -314,6 +314,9 @@ async function wynikiInaczej(strona, { adres }, a) {
   a.wyniki.zly = zrobWynik({ id: 'zly', jaki: 'zly' });
   a.wyniki.brak = zrobWynik({ id: 'brak', jaki: 'brak' });
   a.wyniki.zly.finalisci[0].sasiedzi = { na_plusie: 0, wszystkich: 0 };
+  const k = a.wyniki.zly.konfiguracje;
+  const jedna = k.powod.lastIndexOf('strata po kosztach'); // one lucky trade says nothing about the rest
+  Object.assign(k.n, { [jedna]: 1 }); Object.assign(k.srednia, { [jedna]: 3.02 }); Object.assign(k.trafnosc, { [jedna]: 1 }); Object.assign(k.powod, { [jedna]: 'za mało transakcji' });
   a.wyniki.zly.lata = { ...LATA, sprawdzian: [LATA.sprawdzian[0], LATA.sprawdzian[1] + 4 * 86400] };
   await strona.goto(`${adres}/#/automat/zly`);
   await strona.locator('#werdykt-szukania', { hasText: /^Nic nie przeszło sprawdzianu\.$/ }).waitFor();
@@ -322,6 +325,19 @@ async function wynikiInaczej(strona, { adres }, a) {
   warunek(!(await strona.locator('.finalista').nth(0).innerText()).includes('Podobne ustawienia'), 'finalista bez podobnych ustawień nie ma tej linii');
   warunek((await strona.locator('.finalista').nth(1).innerText()).includes('Podobne ustawienia'), 'pozostali finaliści mają tę linię');
   warunek(!(await strona.innerText('#ile-szukania')).includes('2018') && !(await strona.innerText('#finalisci')).includes('2018'), 'pierwsze dni stycznia nie dodają roku: lata jak w werdykcie');
+  const dosc = k.n.filter((n, i) => n && k.powod[i] !== 'za mało transakcji').length;
+  const rozklad = await strona.innerText('#rozklad');
+  warunek(rozklad.startsWith(`Dość transakcji do oceny miało ${dosc} z ${k.n.length} konfiguracji`) && !rozklad.includes('3,02'), `najlepsza to nie ta z jedną transakcją: ${rozklad}`);
+  const pierwszy = strona.locator('#tabela-konfiguracji [data-poz="0"]');
+  for (const [co, razy] of [['srednia', 1], ['srednia', 1], ['trafnosc', 1], ['trafnosc', 1], ['dol', 1]]) {
+    for (let i = 0; i < razy; i++) await strona.click(`[data-sort="${co}"]`);
+    warunek(!(await pierwszy.innerText()).includes('za mało'), `konfiguracje ze zbyt małą liczbą transakcji stoją na końcu (${co})`);
+  }
+  await strona.click('[data-sort="n"]');
+  await strona.click('[data-sort="n"]');
+  await strona.click('#tabela-konfiguracji [data-poz="0"] button');
+  warunek((await strona.innerText('#jedna-konfiguracja')).includes('bez transakcji'), 'według liczby transakcji stoją po kolei, od najmniejszej');
+  await strona.keyboard.press('Escape');
   await obraz(strona, 'automat-wynik-nic-nie-przeszlo');
   await strona.goto(`${adres}/#/automat/brak`);
   await strona.locator('#bez-finalistow').waitFor();
