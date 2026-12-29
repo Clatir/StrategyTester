@@ -1,6 +1,6 @@
 import { pobierz, wyslij } from '../api.js';
 import { el, wymien, pole, raz, dialog, ogloś } from '../dom.js';
-import { liczba, r, procent, przedzial, okres, dzienGranicy, chwila, doPola, odmien, zostalo } from '../format.js';
+import { liczba, r, procent, przedzial, okres, dzienGranicy, chwila, doPola, odmien, zostalo, dlugo } from '../format.js';
 import { przedzialObraz, zakresOsi } from '../wykresy.js';
 import { MIARY, znak, opisDanych } from '../miary.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
@@ -19,12 +19,6 @@ const rok = (t) => dzienGranicy(t).slice(-4);
 export function lata([od, do_]) {
   const [a, b] = [rok(od), rok(do_ - 60 * 86400)];
   return a < b ? `${a}–${b}` : a;
-}
-/** A long time in words. In minutes alone a night would be hard to read. */
-export function dlugo(s) {
-  if (s < 60) return 'mniej niż minuta';
-  const m = Math.round(s / 60);
-  return m < 90 ? `ok. ${m} min` : `ok. ${liczba(Math.floor(m / 60))} godz. ${m % 60} min`;
 }
 /** The first sentence is the answer, the rest explains it. */
 function zdania(t) {

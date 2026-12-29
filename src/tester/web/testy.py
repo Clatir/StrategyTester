@@ -6,6 +6,7 @@ import datetime as dt
 import pickle
 import re
 import shutil
+import time
 from collections.abc import Callable
 from concurrent.futures import Executor
 from dataclasses import dataclass
@@ -28,7 +29,8 @@ from ..silnik.koszty import SPREADY
 from ..strategia import wczytaj
 from ..syntetyczne import Syntetyczne
 from ..wersja import skrot_zasad, wersja_metody
-from . import strategie, wyniki
+from . import czas_testu, strategie, wyniki
+from .praca import Praca
 
 PROBNE = wyniki.PROBNE
 OD, DO = "2009-09-25", "2021-01-08"  # the whole period with clean prices
@@ -187,8 +189,8 @@ def _badana(d: object, z_wariantami: bool) -> Badana:
 # --- what the test would cost
 
 
-def podglad(z: dict, *, probny: bool) -> dict:
-    """How much the trial counter would grow. Starts nothing.
+def podglad(z: dict, *, probny: bool, procesy: int | None = None) -> dict:
+    """How much the trial counter would grow and how long it would take. Starts nothing.
 
     With variants the checks without one block depend on which variants win, so the number is the
     highest possible one and `najmniej` the lowest.
@@ -200,10 +202,16 @@ def podglad(z: dict, *, probny: bool) -> dict:
     najmniej, najwiecej = _nowe_proby(x, _licznik(probny))
     if juz and not najmniej:  # counted here before, so the same variants win and nothing new is tried
         najwiecej = 0
+    razy = czas_testu.poprawka_komputera()
+    ile = _szacunek(x, procesy, len(_gotowe_pary(skrot)), probny=probny) * (razy or 1.0)
     return {
         "nowe_proby": najwiecej, "najmniej": najmniej, "warianty": sum(len(b.warianty) for b in x.badane),
-        "strategie": len(x.badane), "juz_liczony": juz,
+        "strategie": len(x.badane), "juz_liczony": juz, "sekund": round(ile), "pierwszy_szacunek": razy is None,
     }  # fmt: skip
+
+
+def _szacunek(x: Zlecony, procesy: int | None, gotowe_pary: int = 0, *, probny: bool) -> float:
+    return czas_testu.szacunek(x, _swiece_od(x.ustawienia.zakres.od, probny=probny), procesy, gotowe_pary)
 
 
 def _nowe_proby(x: Zlecony, licznik: Licznik) -> tuple[int, int]:
@@ -241,16 +249,30 @@ def _nowe_proby(x: Zlecony, licznik: Licznik) -> tuple[int, int]:
 # --- the run
 
 
+def _swiece_od(od: int, *, probny: bool) -> int:
+    """The first candle of a test: earlier ones than its range warm up the indicators."""
+    return PROBNE_CENY.od if probny else max(czas.z_utc(OD), od - protokol.ROZGRZEWKA)
+
+
 def zrodlo(od: int, do: int, *, probny: bool) -> Zrodlo:
     """Candles of a test with this range, with the earlier ones that warm up the indicators."""
     if probny:
         return PROBNE_CENY
-    return protokol.Prawdziwe(sciezki.dane(), max(czas.z_utc(OD), od - protokol.ROZGRZEWKA), do)
+    return protokol.Prawdziwe(sciezki.dane(), _swiece_od(od, probny=False), do)
+
+
+def _korzen_czesciowych() -> Path:
+    return sciezki.wyniki() / "czesciowe"
+
+
+def _gotowe_pary(skrot: str) -> set[str]:
+    """Pairs that an interrupted run of the same test has already checked."""
+    return {p.name.partition("-")[0] for p in (_korzen_czesciowych() / skrot).glob("*.pkl")}
 
 
 def _czesciowe(skrot: str) -> Path:
     """Finished pairs of an interrupted test. Old ones go: nobody will come back for them."""
-    korzen = sciezki.wyniki() / "czesciowe"
+    korzen = _korzen_czesciowych()
     for p in korzen.iterdir() if korzen.exists() else ():
         if p.name != skrot and p.stat().st_mtime < zegar.teraz() - CZESCIOWE_DNI * 86400:
             shutil.rmtree(p, ignore_errors=True)
@@ -315,6 +337,17 @@ def wykonaj(
         }
     )
     shutil.rmtree(folder, ignore_errors=True)
+    return id_
+
+
+def wykonaj_i_zmierz(z: Zlecony, praca: Praca, *, probny: bool) -> str:
+    """A test ordered on its own. How long it took makes the next estimates better."""
+    # What is left of an interrupted test is quick, and would teach that whole tests are.
+    dokonczenie = bool(_gotowe_pary(z.skrot(PROBNE if probny else protokol.DANE)))
+    ile, start = _szacunek(z, praca.procesy, probny=probny), time.monotonic()
+    id_ = wykonaj(z, praca, probny=probny)
+    if not dokonczenie:
+        czas_testu.zapamietaj(ile, time.monotonic() - start)
     return id_
 
 

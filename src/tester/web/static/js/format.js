@@ -110,6 +110,15 @@ export function zostalo(sekundy) {
   return sekundy < 60 ? 'zostało mniej niż minuta' : `zostało ok. ${liczba(Math.round(sekundy / 60))} min`;
 }
 
+/** An estimate in words, rounded so that it does not look like a measurement. */
+export function dlugo(sekundy) {
+  if (sekundy < 60) return 'mniej niż minuta';
+  const m = Math.round(sekundy / 60);
+  if (m < 88) return `ok. ${liczba(m < 20 ? m : Math.round(m / 5) * 5)} min`;
+  const g = sekundy / 3600;
+  return `ok. ${liczba(g < 10 ? Math.round(g * 2) / 2 : Math.round(g), 0, 1)} godz.`;
+}
+
 export function naLiczbe(tekst) {
   const t = String(tekst).trim().replace('−', '-').replace(',', '.').replace(/\s/g, '');
   return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN;

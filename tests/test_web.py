@@ -407,7 +407,10 @@ def test_podglad_mowi_dokladnie_ile_przybedzie_prob(policzone):
         "warianty": 2,
         "strategie": 2,
         "juz_liczony": None,
+        "sekund": x["sekund"],
+        "pierwszy_szacunek": True,
     }
+    assert x["sekund"] > 0
     po = k.post("/api/test/podglad", json=ZLECENIE).json()
     assert (po["nowe_proby"], po["juz_liczony"]) == (0, id_)
     inne = k.post("/api/test/podglad", json={**ZLECENIE, "koszty": {"poslizg": 1}}).json()

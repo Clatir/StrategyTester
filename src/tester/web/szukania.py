@@ -18,7 +18,6 @@ import logging
 import re
 import secrets
 import shutil
-import statistics
 import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -43,8 +42,8 @@ from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..szukanie.umowa import MAKS, TRANSZA, WERSJA_SZUKANIA, Konfiguracja, Lata, Os, podziel_lata
 from ..wersja import skrot_zasad
+from . import czas_testu, strategie, testy, wyniki
 from . import dane as ekran_danych
-from . import strategie, testy, wyniki
 from .bledy import po_ludzku
 from .praca import Praca, Zajete
 
@@ -697,7 +696,7 @@ class Kolejka:
             and s["policzone"] == z["wszystkich"]
             and z["szacunek"]
         ]
-        return min(10.0, max(0.1, statistics.median(w[-5:]))) if w else 1.0
+        return czas_testu.poprawka(w) or 1.0
 
     def dodaj(self, z: object) -> str:
         x = zloz(z, probny=self.probny)

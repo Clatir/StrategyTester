@@ -341,9 +341,33 @@ async function porownaniePar(strona, { adres }) {
   await strona.keyboard.press('Escape');
 }
 
+/** The expected time stands next to the number of trials and follows the settings. */
+async function szacowanyCzas(strona, { adres }) {
+  await strona.goto(`${adres}/#/test/9.4-ict-kierunek-dnia-i-cel`);
+  const ile = strona.locator('#ile-potrwa');
+  const minut = async () => Number((await ile.textContent()).match(/ok\. (\d+) min/)[1]);
+  await ile.filter({ hasText: /^Szacowany czas: ok\. \d+ min\. To pierwszy szacunek na tym komputerze/ }).waitFor();
+  const bez = await minut();
+  await zrzut(strona, 'szacowany-czas', true);
+  const szeroko = strona.viewportSize();
+  await strona.setViewportSize({ width: 390, height: 844 });
+  await zrzut(strona, 'szacowany-czas-390', true);
+  await strona.setViewportSize(szeroko);
+  const odpowiedz = strona.waitForResponse((o) => o.url().endsWith('/api/test/podglad'));
+  await strona.check('#warianty');
+  await odpowiedz;
+  await strona.locator('#podsumowanie', { hasText: 'co najmniej o' }).waitFor();
+  warunek(await minut() > 1.5 * bez, `szacowany czas rośnie razem z wariantami (${bez} min, ${await minut()} min)`);
+  await strona.uncheck('#warianty');
+  await ustawKrotkiTest(strona, ['EURUSD']);
+  await ile.filter({ hasText: /^Szacowany czas: mniej niż minuta\./ }).waitFor();
+  warunek(true, 'krótki test ma szacowany czas poniżej minuty');
+}
+
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const { adres, api } = serwer;
   const strona = await nowaStrona(przegladarka);
+  await szacowanyCzas(strona, serwer);
   await dlugieTrzymanie(strona, serwer);
   await porownaniePar(strona, serwer);
   await dniWejscia(strona, serwer);

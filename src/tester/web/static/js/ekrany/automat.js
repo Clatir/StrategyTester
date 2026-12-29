@@ -1,11 +1,11 @@
 import { pobierz, wyslij, usun, BladApi } from '../api.js';
 import { el, pole, wybor, wymien, raz, bladPola, wWidoku, potwierdz, ogloś, nowyId } from '../dom.js';
-import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strategii, chwila } from '../format.js';
+import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strategii, chwila, dlugo } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
 import { nieczytelne } from '../bledy.js';
 import { liczbyZTekstu } from '../liczby.js';
-import { pokazWynik, konfiguracji, lata, dlugo, opisPozycji, ileProcent, WYBRANE } from './automat_wynik.js';
+import { pokazWynik, konfiguracji, lata, opisPozycji, ileProcent, WYBRANE } from './automat_wynik.js';
 
 const NAJWYZSZY_KOSZT = 50;
 const NAJMNIEJSZY_SPREAD = 0.1;

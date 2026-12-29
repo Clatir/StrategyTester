@@ -16,6 +16,7 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Każdy plik zapisuje `pliki.py`: cały albo wcale, z ponowieniem, gdy Windows trzyma go otwartego. Wynik ma `format: 1`, a o zgodności decyduje `metoda`, nie wersja programu.
 - `wyniki/wartosci_p.jsonl` jest tylko do dopisywania. Do poprawki Holma wchodzi największe p każdej strategii.
 
+- Szacowany czas testu liczy `czas_testu.py`: wzór ze stałymi zmierzonymi na sztucznych cenach, razy poprawka tego komputera (środkowy stosunek z ostatnich pięciu testów, dla testów i dla Automatu ta sama funkcja). Czasy leżą w `dane/czasy_testow.json`, nigdy w wyniku ani w odcisku zlecenia. Nie uczą: test przerwany, z błędem, dokończony po przerwie i szacowany na mniej niż pół minuty. Zmiana stałej zeruje naukę, bo stare czasy porównano z innym wzorem. Nowy klocek ze zleceniem na poziomie dopisz do `NA_POZIOMIE`.
 - Strony nie da się osadzić w ramce (`frame-ancestors 'none'`). Kliknięcie w niewidocznej ramce miałoby nagłówki samego programu.
 - Po „Zamknij” proces kończy się od razu, także gdy EODHD milczy, i dopiero wtedy oddaje blokadę. Inaczej stary program pisałby obok nowego.
 - Pusta odpowiedź EODHD jest zapisywana tylko przed pierwszą świecą pary. W innym miejscu to błąd, bo zostałaby dziurą na zawsze.

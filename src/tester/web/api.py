@@ -326,13 +326,13 @@ def utworz(
 
     @app.post("/api/test/podglad")
     def podglad(z: Cialo) -> dict:
-        return testy.podglad(z, probny=probny)
+        return testy.podglad(z, probny=probny, procesy=praca.procesy)
 
     @app.post("/api/test")
     def zacznij_test(z: Cialo) -> dict:
         zlecony = testy.przygotuj(z, probny=probny)
         opis = ", ".join(b.nazwa for b in zlecony.badane)
-        praca.zacznij("test", f"Test: {opis}", lambda p: testy.wykonaj(zlecony, p, probny=probny))
+        praca.zacznij("test", f"Test: {opis}", lambda p: testy.wykonaj_i_zmierz(zlecony, p, probny=probny))
         return praca.stan()
 
     # --- results
