@@ -64,9 +64,10 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - Finalistów może być 0: wtedy wszystkie konfiguracje mają powód, a werdykt mówi to wprost.
 
 ## Kolejka (`web/szukania.py`)
-- Jeden wątek liczy jedno przeszukiwanie naraz. Po starcie programu wznawia niedokończone, chyba że zostały wstrzymane ręcznie. Po ręcznym wstrzymaniu następne czeka 60 s, żeby dało się uruchomić zwykły test.
+- Jeden wątek liczy jedno przeszukiwanie naraz. Po starcie programu wznawia niedokończone, chyba że zostały wstrzymane ręcznie. Po ręcznym wstrzymaniu i po końcu każdej innej pracy następne czeka 60 s: da się wtedy uruchomić zwykły test i zobaczyć, jak skończył się poprzedni.
 - `plan.json` trzyma pełne definicje, więc wznowienie nie zależy od `uloz`. „Policzone” liczy tylko pełne transze, bo reszta policzy się jeszcze raz.
 - Zmiana cen albo zasad w przerwie: liczenie rusza od nowa, z komunikatem.
 - Własny szablon pamięta wartości słowami, bo ten sam numer w innej strategii znaczy co innego.
 - Finaliści jeszcze niepoliczeni wchodzą do poprawki Holma jako p = 1 (`wykonaj(..., inne=…)`).
+- Stan trwającego przeszukiwania jest w pamięci, a na dysk trafia co 5 s. Zajęty plik nie kończy liczenia, zapis powtarza się przy następnym postępie.
 - `/ukryj` przyjmuje też `{"ukryty": false}`.

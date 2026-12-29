@@ -37,6 +37,7 @@ from ..klocki.narzedzia import odmien
 from ..licznik import PROBY, _klocki, kod_zasad
 from ..obok import z_obok
 from ..przebieg import Przerwane, Zakres
+from ..przyszlosc import CzytaPrzyszlosc
 from ..sejf import skrot_definicji
 from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
@@ -60,7 +61,7 @@ CO_ILE_S = 0.5
 ZAPIS_CO_S = 5.0  # progress goes to the disk no more often than this
 # Seconds of one core, until this computer has a finished search of its own to compare with.
 S_NA_ROK = 0.027  # one configuration, one pair, one year
-S_NA_KONTROLE = 0.35  # one definition that the guard has to pass, one year
+S_NA_KONTROLE = 0.85  # one definition that the guard has to pass, one year
 S_NA_FINALISTE = 160.0
 ROK = 365.25 * 86400
 
@@ -566,7 +567,14 @@ class Kolejka:
             self._stany[id_] = x = {**self._stan(id_), **pola}
             if pilne or time.monotonic() - self._zapisane.get(id_, 0.0) > ZAPIS_CO_S:
                 self._zapisane[id_] = time.monotonic()
-                pliki.zapisz_json(_plik(id_, "stan.json"), x)
+                try:
+                    pliki.zapisz_json(_plik(id_, "stan.json"), x)
+                except pliki.PlikZajety as e:
+                    if self._teraz != id_:
+                        raise
+                    # A backup program holds it for a moment. The state is kept here, results have their own
+                    # files, and the next report writes it: no reason to lose the whole night.
+                    log.warning("Postęp przeszukiwania %s zapisze się później: %s", id_, e)
 
     def _pozycja(self, id_: str, z: dict) -> dict:
         with self._zamek:
@@ -726,6 +734,8 @@ class Kolejka:
         with self._zamek:
             self._koniec = True
             self._budzik.set()
+            if self._teraz and self.praca.przerwana():  # the user has stopped it before closing the program
+                self._zmien(self._teraz, stan="wstrzymane")
 
     def _nastepne(self) -> tuple[str, dict] | None:
         czekaja = [(i, z) for i, z in self._wszystkie()[0] if self._stan(i)["stan"] in KOLEJKA]
@@ -744,7 +754,10 @@ class Kolejka:
                     self._watek = None
                     return
                 self._budzik.clear()
-                if time.monotonic() >= self._nie_przed:
+                if self.praca.stan()["stan"] == "trwa":
+                    # What this other job says at its end is on the screen only until the next one starts.
+                    self._nie_przed = time.monotonic() + ODDECH_S
+                elif time.monotonic() >= self._nie_przed:
                     watek = self._zacznij(*x)
             if watek:
                 watek.join()
@@ -785,9 +798,11 @@ class Kolejka:
             raise
         finally:
             with self._zamek:
-                self._teraz = None
-                if pola["stan"] == "gotowe" or not self._koniec:
-                    self._zmien(id_, **pola)
+                try:
+                    if pola["stan"] == "gotowe" or not self._koniec:
+                        self._zmien(id_, **pola)
+                finally:
+                    self._teraz = None
         shutil.rmtree(_plik(id_, "czesci"), ignore_errors=True)
         return id_
 
@@ -922,7 +937,12 @@ def _sprawdzian(
     for i, (x, fs) in enumerate(zlecone):
         inne = {skrot_definicji(b.warianty[0]): 1.0 for y, _ in zlecone[i + 1 :] for b in y.badane}
         kawalek = Wycinek(praca, lambda etap, u, i=i: pasek(etap, (i + u) / len(zlecone)))  # type: ignore[misc]
-        id_ = _gotowy(x, od, probny) or testy.wykonaj(x, kawalek, probny=probny, inne=inne, szukanie=szukanie)
+        try:
+            id_ = _gotowy(x, od, probny) or testy.wykonaj(
+                x, kawalek, probny=probny, inne=inne, szukanie=szukanie
+            )
+        except CzytaPrzyszlosc as e:
+            raise CzytaPrzyszlosc(f"Sprawdzian ({_wymien([b.nazwa for b in x.badane])}). {e}") from e
         w = {
             skrot_definicji(s["definicja"]): (nr, s) for nr, s in enumerate(wyniki.wczytaj(id_)["strategie"])
         }

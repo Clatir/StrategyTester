@@ -21,6 +21,7 @@ from tester import czas, ocena, pliki, protokol, sciezki
 from tester.badanie import przerwa
 from tester.klocki import REJESTR
 from tester.przebieg import Przerwane
+from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import Sejf, sejf_programu, skrot_definicji
 from tester.strategia import wczytaj
 from tester.szukanie.umowa import Konfiguracja, Os, Przesiew
@@ -462,13 +463,14 @@ def test_kolejka_idzie_po_kolei(k, szukanie):
     assert k.get("/api/stan").json()["praca"]["wynik"] == b and not (folder(a) / "czesci").exists()
 
 
-def test_kolejka_czeka_na_zwykly_test(k, szukanie):
+def test_kolejka_czeka_na_zwykly_test(k, szukanie, monkeypatch):
+    monkeypatch.setattr(szukania, "ODDECH_S", 0.0)
     p, dalej, prosby = k.app.state.praca, threading.Event(), []
     p.zacznij("test", "Test: długi", lambda _: dalej.wait(30) and None)
-    zacznij = p.zacznij
-    p.zacznij = lambda *a: prosby.append(a[0]) or zacznij(*a)
+    stan = p.stan
+    p.stan = lambda: prosby.append(1) or stan()
     id_ = zamow(k)
-    az(lambda: len(prosby) > 2)  # it keeps asking, and each time the test is still there
+    az(lambda: len(prosby) > 2)  # it keeps looking, and each time the test is still there
     assert (
         pozycja(k, id_)["stan"] == "czeka"
         and not szukanie.wolania
@@ -568,6 +570,58 @@ def test_blad_jednego_nie_zatrzymuje_nastepnych_i_da_sie_ponowic(k, szukanie, mo
     assert len(szukanie.wolania) == ile
 
 
+def test_koniec_zwyklego_testu_widac_zanim_ruszy_kolejka(k, szukanie, monkeypatch):
+    """The page asks once a second, so a queue that starts at once would hide what the test has said."""
+    dalej = threading.Event()
+
+    def zepsuty(*_, **__):
+        dalej.wait(30)
+        raise MemoryError
+
+    monkeypatch.setattr(testy, "wykonaj", zepsuty)
+    z = {"strategie": [PROSTA], "pary": ["EURUSD"]}
+    assert k.post("/api/test", json=z).status_code == 200
+    a = zamow(k, id=dodaj_strategie(k, DRUGA))
+    monkeypatch.setattr(szukania, "ODDECH_S", 1.5)
+    time.sleep(2.0)  # the pause counts from the end of the test, however long it takes
+    dalej.set()
+    s = czekaj(k)
+    assert (s["rodzaj"], s["stan"]) == ("test", "blad")
+    time.sleep(1.0)
+    s = k.get("/api/stan").json()["praca"]
+    assert (s["rodzaj"], s["stan"]) == ("test", "blad") and pozycja(k, a)["stan"] == "czeka"
+    monkeypatch.setattr(testy, "wykonaj", szukanie.wykonaj)
+    az_stan(k, a, "gotowe")
+
+
+def test_strategia_z_przyszlosci_w_sprawdzianie_jest_nazwana(k, szukanie, monkeypatch):
+    def oszust(*_, **__):
+        raise CzytaPrzyszlosc("Strategia korzysta z wiedzy z przyszłości: zlecenia.")
+
+    monkeypatch.setattr(testy, "wykonaj", oszust)
+    komunikat = az_stan(k, zamow(k), "blad")["komunikat"]
+    assert "z przyszłości" in komunikat and PROSTA["nazwa"] in komunikat
+
+
+def test_zajety_plik_postepu_nie_konczy_nocnego_liczenia(k, szukanie, monkeypatch):
+    podmien, odmowy = pliki.podmien, []
+
+    def zajety(skad, dokad):
+        if dokad.name == "stan.json" and szukanie.trwa.is_set() and not odmowy:
+            odmowy.append(dokad)
+            raise pliki.PlikZajety("Nie udało się zapisać pliku.")
+        podmien(skad, dokad)
+
+    monkeypatch.setattr(szukania, "ZAPIS_CO_S", 0.0)
+    szukanie.wolno.clear()
+    a = zamow(k)
+    assert szukanie.trwa.wait(20)
+    monkeypatch.setattr(pliki, "podmien", zajety)
+    szukanie.wolno.set()
+    az_stan(k, a, "gotowe")
+    assert odmowy
+
+
 # --- the program starts again
 
 
@@ -592,6 +646,22 @@ def test_po_ponownym_starcie_rusza_to_co_trwalo_i_czekalo(k, szukanie):
         assert pozycja(drugi, c)["stan"] == "wstrzymane"
         assert drugi.post(f"/api/szukanie/{c}/wznow").status_code == 200
         az_stan(drugi, c, "gotowe")
+    drugi.app.state.praca.zakoncz()
+
+
+def test_wstrzymane_tuz_przed_zamknieciem_nie_rusza_samo(k, szukanie):
+    szukanie.wolno.clear()
+    a = zamow(k)
+    assert szukanie.trwa.wait(20)
+    praca = k.app.state.praca
+    zamek = k.app.state.kolejka._zamek
+    with zamek:  # the search cannot say that it has stopped before the program closes
+        praca.przerwij()
+        k.app.state.kolejka.zakoncz()
+    praca.zakoncz()
+    assert json.loads((folder(a) / "stan.json").read_text(encoding="utf-8"))["stan"] == "wstrzymane"
+    drugi = nowe()
+    assert pozycja(drugi, a)["stan"] == "wstrzymane"
     drugi.app.state.praca.zakoncz()
 
 
