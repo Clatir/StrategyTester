@@ -1,6 +1,6 @@
 # Moduł: program (web)
 
-Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `konto.py` to symulator konta, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
+Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `konto.py` to symulator konta, `podobienstwo.py` mówi, które strategie zarabiają i tracą razem, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
 
 ## Reguły
 - Zapytanie z innym nagłówkiem `Host` albo zmieniające stan bez `X-Tester: 1` jest odrzucane. Bez tego dowolna strona w przeglądarce mogłaby sterować programem.
@@ -48,6 +48,15 @@ Zestawy zasad na ekranie nie mają nazw firm. Ich źródła, odczytane 28.12.202
 | Jeden etap, ciasny limit | 10 | 3 | 6, stały | 2 | nowy_jork | FundedNext Stellar 1-Step, `help.fundednext.com`, artykuły 17252927 i 9941519 |
 
 FundedNext liczy dobę od 00:00 serwera (GMT+2 zimą, GMT+3 latem), czyli od 17:00 w Nowym Jorku. Strona nie mówi, według których dat zmienia czas, więc przez kilka tygodni w roku może to być godzina różnicy.
+
+## Podobieństwo strategii (`podobienstwo.py`)
+Sekcja „Czy to różne strategie?” na ekranie „Porównanie”, od dwóch strategii, liczona z zapisanych transakcji na żądanie (`POST /api/wyniki/podobienstwo`, najwyżej 60). Nie jest próbą, niczego nie zapisuje i nie zmienia werdyktu.
+- Podobieństwo to korelacja tygodniowych sum R. Tydzień jest ten sam co w badaniu (`ocena.tygodnie`), transakcja należy do tygodnia wejścia, tydzień bez transakcji to 0.
+- Liczą się tylko transakcje, które weszły we wspólnym okresie testu, co do sekundy, a nie co do tygodnia. Inaczej tydzień na granicy byłby u jednej pełny, a u drugiej ucięty.
+- Poniżej 30 tygodni, w których grały obie, nie ma liczby, tylko powód: `malo`, `okres` (brak wspólnego okresu) albo `stale` (co tydzień ten sam wynik).
+- Słowo zależy od liczby po zaokrągleniu do setnych: od 0,7 „prawie to samo”, od 0,3 „podobne”, od −0,3 w dół „odwrotne”. Przy 0,3 dwie strategie wahają się jak 1,5 niezależnej, przy 0,7 jak 1,2.
+- Liczba niezależnych strategii to n² / suma macierzy korelacji, bo tyle niezależnych zakładów daje takie samo wahanie. Ujemne liczą się jako 0. Przez to przypadek trochę ją zaniża: z 12 naprawdę niezależnych po 11 latach zostaje ok. 10, a po dwóch ok. 8. Strategia bez liczby z którąś z pozostałych wypada z tego rachunku, a ekran mówi która.
+- Wspólne wejście to ta sama para, kierunek i doba od 17:00 NY. Procent jest z wszystkich wejść obu strategii.
 
 ## Testy ekranów
 `node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.

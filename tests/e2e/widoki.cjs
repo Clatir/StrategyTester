@@ -1,6 +1,8 @@
 'use strict';
 // Every screen in the windows people really have, light and dark, plus the contrast of the colours used.
-const { policz, warunek, nowaStrona, zrzut } = require('./wspolne.cjs');
+const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
+const { ZRZUTY, policz, warunek, nowaStrona, zrzut, zaklocaj, spoznij, fokusNa } = require('./wspolne.cjs');
 const automat = require('./automat.cjs');
 
 const WIDOKI = [
@@ -27,8 +29,137 @@ async function kolory(strona) {
   }, [...NA_TLACH, ...TEKSTY, ...LINIE, '--uwaga-tlo', '--uwaga-tekst', '--na-akcencie']);
 }
 
+/** Twelve strategies made of one counted result: families that go together, one opposite, one that hardly trades. */
+async function dwanascie(api, id) {
+  const w = await api(`wyniki/${id}/plik`);
+  const nazwy = (await api('strategie')).map((s) => s.definicja.nazwa).sort((a, b) => b.length - a.length);
+  const [trend, , rsi] = w.strategie;
+  let x = 7;
+  const los = () => { x = (x * 48271) % 2147483647; return x / 2147483647 - 0.5; };
+  const podobna = (s, szum) => ({ ...s, transakcje: s.transakcje.map((t) => ({ ...t, r: t.r + szum * los() })) });
+  const inna = (s) => { const r = s.transakcje.map((t) => [los(), t.r]).sort((a, b) => a[0] - b[0]); return { ...s, transakcje: s.transakcje.map((t, i) => ({ ...t, r: r[i][1] })) }; };
+  const strategie = [
+    ...[0, 2, 4, 6].map((szum) => podobna(trend, szum)), ...[1, 3].map((szum) => podobna(rsi, szum)), ...Array.from({ length: 4 }, () => inna(trend)),
+    { ...trend, transakcje: trend.transakcje.map((t) => ({ ...t, kier: -t.kier, r: -t.r })) }, { ...trend, transakcje: trend.transakcje.slice(0, 12) },
+  ].map((s, i) => ({ ...s, n: s.transakcje.length, nazwa: nazwy[i], definicja: { ...s.definicja, nazwa: nazwy[i] } }));
+  const powtorka = await api('wyniki/plik', { ...w, kiedy: w.kiedy - 86400, strategie: [trend] });
+  return { id: (await api('wyniki/plik', { ...w, strategie })).id, nazwy: nazwy.slice(0, 12), powtorka: powtorka.id };
+}
+
+/** Which of the compared strategies earn and lose together. */
+async function podobienstwo(strona, { adres, api }) {
+  const donchian = (await api('strategie')).find((s) => s.id === '6.1-donchian-w-trendzie').definicja;
+  const id = (await policz({ api }, donchian, { ...donchian, nazwa: 'Donchian, kanał o jedną świecę dłuższy', sygnal: { ...donchian.sygnal, ustawienia: { kanal: 56 } } }, '8.7-rsi2-w-trendzie')).split('/')[2];
+  const duzy = await dwanascie(api, id);
+  const proby = (await api('stan')).proby;
+  const [sekcja, zdanie, wiersze] = ['#podobienstwo', '#podobienstwo-zdanie', '#tabela-podobienstwa tbody tr:visible'].map((x) => strona.locator(x));
+  const gotowa = () => strona.locator('#podobienstwo-tresc:not([aria-busy]) table').waitFor();
+  const zaznacz = async (wynik, nr) => { await strona.locator(`[id="por-${wynik}/${nr}"]`).check(); };
+  const odpowiedzi = [];
+  strona.on('response', (o) => { if (o.url().endsWith('/podobienstwo')) odpowiedzi.push(o); });
+
+  await strona.goto(`${adres}/#/porownanie`);
+  await zaznacz(id, 0);
+  await strona.locator('#tabela-porownania').waitFor();
+  warunek(!await sekcja.isVisible() && !odpowiedzi.length, 'przy jednej strategii nie ma sekcji o podobieństwie');
+  await zaznacz(id, 1);
+  await gotowa();
+  warunek(await zdanie.textContent() === 'Te 2 strategie to prawie to samo.' && await wiersze.count() === 1, 'dwie prawie takie same strategie są tak nazwane');
+  warunek(await wiersze.locator('.maly').count() === 0, 'różne nazwy nie mają daty');
+  await strona.uncheck(`[id="por-${id}/1"]`);
+  await zaznacz(duzy.powtorka, 0);
+  await wiersze.locator('.maly').first().waitFor();
+  const daty = await wiersze.locator('.maly').allTextContents();
+  warunek(daty.length === 2 && daty[0] !== daty[1], `ta sama strategia z dwóch testów ma przy nazwie datę (${daty.join('; ')})`);
+  await strona.uncheck(`[id="por-${duzy.powtorka}/0"]`);
+  for (const nr of [1, 2]) await zaznacz(id, nr);
+  await zdanie.filter({ hasText: 'Te 3 strategie zachowują się jak ok. 2 niezależne.' }).waitFor();
+  await gotowa();
+  const slowa = await wiersze.evaluateAll((x) => x.map((y) => y.cells[2].innerText.replace(/\s+/g, ' ')));
+  warunek(/^prawie to samo (0,[789]\d|1,00)$/.test(slowa[0]) && slowa.length === 3, `najbardziej podobna para jest pierwsza, ze słowem i liczbą (${slowa.join('; ')})`);
+  const ile = odpowiedzi.length;
+  await strona.uncheck(`[id="wykres-${id}/0"]`);
+  await strona.check(`[id="wykres-${id}/0"]`);
+  warunek(odpowiedzi.length === ile, 'wybór linii na wykresie nie liczy podobieństwa od nowa');
+  await zrzut(strona, 'podobienstwo-3', true);
+
+  strona.cisza(true);
+  await zaklocaj(strona, 'POST', '/api/wyniki/podobienstwo', (droga) => droga.fulfill({ status: 500, json: { blad: 'Dysk jest pełny.', pole: null } }));
+  await strona.uncheck(`[id="por-${id}/2"]`);
+  await sekcja.locator('.ramka-bledu', { hasText: 'Dysk jest pełny.' }).waitFor();
+  warunek(await zdanie.textContent() === '' && await strona.locator('#tabela-porownania tbody tr').count() === 2, 'błąd liczenia podobieństwa nie zabiera tabeli porównania ani nie zostawia starego zdania');
+  await zrzut(strona, 'podobienstwo-blad', true);
+  await sekcja.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+  await gotowa();
+  warunek(await fokusNa(strona) === 'podobienstwo-tytul' && await sekcja.locator('.ramka-bledu').count() === 0, '„Spróbuj ponownie” liczy jeszcze raz, a fokus zostaje w sekcji');
+  strona.cisza(false);
+
+  const koniec = await zaklocaj(strona, 'POST', '/api/wyniki/podobienstwo', spoznij(1500));
+  await zaznacz(id, 2);
+  await zdanie.filter({ hasText: 'Liczę…' }).waitFor();
+  warunek(await strona.getAttribute('#podobienstwo-tresc', 'aria-busy') === 'true', 'w czasie liczenia stara tabela jest przygaszona, a zdanie mówi „Liczę…”');
+  const spozniona = strona.waitForResponse((o) => o.url().endsWith('/podobienstwo') && o.request().postDataJSON().strategie.length === 3);
+  await strona.uncheck(`[id="por-${id}/1"]`);
+  await zdanie.filter({ hasText: /^Te 2 strategie są / }).waitFor();
+  await (await spozniona).finished();
+  await strona.evaluate(() => new Promise((t) => { setTimeout(t, 100); }));
+  warunek(await wiersze.count() === 1, 'spóźniona odpowiedź na starszy wybór jest pomijana');
+  await koniec();
+
+  await strona.click('#odznacz-wszystkie');
+  warunek(!await sekcja.isVisible(), 'bez zaznaczonych strategii sekcja znika');
+  for (let nr = 0; nr < 12; nr++) await zaznacz(duzy.id, nr);
+  await zdanie.filter({ hasText: /^11 z 12 strategii zachowuje się jak ok\. \d niezależn(e|ych)\.$/ }).waitFor();
+  await gotowa();
+  const dopiski = await sekcja.locator('p.maly:not(.cichy)').allTextContents();
+  warunek(isDeepStrictEqual(dopiski, ['Są wśród nich pary odwrotne: gdy jedna zarabia, druga zwykle traci.', `Pozostała ma za mało wspólnych danych: „${duzy.nazwy[11]}”.`]), 'pod zdaniem jest strategia bez liczby i uwaga o parach odwrotnych');
+  warunek(await wiersze.count() === 10, 'z 66 par widać na początku 10');
+  await strona.focus('#wszystkie-pary');
+  await strona.keyboard.press('Enter');
+  warunek(await wiersze.count() === 66 && await strona.evaluate(() => document.activeElement.closest('tr').rowIndex) === 11, 'pozostałe pary otwierają się z klawiatury, a czytanie idzie od pierwszej nowej');
+  const jak = await wiersze.evaluateAll((x) => x.map((y) => y.dataset.jak));
+  const kolej = ['prawie', 'podobne', 'rozne', 'odwrotne', 'brak'];
+  warunek(isDeepStrictEqual(jak, [...jak].sort((a, b) => kolej.indexOf(a) - kolej.indexOf(b))) && kolej.every((x) => jak.includes(x)), 'pary idą od najbardziej podobnych do odwrotnych, a te bez liczby są na końcu');
+  await zrzut(strona, 'podobienstwo-wszystkie', true);
+  await strona.focus('#wszystkie-pary');
+  await strona.keyboard.press('Enter');
+  warunek(await wiersze.count() === 10 && await fokusNa(strona) === 'wszystkie-pary', 'ten sam przycisk zostawia znowu 10 par');
+  await sekcja.locator('summary').click();
+  warunek(!/pewn[aey]|zyskown|gwaran/i.test(await sekcja.textContent()), 'sekcja niczego nie obiecuje');
+  warunek((await api('stan')).proby === proby, 'podobieństwo nie zmienia licznika prób');
+  for (const [widok, width, height, schemat] of [...WIDOKI, ['1024x768-ciemny', 1024, 768, 'dark'], ['390', 390, 844, 'light']]) {
+    await strona.setViewportSize({ width, height });
+    await strona.emulateMedia({ colorScheme: schemat });
+    const [s, k] = await strona.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    const [ts, tk] = await strona.locator('#tabela-podobienstwa').evaluate((t) => [t.parentElement.scrollWidth, t.parentElement.clientWidth]);
+    warunek(s <= k && (ts <= tk || width < 1024), `12 strategii w sekcji o podobieństwie bez przewijania: ${widok} (${s} z ${k}, tabela ${ts} z ${tk})`);
+    await sekcja.screenshot({ path: path.join(ZRZUTY, `podobienstwo-12-${widok}.png`) });
+  }
+
+  await strona.click('#odznacz-wszystkie');
+  await zaznacz(duzy.id, 0);
+  await zaznacz(duzy.id, 11);
+  await zdanie.filter({ hasText: 'Za mało danych, żeby porównać te 2 strategie.' }).waitFor();
+  await gotowa();
+  warunek(/^za mało danych tygodni, w których grały obie: [1-9], potrzeba 30$/.test((await wiersze.locator('td').first().innerText()).replace(/\s+/g, ' ')), 'gdy danych jest za mało, jest powód zamiast liczby');
+  await zaznacz(duzy.powtorka, 0);
+  await zdanie.filter({ hasText: '2 z 3 strategii to prawie to samo.' }).waitFor();
+  await strona.uncheck(`[id="por-${duzy.id}/11"]`);
+  await zaznacz(id, 0);
+  await zdanie.filter({ hasText: 'Te 3 strategie zachowują się prawie jak jedna.' }).waitFor();
+  await gotowa();
+  warunek(true, 'zdanie pasuje do liczby strategii, także gdy część nie ma danych');
+  await zaklocaj(strona, 'POST', '/api/wyniki/podobienstwo', (droga) => droga.fulfill({ status: 422, json: { blad: 'Podobieństwo liczymy najwyżej dla 60 strategii naraz.', pole: 'strategie' } }));
+  await zaznacz(id, 1);
+  await zdanie.filter({ hasText: 'najwyżej dla 60 strategii naraz' }).waitFor();
+  warunek(await sekcja.locator('.ramka-bledu, table').count() === 0, 'za dużo strategii naraz to zdanie z powodem, a nie awaria');
+  await strona.click('#odznacz-wszystkie');
+  await strona.context().close();
+}
+
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const { adres, api } = serwer;
+  await podobienstwo(await nowaStrona(przegladarka), serwer);
   const strona = await nowaStrona(przegladarka);
   const wynik = wspolny.wynik || await policz(serwer, '5.4-przeciecie-srednich');
   const wzor = (await api('strategie')).find((s) => s.id === '5.4-przeciecie-srednich').definicja;

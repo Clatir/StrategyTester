@@ -6,6 +6,7 @@ import { MIARY, WERDYKTY, znak, opisDanych } from '../miary.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { ramkaBledu, nieczytelne } from '../bledy.js';
 import { pasuje } from '../szukaj.js';
+import { podobienstwo } from './podobienstwo.js';
 
 const KOLORY = ['var(--seria1)', 'var(--seria2)', 'var(--seria3)'];
 const GLOWNE = [['transakcji', 'Transakcji'], ['srednia', 'Średni wynik'], ['przedzial'], ['suma', 'Suma'], ['obsuniecie', 'Obsunięcie'], ['losowe', 'Lepsza od losowych']];
@@ -30,6 +31,7 @@ export async function pokaz(miejsce, _, ctx) {
   const pelne = new Map();
   const tabela = el('div', {});
   const wykres = el('div', {});
+  const razem = podobienstwo(ctx);
   const listaMiejsce = el('div', {});
   let pytanie = 0;
 
@@ -41,6 +43,7 @@ export async function pokaz(miejsce, _, ctx) {
     const moje = ++pytanie;
     if (!wybrane.size) {
       wymien(tabela, el('p', { class: 'pusto' }, 'Zaznacz na liście co najmniej jedną strategię, najlepiej dwie lub więcej.'));
+      razem.pokaz([]);
       wymien(wykres);
       return;
     }
@@ -58,6 +61,7 @@ export async function pokaz(miejsce, _, ctx) {
     const dobre = klucze.filter((k) => pelne.has(k));
     // one bad file must not hide the others
     const bledy = niewczytane.map(([k, e]) => ramkaBledu(e, { wstep: `Nie wczytano: ${wszystkie.get(k).s.nazwa}, ${opis(wszystkie.get(k))}.`, ponow: () => rysuj(), folder: 'wyniki' }));
+    razem.pokaz(dobre.map((k) => { const { w, nr, s } = wszystkie.get(k); return { wynik: w.id, nr, nazwa: s.nazwa, kiedy: w.kiedy }; }));
     if (!dobre.length) { wymien(tabela, bledy); wymien(wykres); return; }
     const os = zakresOsi(dobre.map((k) => pelne.get(k).s.przedzial));
     const th = (n, l, a) => el('th', { scope: 'col', class: l ? 'l' : null, ...a }, n);
@@ -142,7 +146,7 @@ export async function pokaz(miejsce, _, ctx) {
       pole('Kolejność', el('select', { id: 'kolejnosc', value: kolejnosc, onchange: (e) => { kolejnosc = e.target.value; zapisz(); lista(); } }, KOLEJNOSC.map(([k, n]) => el('option', { value: k }, n)))),
       ukryteWybor, el('div', { class: 'przyciski' }, stanWyboru, wyczysc),
       el('fieldset', {}, el('legend', { class: 'sr' }, 'Strategie z wyników'), listaMiejsce)),
-    el('div', { class: 'blok' }, tabela, wykres)));
+    el('div', { class: 'blok' }, tabela, razem.wezel, wykres)));
   lista();
   await rysuj();
   return {};
