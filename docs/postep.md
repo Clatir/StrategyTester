@@ -33,11 +33,11 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 6. **T40, T43, T48:** trzy strategie dostały szersze ustawienie domyślne tylko po to, żeby zebrać 100 transakcji. Zysku nikt wtedy nie liczył.
 7. **T28:** strategia z mniej niż 100 transakcjami liczy się w poprawce Holma jako p = 1.
 8. **T25:** wariant na następny rok wybiera średni R pomniejszony o jego błąd, a nie sam średni R.
-9. **T31:** wkład klocka jest sprawdzany także bez kosztów, bo szerszy SL sam obniża koszt w R.
-10. **T78:** program sam pobiera nowe wersje z GitHuba i instaluje je przy zamknięciu. Wyłącznik jest pod numerem wersji na dole strony.
-11. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
-12. **T80:** wersja 1.2.1 liczy to samo co 1.2.0, ale innym kodem. Test powtórzony po aktualizacji jest więc nową próbą, a przed otwarciem sejfu trzeba go powtórzyć. Tak samo było przy 1.1.0 i 1.2.0.
-13. **T84–T86:** Automat sam dzieli lata: na wcześniejszych wybiera, na późniejszych sprawdza najwyżej pięciu finalistów. Podziału nie da się zmienić, a słabe konfiguracje zostają widoczne.
+9. **T78:** program sam pobiera nowe wersje z GitHuba i instaluje je przy zamknięciu. Wyłącznik jest pod numerem wersji na dole strony.
+10. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
+11. **T80:** wersja 1.2.1 liczy to samo co 1.2.0, ale innym kodem. Test powtórzony po aktualizacji jest więc nową próbą, a przed otwarciem sejfu trzeba go powtórzyć. Tak samo było przy 1.1.0 i 1.2.0.
+12. **T84–T86:** Automat sam dzieli lata: na wcześniejszych wybiera, na późniejszych sprawdza najwyżej pięciu finalistów. Podziału nie da się zmienić, a słabe konfiguracje zostają widoczne.
+13. **T99, T100:** porównanie z losowymi poziomami i podobieństwo strategii to opis obok werdyktu, nie jego część. Progi słów („prawie to samo” od 0,7, „podobne” od 0,3) i zdanie „raz na 10–20 strategii” są nasze.
 14. **T94:** zarządzanie pozycją ma nasze ustawienia domyślne: zapas 1 pips przy cenie wejścia i swing z interwału sygnału. SL za swingiem działa od razu, także po stronie straty.
 15. **T91:** One Shot One Kill (12.8) zdarza się tak rzadko, że zwykle dostanie ocenę „Za mało danych”. Zostawiłem reguły ze źródeł, bo ich luzowanie i tak nie wystarczało.
 
