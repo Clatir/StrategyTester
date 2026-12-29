@@ -1,5 +1,10 @@
 # Zmiany
 
+## 1.7.1 (2026-12-29)
+- Wynik Automatu podaje najlepszą, środkową i najsłabszą konfigurację tylko spośród tych, które mają dość transakcji do oceny. Dotąd za najlepszą uchodziła czasem taka z jedną szczęśliwą transakcją.
+- W tabeli konfiguracji te ze zbyt małą liczbą transakcji stoją na końcu, gdy sortujesz według średniego wyniku, przedziału albo trafności. Nadal widać je wszystkie.
+- Zmienił się tylko ekran. Wyniki i werdykty są te same.
+
 ## 1.7.0 (2026-12-29)
 - **Automat trzyma się godzin i dni wpisanych w strategii.** Dotąd szablon „Po trochu wszystkiego” sprawdzał też inne. Teraz przy takiej strategii lista wartości mówi „zostają godziny ze strategii”, a zaznaczenie pola włącza szukanie innych. Strategiom bez własnych godzin i dni Automat nadal je dobiera. Szablon „Dopasuj godziny i dni” działa jak dotąd, bo po to jest.
 - Własny szablon i wybór wartości zapamiętany wcześniej z zaznaczonymi godzinami dalej je sprawdza. Wystarczy je odznaczyć.
