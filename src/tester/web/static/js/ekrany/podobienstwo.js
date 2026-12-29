@@ -12,9 +12,9 @@ const SLOWA = { prawie: 'prawie to samo', podobne: 'podobne', rozne: 'różne', 
 const GRANE_RAZEM = new Set(['prawie', 'podobne']); // what the table is read for
 const O_DWOCH = {
   prawie: 'to prawie to samo.',
-  podobne: 'są podobne: często zarabiają i tracą w tych samych tygodniach.',
+  podobne: 'są podobne: ich lepsze i gorsze tygodnie często wypadają razem.',
   rozne: 'są różne: ich dobre i złe tygodnie nie idą w parze.',
-  odwrotne: 'są odwrotne: gdy jedna zarabia, druga zwykle traci.',
+  odwrotne: 'są odwrotne: lepsze tygodnie jednej częściej wypadają w gorszych tygodniach drugiej.',
 };
 const POWODY = {
   okres: () => 'nie mają wspólnego okresu testu',
@@ -26,23 +26,33 @@ const zachowuja = (n) => `${odmien(n, 'zachowuje', 'zachowują', 'zachowuje')} s
 
 const policzonePary = (o) => o.pary.filter((p) => o.policzone.includes(p.a) && o.policzone.includes(p.b));
 
+/** One decimal where it matters: four copies and a different one give 1.5, which is neither one nor two. */
+function niezaleznych(ile) {
+  const k = ile < 3 ? Math.round(ile * 10) / 10 : Math.round(ile);
+  return `jak ok. ${liczba(k, 0, 1)} ${k % 1 ? 'niezależnej strategii' : odmien(k, 'niezależna strategia', 'niezależne strategie', 'niezależnych strategii')}`;
+}
+
 /** The answer in one sentence. */
 function zdanieGlowne(o) {
   if (o.roznych === null) return `Za mało danych, żeby porównać te ${strategii(o.strategii)}.`;
-  const [n, k] = [o.policzone.length, Math.round(o.roznych)];
+  const n = o.policzone.length;
   const kto = n === o.strategii ? `Te ${strategii(n)}` : `${liczba(n)} z ${liczba(o.strategii)} strategii`;
   if (n === 2) return `${kto} ${O_DWOCH[policzonePary(o)[0].jak]}`;
-  return `${kto} ${zachowuja(n)} ${k === 1 ? 'prawie jak jedna' : `jak ok. ${liczba(k)} ${odmien(k, '', 'niezależne', 'niezależnych')}`}.`;
+  return `${kto} ${zachowuja(n)} ${policzonePary(o).every((p) => p.jak === 'prawie') ? 'prawie jak jedna' : niezaleznych(o.roznych)}.`;
 }
 
 /** What the number in the sentence does not say on its own. */
 function dopiski(o, nazwy) {
   if (o.roznych === null) return [];
-  const pominiete = nazwy.filter((_, i) => !o.policzone.includes(i));
-  const jakie = pominiete.length <= NAZWANE ? `: ${pominiete.map((x) => `„${x}”`).join(', ')}` : '';
+  const lista = (x) => (x.length <= NAZWANE ? `: ${x.map((i) => `„${nazwy[i]}”`).join(', ')}` : '');
+  const pominiete = nazwy.map((_, i) => i).filter((i) => !o.policzone.includes(i));
+  const pary = policzonePary(o);
+  const osobne = o.policzone.filter((i) => pary.every((p) => !GRANE_RAZEM.has(p.jak) || (p.a !== i && p.b !== i)));
+  const razemObok = o.pary.some((p) => GRANE_RAZEM.has(p.jak) && !pary.includes(p));
   return [
-    o.policzone.length > 2 && policzonePary(o).some((p) => p.jak === 'odwrotne') ? 'Są wśród nich pary odwrotne: gdy jedna zarabia, druga zwykle traci.' : null,
-    pominiete.length ? `${pominiete.length === 1 ? 'Pozostała ma' : 'Pozostałe mają'} za mało wspólnych danych${jakie}.` : null,
+    o.policzone.length > 2 && osobne.length && osobne.length < o.policzone.length ? `${osobne.length === 1 ? 'Różni się od wszystkich pozostałych' : 'Różnią się od wszystkich pozostałych'}${osobne.length <= NAZWANE ? lista(osobne) : `: ${strategii(osobne.length)}`}.` : null,
+    o.policzone.length > 2 && pary.some((p) => p.jak === 'odwrotne') ? 'Są wśród nich pary odwrotne: lepsze tygodnie jednej częściej wypadają w gorszych tygodniach drugiej.' : null,
+    pominiete.length ? `${pominiete.length === 1 ? 'Pozostała ma' : 'Pozostałe mają'} z nimi za mało wspólnych danych${lista(pominiete)}.${razemObok ? ' Podobne pary z ich udziałem pokazuje tabela.' : ''}` : null,
   ].filter(Boolean);
 }
 
@@ -52,7 +62,7 @@ function jakLiczymy(o) {
     'Liczba obok słowa to korelacja tych tygodni: 1 znaczy, że idą razem, 0, że nie mają związku, a −1, że idą przeciwnie. „Prawie to samo” zaczyna się od 0,7, „podobne” od 0,3, a „odwrotne” od −0,3 w dół.',
     'Wspólne wejście ma odpowiednik w drugiej strategii: ta sama para walut, ten sam kierunek i ta sama doba od 17:00 w Nowym Jorku. Procent liczy się ze wszystkich wejść obu strategii.',
     `Potrzeba co najmniej ${liczba(o.min_tygodni)} tygodni, w których grały obie. Im krótszy wspólny okres, tym więcej w tej liczbie przypadku.`,
-    '„Ok. 2 niezależne” znaczy, że te strategie grane razem, po równo, wahają się tak jak 2 strategie bez żadnego związku. Wiele słabych podobieństw też zmniejsza tę liczbę, a przy krótkim teście także przypadek. Pary odwrotne jej nie zwiększają.',
+    '„Ok. 2 niezależne strategie” znaczy, że te strategie grane razem, po równo, wahają się tak jak 2 strategie bez żadnego związku. Wiele słabych podobieństw też zmniejsza tę liczbę, a przy krótkim teście także przypadek. Pary odwrotne jej nie zwiększają.',
     'Porównanie nie jest nową próbą i nie zmienia werdyktu.',
   ].map((t) => el('li', {}, t));
 }
@@ -65,6 +75,9 @@ function wiersz(p, o, nazwa) {
     el('th', { scope: 'row' }, nazwa(p.a)), el('th', { scope: 'row' }, nazwa(p.b)), el('td', {}, jak),
     el('td', { class: 'l' }, p.wspolne === null ? BRAK : procent(100 * p.wspolne)), el('td', { class: 'l' }, liczba(p.tygodni)));
 }
+
+const powtorzona = (lista, x) => lista.filter((y) => y.nazwa === x.nazwa).length > 1;
+const podpisy = (lista) => lista.map((x) => (powtorzona(lista, x) ? `${x.nazwa} (${chwila(x.kiedy)})` : x.nazwa));
 
 /** `pokaz(lista)`: strategies in the order of the screen, each with `wynik`, `nr`, `nazwa` and `kiedy`. */
 export function podobienstwo(ctx) {
@@ -80,8 +93,7 @@ export function podobienstwo(ctx) {
 
   function tabela(o, lista) {
     // the same strategy may come from two tests, and then only the date tells them apart
-    const ile = (n) => lista.filter((x) => x.nazwa === n).length;
-    const nazwa = (i) => [lista[i].nazwa, ile(lista[i].nazwa) > 1 ? el('div', { class: 'cichy maly' }, chwila(lista[i].kiedy)) : null];
+    const nazwa = (i) => [lista[i].nazwa, powtorzona(lista, lista[i]) ? el('div', { class: 'cichy maly' }, chwila(lista[i].kiedy)) : null];
     const wiersze = o.pary.map((p) => wiersz(p, o, nazwa));
     const nadmiar = wiersze.slice(NA_POCZATEK);
     const th = (n, klasa) => el('th', { scope: 'col', class: klasa }, n);
@@ -118,13 +130,13 @@ export function podobienstwo(ctx) {
   async function licz(lista) {
     const moj = ++numer;
     const aktualne = () => moj === numer && ctx.zywy();
-    const jak = tresc.querySelector('details')?.open;
     tresc.setAttribute('aria-busy', 'true');
     const powoli = setTimeout(() => { if (aktualne()) { zdanie.textContent = 'Liczę…'; wymien(obok); } }, CICHO);
     try {
       const o = await wyslij('/api/wyniki/podobienstwo', { strategie: lista.map(({ wynik, nr }) => ({ wynik, nr })) });
       if (!aktualne()) return;
-      wstaw(zdanieGlowne(o), dopiski(o, lista.map((x) => x.nazwa)),
+      const jak = tresc.querySelector('details')?.open; // it may have been opened while the server was counting
+      wstaw(zdanieGlowne(o), dopiski(o, podpisy(lista)),
         [tabela(o, lista), el('details', { open: jak }, el('summary', {}, 'Jak to liczymy'), el('ul', {}, jakLiczymy(o)))]);
     } catch (e) {
       if (!aktualne()) return;

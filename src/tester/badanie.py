@@ -51,6 +51,7 @@ from .wersja import wersja_kodu, wersja_metody
 MIN_NAUKI = 30  # fewer trades than this say nothing about which variant is better
 PRZERWA = 7 * 86400  # between learning and test; longer than the longest possible trade
 SPREADY = (0.0, 0.5, 2.0, 3.0)
+MIN_NA_POZIOMACH = 10  # trades of a version with random levels, on average, to compare its mean
 STRES = 1.5
 OPOZNIENIA = (5, 15, 60)  # minutes: does it still work when a person needs time to react?
 # Apart, because the frozen protocols have the list above in their fingerprints.
@@ -490,8 +491,10 @@ def zbadaj(
 
     prace: dict[tuple, tuple[str, str, Praca]] = {}
     for i, b in enumerate(badane):
-        for v in sorted(set(wybor[i])):
-            for klucz, rodzaj, p in _dodatkowe(b.warianty[v], wyniki[i], v, u):
+        uzyte = sorted(set(wybor[i]))
+        poziomy = bool(_z_poziomami(b, uzyte))
+        for v in uzyte:
+            for klucz, rodzaj, p in _dodatkowe(b.warianty[v], wyniki[i], v, u, poziomy):
                 prace.setdefault((i, *klucz), (rodzaj, b.nazwa, p))
     dodatkowe = dict(zip(prace, licz("koszty, losowe wejścia i wkład klocków", list(prace.values())), strict=True)) if prace else {}  # fmt: skip
 
@@ -545,8 +548,16 @@ def zbadaj(
     }  # fmt: skip
 
 
-def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tuple, str, Praca]]:
-    """Checks of one chosen variant: (key, kind for the counter, computation)."""
+def _z_poziomami(b: Badana, uzyte: Iterable[int]) -> list[str]:
+    """Blocks whose levels are drawn in the chosen variants. Some variants may have none: 5.1 has both kinds."""
+    return list(dict.fromkeys(w.klocek.id for v in uzyte for w in wczytaj(b.warianty[v]).z_poziomami))
+
+
+def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia, poziomy: bool) -> Iterable[tuple[tuple, str, Praca]]:  # fmt: skip
+    """Checks of one chosen variant: (key, kind for the counter, computation).
+
+    `poziomy`: some chosen variant has levels to draw. The others then come in with their own trades.
+    """
     moje = wynik["wariant"] == v
     wejscia = {p: np.sort(wynik["wejscie_t"][moje & (wynik["para"] == p)]) for p in u.zakres.pary}
     yield ("losowe", v), "losowe", Praca("losowe", d, u.koszty, wejscia=wejscia, ziarno=u.ziarno)
@@ -558,7 +569,7 @@ def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tu
         yield ("spread", v, k), "koszty", Praca("przebieg", d, u.koszty.ze_spreadem_razy(k), False)
     for m in WSZYSTKIE_OPOZNIENIA:
         yield ("pozniej", v, m), "opoznienie", Praca("przebieg", d, u.koszty, False, opoznienie=m)
-    if wczytaj(d).z_poziomami:
+    if poziomy:
         yield ("poziomy", v), "losowe", Praca("poziomy", d, u.koszty, False)
     for rola, nr in klocki(d):
         bez = bez_klocka(d, rola, nr)
@@ -638,9 +649,9 @@ def _strategia(
         if len(r):
             stan = _stan(x, [dod[i, "losowe", v] for v in uzyte])
             wynik["zmiennosc"] = ocena.wedlug_zmiennosci(r, t, stan, tyg, ziarno=u.ziarno, seria=seria)
-        if z_poziomami := wczytaj(b.warianty[0]).z_poziomami:
+        if z_poziomami := _z_poziomami(b, uzyte):
             wynik["poziomy"] = {
-                "klocki": list(dict.fromkeys(w.klocek.id for w in z_poziomami)),
+                "klocki": z_poziomami,
                 **_poziomy(r, {v: dod[i, "poziomy", v] for v in uzyte}, u.okna, wybor),
             }
         wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone, seria)
@@ -689,17 +700,27 @@ def _poziomy(r: np.ndarray, los: dict[int, dict[str, dict]], okna: Sequence[tupl
         if len(x):
             srednie.append(float(x.mean()))
     s = np.array(srednie)
+    n = float(np.mean(ile))
+    # Versions with a few trades differ by luck alone, and those without any would drop out of the count.
+    dosc = (
+        min(n, len(r)) >= MIN_NA_POZIOMACH
+        and max(n, len(r)) <= 2 * min(n, len(r))
+        and len(s) >= 0.9 * len(ile)
+    )
     od, do = (float(q) for q in np.quantile(s, [0.05, 0.95])) if len(s) else (None, None)
     return {
-        "ile": ILE_POZIOMOW, "n": float(np.mean(ile)), "srednia": float(s.mean()) if len(s) else None,
-        "od": od, "do": do, "lepsza_od": _gorsze(s, float(r.mean())) if len(s) and len(r) else None,
+        "ile": ILE_POZIOMOW, "n": n, "srednia": float(s.mean()) if len(s) else None,
+        "od": od, "do": do, "lepsza_od": _gorsze(s, float(r.mean())) if dosc else None,
     }  # fmt: skip
 
 
-def _gorsze(s: np.ndarray, x: float) -> float:
-    """How many in 100 are below `x`. An equal one is half: a zone as wide as the move has nowhere to go."""
+def _gorsze(s: np.ndarray, x: float) -> int:
+    """How many in 100 are below `x`. An equal one is half: a zone as wide as the move has nowhere to go.
+
+    Whole, so that the number on the screen never disagrees with the sentence made from it.
+    """
     rowne = np.isclose(s, x, rtol=0, atol=1e-9)
-    return float(((s < x) & ~rowne).mean() * 100 + rowne.mean() * 50)
+    return int(((s < x) & ~rowne).mean() * 100 + rowne.mean() * 50 + 0.5)
 
 
 def _przez_blad(srednia, kwadraty, n):  # type: ignore[no-untyped-def]

@@ -2,7 +2,7 @@
 
 ## 1.5.0 (2026-12-29)
 - **Czy akurat te poziomy coś dają:** przy strategiach ze wsparciem i oporem, Fibo, OTE, okrągłymi poziomami, luką, blokiem zleceń albo breakerem program liczy sto wersji z poziomami w przypadkowych miejscach. Wynik mówi, ile z nich wypadło gorzej od Twojej. Jest pod „Co daje każdy klocek” i w raporcie.
-- **Czy to różne strategie:** ekran „Porównanie” pokazuje, które strategie zarabiają i tracą razem i ile naprawdę różnych strategii jest w porównaniu.
+- **Czy to różne strategie:** ekran „Porównanie” pokazuje, które strategie mają lepsze i gorsze tygodnie razem i jak bardzo taki zestaw rozkłada ryzyko.
 - Test strategii z takimi poziomami trwa dłużej, a szacunek czasu to uwzględnia.
 - Wyniki i werdykty strategii są takie same jak w 1.4.0. Kod jest inny, więc powtórzony test to nowa próba, a przed otwarciem sejfu trzeba go powtórzyć.
 

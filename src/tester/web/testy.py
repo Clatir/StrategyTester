@@ -235,7 +235,9 @@ def _nowe_proby(x: Zlecony, licznik: Licznik) -> tuple[int, int]:
         na_pewno |= nowe(list(b.warianty))
         # The list of checks comes from the study itself, so the two cannot drift apart.
         bez = [
-            nowe([p.definicja for _, rodzaj, p in _dodatkowe(d, pusty, i, u) if rodzaj in PROBY])
+            nowe(
+                [p.definicja for _, rodzaj, p in _dodatkowe(d, pusty, i, u, poziomy=False) if rodzaj in PROBY]
+            )
             for i, d in enumerate(b.warianty)
         ]
         if len(bez) == 1:

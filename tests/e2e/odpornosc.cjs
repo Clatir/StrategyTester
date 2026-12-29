@@ -300,9 +300,10 @@ async function ekranWyniku(strona, { adres }, wynik) {
     await droga.fulfill({ json: w });
   }, 9);
   const otworz = async () => { await strona.goto('about:blank'); await strona.goto(`${adres}/#${wynik}`); await strona.locator('#losowe-poziomy').waitFor(); };
+  const ta = (await (await strona.request.get(`${adres}/api/wyniki/${wynik.split('/')[2]}`)).json()).strategie[0].srednia;
   for (const [zmiana, zdanie] of [
     [{ lepsza_od: 96 }, /Prawie wszystkie wersje losowe wypadły gorzej\. .*nie dowodzi/], [{ lepsza_od: 2 }, /wypadły lepiej/],
-    [{ n: 0, srednia: null, od: null, do: null, lepsza_od: null }, /nie było transakcji, więc nie ma porównania/], [{}, /Nie widać, żeby liczyło się akurat to miejsce/],
+    [{ n: 0.11, srednia: 0.8, od: 0.8, do: 2, lepsza_od: null }, /miały średnio 0 transakcji, a strategia \d+\. Z tylu transakcji nie da się ich porównać/], [{ srednia: ta, od: ta, do: ta, lepsza_od: 50 }, /wyszły takie same jak strategia, więc porównanie nic nie mówi/], [{}, /Nie widać, żeby liczyło się akurat to miejsce/],
   ]) {
     const pelne = poziomy;
     poziomy = { ...pelne, ...zmiana };

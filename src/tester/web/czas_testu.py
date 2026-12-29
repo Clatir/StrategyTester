@@ -86,7 +86,11 @@ def szacunek(z: Zlecony, swiece_od: int, procesy: int | None, gotowe_pary: int =
         # What the versions share costs about as much as one more of them.
         kontrola += sum(_kontrola(d, lat_swiec) for d in (b.warianty[0], *wersje))
         d = b.warianty[0]
-        poziomy = S_POZIOMOW + S_POZIOMOW_NA_SWIECE * _swiec(d) if u.wklad and wczytaj(d).z_poziomami else 0
+        poziomy = (
+            S_POZIOMOW + S_POZIOMOW_NA_SWIECE * _swiec(d)
+            if u.wklad and any(wczytaj(w).z_poziomami for w in b.warianty)
+            else 0
+        )
         # Every variant that wins in some year gets its own random entries. Usually about half of them do.
         wybrane = (1 + min(len(u.okna), len(b.warianty))) / 2
         losowe += wybrane * (lat * S_LOSOWYCH * u.ile_losowych / 1000 + lat_swiec * poziomy)

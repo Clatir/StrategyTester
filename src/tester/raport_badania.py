@@ -76,7 +76,10 @@ def _przedzial(p: dict) -> str:
 def _na_losowych_poziomach(s: dict, x: dict) -> str:
     nazwy = ", ".join(f"„{REJESTR[k].nazwa}”" if k in REJESTR else k for k in x["klocki"])
     if x["lepsza_od"] is None:
-        return f"Losowe poziomy zamiast prawdziwych ({nazwy}): nie ma transakcji do porównania."
+        return (
+            f"Losowe poziomy zamiast prawdziwych ({nazwy}): wersje losowe miały średnio {_u(x['n'], 0)}, a strategia {s['n']} transakcji. "
+            "Z tylu transakcji nie da się ich porównać."
+        )
     return (
         f"Losowe poziomy zamiast prawdziwych ({nazwy}), {x['ile']} wersji: średnio {r(x['srednia'])}, w 90 na 100 od {r(x['od'])} do {r(x['do'])}. "
         f"Prawdziwe poziomy dały {r(s['srednia'])}, więcej niż {_u(x['lepsza_od'], 0)}% wersji losowych. To tylko opis, werdyktu nie zmienia."

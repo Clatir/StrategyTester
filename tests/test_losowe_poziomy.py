@@ -16,7 +16,7 @@ from tester.licznik import Licznik
 from tester.pracownik import ILE_POZIOMOW, Praca, Zadanie
 from tester.przebieg import Zakres
 from tester.silnik.tasma import Tasma
-from tester.strategia import Rynek, _moneta, wczytaj
+from tester.strategia import Rynek, Warunek, _moneta, wczytaj
 
 
 def test_ulamki_sa_rowno_rozlozone_i_zawsze_te_same():
@@ -107,6 +107,33 @@ def test_bez_klocka_z_poziomem_albo_bez_dodatkowych_liczen_nie_ma_porownania():
     trend = {**D, "kontekst": [{"klocek": "trend", "interwal": "H4", "ustawienia": {"szybka": 10, "wolna": 30}}]}  # fmt: skip
     assert "poziomy" not in zbadana(trend)
     assert "poziomy" not in zbadana(D, wklad=False)
+
+
+@pytest.mark.parametrize("z_poziomem", [1, 1.05])  # the first version or the other one
+def test_wariant_bez_poziomu_wchodzi_ze_swoimi_transakcjami(monkeypatch, z_poziomem):
+    """5.1 has such variants: its Fibo is measured from the bounce in one and from the pattern in another."""
+    k = REJESTR["poziom"]
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p)))
+    monkeypatch.setattr(Warunek, "ma_poziom", property(lambda w: w.klocek.id == "poziom" and w.ustawienia["strefa"] == z_poziomem))  # fmt: skip
+    x = zbadana(D, [{"kontekst.0.ustawienia.strefa": 1.05, "sygnal.ustawienia.knot": 60}])
+    assert {o["wariant"] for o in x["okna"]} == {0, 1}
+    p = x["poziomy"]
+    assert p["klocki"] == ["poziom"] and p["n"] == x["n"] and p["srednia"] == pytest.approx(x["srednia"])
+
+
+@pytest.mark.parametrize("ile", [1, 30, 400])
+def test_za_malo_transakcji_w_losowych_wersjach_to_brak_wniosku(monkeypatch, ile):
+    """Two lucky trades of a version say nothing, and versions without any must not vanish from the count."""
+    k = REJESTR["poziom"]
+
+    def losowy(s, m1, p, los):
+        z = k.zdarzenia(s, m1, p)
+        return z.wybierz(np.arange(len(z)) % 400 < ile)
+
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=losowy))
+    x = zbadana(D)
+    p = x["poziomy"]
+    assert (p["lepsza_od"] is None) == (p["n"] < x["n"] / 2) == (ile < 400), (p, x["n"])
 
 
 def test_losowa_wersja_nie_jest_proba(monkeypatch, tmp_path):

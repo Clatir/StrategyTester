@@ -73,8 +73,10 @@ async function podobienstwo(strona, { adres, api }) {
   warunek(daty.length === 2 && daty[0] !== daty[1], `ta sama strategia z dwóch testów ma przy nazwie datę (${daty.join('; ')})`);
   await strona.uncheck(`[id="por-${duzy.powtorka}/0"]`);
   for (const nr of [1, 2]) await zaznacz(id, nr);
-  await zdanie.filter({ hasText: 'Te 3 strategie zachowują się jak ok. 2 niezależne.' }).waitFor();
+  await zdanie.filter({ hasText: /^Te 3 strategie zachowują się jak ok\. (1,\d niezależnej strategii|2 niezależne strategie)\.$/ }).waitFor();
   await gotowa();
+  const trzecia = await strona.locator('#tabela-porownania tbody tr a').nth(2).textContent();
+  warunek(isDeepStrictEqual(await sekcja.locator('p.maly:not(.cichy)').allTextContents(), [`Różni się od wszystkich pozostałych: „${trzecia}”.`]), `pod zdaniem jest nazwa strategii innej niż dwie podobne (${trzecia})`);
   const slowa = await wiersze.evaluateAll((x) => x.map((y) => y.cells[2].innerText.replace(/\s+/g, ' ')));
   warunek(/^prawie to samo (0,[789]\d|1,00)$/.test(slowa[0]) && slowa.length === 3, `najbardziej podobna para jest pierwsza, ze słowem i liczbą (${slowa.join('; ')})`);
   const ile = odpowiedzi.length;
@@ -109,10 +111,10 @@ async function podobienstwo(strona, { adres, api }) {
   await strona.click('#odznacz-wszystkie');
   warunek(!await sekcja.isVisible(), 'bez zaznaczonych strategii sekcja znika');
   for (let nr = 0; nr < 12; nr++) await zaznacz(duzy.id, nr);
-  await zdanie.filter({ hasText: /^11 z 12 strategii zachowuje się jak ok\. \d niezależn(e|ych)\.$/ }).waitFor();
+  await zdanie.filter({ hasText: /^11 z 12 strategii zachowuje się jak ok\. (\d niezależn(e strategie|ych strategii)|\d,\d niezależnej strategii)\.$/ }).waitFor();
   await gotowa();
   const dopiski = await sekcja.locator('p.maly:not(.cichy)').allTextContents();
-  warunek(isDeepStrictEqual(dopiski, ['Są wśród nich pary odwrotne: gdy jedna zarabia, druga zwykle traci.', `Pozostała ma za mało wspólnych danych: „${duzy.nazwy[11]}”.`]), 'pod zdaniem jest strategia bez liczby i uwaga o parach odwrotnych');
+  warunek(isDeepStrictEqual(dopiski.slice(-2), ['Są wśród nich pary odwrotne: lepsze tygodnie jednej częściej wypadają w gorszych tygodniach drugiej.', `Pozostała ma z nimi za mało wspólnych danych: „${duzy.nazwy[11]}”.`]), 'pod zdaniem jest strategia bez liczby i uwaga o parach odwrotnych');
   warunek(await wiersze.count() === 10, 'z 66 par widać na początku 10');
   await strona.focus('#wszystkie-pary');
   await strona.keyboard.press('Enter');

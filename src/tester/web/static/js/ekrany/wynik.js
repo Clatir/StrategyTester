@@ -238,8 +238,10 @@ function losowePoziomy(s, nazwy) {
   if (!p || !s.n) return null;
   const naglowek = el('h3', { class: 'z-gory' }, 'Czy akurat te poziomy coś dają');
   const klocki = p.klocki.map((k) => `„${nazwy.get(k) || k}”`).join(', ');
-  if (!Number.isFinite(p.lepsza_od)) return el('div', { id: 'losowe-poziomy' }, naglowek, el('p', {}, `Z poziomami w przypadkowych miejscach (${klocki}) nie było transakcji, więc nie ma porównania.`));
-  const wniosek = p.lepsza_od >= 95 ? 'Prawie wszystkie wersje losowe wypadły gorzej. Miejsce poziomu może mieć znaczenie, ale jedno porównanie tego nie dowodzi.'
+  const sam = (t) => el('div', { id: 'losowe-poziomy' }, naglowek, el('p', {}, t));
+  if (!Number.isFinite(p.lepsza_od)) return sam(`Wersje z poziomami w przypadkowych miejscach (${klocki}) miały średnio ${transakcji(Math.round(p.n))}, a strategia ${liczba(s.n)}. Z tylu transakcji nie da się ich porównać.`);
+  if (Math.max(Math.abs(p.do - p.od), Math.abs(p.srednia - s.srednia)) < 1e-9) return sam(`Wersje z poziomami w przypadkowych miejscach (${klocki}) wyszły takie same jak strategia, więc porównanie nic nie mówi. Tak jest, gdy strefa jest za szeroka, żeby ją gdzieś przesunąć.`);
+  const wniosek = p.lepsza_od >= 95 ? 'Prawie wszystkie wersje losowe wypadły gorzej. Miejsce poziomu może mieć znaczenie, ale tego nie dowodzi: bez żadnej przewagi zdarza się to mniej więcej raz na 20 strategii.'
     : p.lepsza_od < 5 ? 'Prawie wszystkie wersje losowe wypadły lepiej. Te poziomy raczej szkodzą, niż pomagają.'
       : 'Poziomy w przypadkowych miejscach dają podobny wynik. Nie widać, żeby liczyło się akurat to miejsce.';
   return el('div', { id: 'losowe-poziomy' }, naglowek,

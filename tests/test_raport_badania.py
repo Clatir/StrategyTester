@@ -198,8 +198,11 @@ def test_raport_podaje_losowe_poziomy():
         "(„Cena na wsparciu lub oporze”), 100 wersji: średnio −0,05R, w 90 na 100 od −0,20R do +0,10R." in h
     )
     assert "Prawdziwe poziomy dały +0,02R, więcej niż 78% wersji losowych." in h
-    p |= {"lepsza_od": None}
-    assert "nie ma transakcji do porównania" in raport_badania.html(w)
+    p |= {"lepsza_od": None, "n": 0.4}
+    assert (
+        "średnio 0, a strategia 120 transakcji. Z tylu transakcji nie da się ich porównać."
+        in raport_badania.html(w)
+    )
 
 
 def test_strata_bez_spreadu_nie_przeczy_wynikowi_bez_kosztow():

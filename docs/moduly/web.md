@@ -55,7 +55,7 @@ Sekcja „Czy to różne strategie?” na ekranie „Porównanie”, od dwóch s
 - Liczą się tylko transakcje, które weszły we wspólnym okresie testu, co do sekundy, a nie co do tygodnia. Inaczej tydzień na granicy byłby u jednej pełny, a u drugiej ucięty.
 - Poniżej 30 tygodni, w których grały obie, nie ma liczby, tylko powód: `malo`, `okres` (brak wspólnego okresu) albo `stale` (co tydzień ten sam wynik).
 - Słowo zależy od liczby po zaokrągleniu do setnych: od 0,7 „prawie to samo”, od 0,3 „podobne”, od −0,3 w dół „odwrotne”. Przy 0,3 dwie strategie wahają się jak 1,5 niezależnej, przy 0,7 jak 1,2.
-- Liczba niezależnych strategii to n² / suma macierzy korelacji, bo tyle niezależnych zakładów daje takie samo wahanie. Ujemne liczą się jako 0. Przez to przypadek trochę ją zaniża: z 12 naprawdę niezależnych po 11 latach zostaje ok. 10, a po dwóch ok. 8. Strategia bez liczby z którąś z pozostałych wypada z tego rachunku, a ekran mówi która.
+- Liczba niezależnych strategii to n² / suma macierzy korelacji, bo tyle niezależnych zakładów daje takie samo wahanie. To miara wahania, a nie liczenie odmian: cztery kopie i jedna inna dają 1,5. Dlatego „prawie jak jedna” jest tylko wtedy, gdy podobne są wszystkie pary, a inna strategia jest wymieniona z nazwy. Ujemne liczą się jako 0. Przez to przypadek trochę ją zaniża: z 12 naprawdę niezależnych po 11 latach zostaje ok. 10, a po dwóch ok. 8. Strategia bez liczby z którąś z pozostałych wypada z tego rachunku, a ekran mówi która.
 - Wspólne wejście to ta sama para, kierunek i doba od 17:00 NY. Procent jest z wszystkich wejść obu strategii.
 
 ## Testy ekranów
