@@ -57,6 +57,7 @@ MAKS_FINALISTOW = 5
 KOLEJKA = ("trwa", "czeka")
 # After a pause made by hand the next search waits so long, or a test could never get its turn.
 ODDECH_S = 60.0
+MAKS_WLASNYCH = 100
 CO_ILE_S = 0.5
 ZAPIS_CO_S = 5.0  # progress goes to the disk no more often than this
 # Seconds of one core, until this computer has a finished search of its own to compare with.
@@ -158,7 +159,12 @@ def szablony() -> tuple[list[dict], list[dict]]:
     for s in wlasne:
         z = s["zlecenie"]
         co = gotowe[z["szablon"]].nazwa if z["szablon"] in gotowe else "z innej wersji programu"
-        opis = f"Twój szablon: {co}{', wybrane wartości' if s['wartosci'] else ''}."
+        moje = [
+            t
+            for t, jest in (("wybrane wartości", s["wartosci"]), ("własne wartości", z.get("wlasne")))
+            if jest
+        ]
+        opis = f"Twój szablon: {', '.join((co, *moje))}."
         w.append({"id": s["id"], "nazwa": s["nazwa"], "opis": opis, "wlasny": True, "zlecenie": z})
     return w, []
 
@@ -234,7 +240,7 @@ class Zlozone:
 def domyslne(probny: bool) -> dict:
     m, k = testy.zakres_mozliwy(probny), Koszty()
     return {
-        "strategie": WSZYSTKIE, "szablon": next(iter(_gotowe_szablony())), "osie": None,
+        "strategie": WSZYSTKIE, "szablon": next(iter(_gotowe_szablony())), "osie": None, "wlasne": {},
         "limit": {"konfiguracje": PROGI[-1], "minuty": None}, "pary": None, "pary_osobno": False,
         "od": m["od"], "do": m["do"], "koszty": _zapis_kosztow(k), "ziarno": 0, "finalistow": 3,
     }  # fmt: skip
@@ -353,9 +359,11 @@ def _niepuste(osie: Iterable[Os]) -> tuple[Os, ...]:
 
 
 def _wybrane(
-    osie: tuple[tuple[Os, ...], ...], domyslne: tuple[tuple[Os, ...], ...], wybor: object
+    osie: tuple[tuple[Os, ...], ...], domyslne: tuple[tuple[Os, ...], ...], wybor: object, puste: bool
 ) -> tuple[tuple[Os, ...], ...]:
-    """`wybor`: per axis the numbers of values on the list that the preview has given."""
+    """`wybor`: per axis the numbers of values on the list that the preview has given.
+
+    `puste`: nothing from the list is fine, because the user has typed values of their own."""
     if wybor is None:
         if not any(domyslne):
             raise ZleSzukanie(
@@ -374,9 +382,46 @@ def _wybrane(
         replace(o, wartosci=tuple(x for i, x in enumerate(o.wartosci) if i in wybor.get(o.klucz, ())))
         for o in osie[0]
     )
-    if not w:
+    if not w and not puste:
         raise ZleSzukanie("Wybierz co najmniej jedną wartość do sprawdzenia.", "osie")
     return (w,)
+
+
+def _z_wlasnymi(
+    definicje: Sequence[dict], osie: Sequence[tuple[Os, ...]], wybrane: Sequence[tuple[Os, ...]], podane: object
+) -> tuple[tuple[Os, ...], ...]:  # fmt: skip
+    """Adds the numbers typed by the user to the chosen values. With many strategies, which happens only from
+    the user's own template, they go where there is such an axis and where they fit."""
+    from ..szukanie import zakresy
+
+    if not isinstance(podane, dict) or not all(isinstance(v, list) for v in podane.values()):
+        raise ZleSzukanie("Własne wartości: zły zapis.", "wlasne")
+    if any(len(v) > MAKS_WLASNYCH for v in podane.values()):
+        raise ZleSzukanie(f"Na jednej liście może być najwyżej {MAKS_WLASNYCH} własnych wartości.", "wlasne")
+    jedna = len(definicje) == 1
+    if jedna and (obce := set(podane) - {o.klucz for o in osie[0]}):
+        raise ZleSzukanie(
+            f"Ten szablon nie zmienia już: {', '.join(sorted(obce))}. Wpisz wartości jeszcze raz.", "wlasne"
+        )
+    w = []
+    for d, pelne, jego in zip(definicje, osie, wybrane, strict=True):
+        sa = {o.klucz: o for o in jego}
+        for o in pelne:
+            if not podane.get(o.klucz):
+                continue
+            try:
+                nowe = zakresy.wlasne(d, o, podane[o.klucz])
+            except BladUzytkownika:
+                if jedna:
+                    raise
+                continue
+            byly = sa[o.klucz].wartosci if o.klucz in sa else ()
+            znane = [x["zmiany"] for x in byly]
+            sa[o.klucz] = replace(
+                o, wartosci=(*byly, *(x for x in nowe.wartosci if x["zmiany"] not in znane))
+            )
+        w.append(tuple(sa[o.klucz] for o in pelne if o.klucz in sa))
+    return tuple(w)
 
 
 def _przerwa(definicje: Sequence[dict], osie: Sequence[tuple[Os, ...]], u) -> int:  # type: ignore[no-untyped-def]
@@ -421,16 +466,17 @@ def zloz(z: object, *, probny: bool) -> Zlozone:
     obie = [_osie(json.dumps(d), szablon, dostepne) for d in definicje]
     zwykle, pelne = tuple(o for o, _ in obie), tuple((*o, *r) for o, r in obie)
     osie = tuple(_z_szablonu(o, slowa) for o in pelne)
-    wybrane = _wybrane(osie, zwykle if slowa is None else osie, podane["osie"])
+    z_listy = _wybrane(osie, zwykle if slowa is None else osie, podane["osie"], bool(podane["wlasne"]))
+    wybrane = _z_wlasnymi(definicje, pelne, z_listy, podane["wlasne"])
     lata = podziel_lata(u.zakres.od, u.zakres.do, _przerwa(definicje, wybrane, u))
     numery: dict[str, list[int]] | None = None
     reczne: tuple[str, ...] = ()
     if jedna:  # without the user's template the same values can still be named by their numbers
         reczne = tuple(o.klucz for o in obie[0][1]) if slowa is None else ()
-        slowa = None if wybrane == zwykle else {o.klucz: [x["opis"] for x in o.wartosci] for o in wybrane[0]}
+        slowa = None if z_listy == zwykle else {o.klucz: [x["opis"] for x in o.wartosci] for o in z_listy[0]}
         pelna = {o.klucz: o.wartosci for o in pelne[0]}
         if slowa is not None:
-            numery = {o.klucz: [pelna[o.klucz].index(w) for w in o.wartosci] for o in wybrane[0]}
+            numery = {o.klucz: [pelna[o.klucz].index(w) for w in o.wartosci] for o in z_listy[0]}
     ulozone = siatka.uloz(definicje, wybrane, pary, pary_osobno=osobno, limit=ile, ziarno=ziarno)
     mozliwych = siatka.ile_mozliwych(wybrane, pary=1 + len(pary) if osobno and len(pary) > 1 else 1)
     return Zlozone(
@@ -633,7 +679,7 @@ class Kolejka:
             "ostrzezenia": list(x.ostrzezenia),
             "osie": [
                 {"klucz": o.klucz, "nazwa": o.nazwa, "grupa": o.grupa, "wartosci": [w["opis"] for w in o.wartosci],
-                 "domyslnie": o.klucz not in x.reczne}
+                 "domyslnie": o.klucz not in x.reczne, "pole": o.pole}
                 for o in x.osie[0]
             ] if len(x.osie) == 1 else [],
         }  # fmt: skip

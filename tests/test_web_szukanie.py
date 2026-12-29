@@ -24,6 +24,7 @@ from tester.przebieg import Przerwane
 from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import Sejf, sejf_programu, skrot_definicji
 from tester.strategia import wczytaj
+from tester.szukanie import zakresy
 from tester.szukanie.umowa import Konfiguracja, Os, Przesiew
 from tester.web import start, strategie, szukania, testy, wyniki
 from tester.web.praca import Praca
@@ -168,7 +169,7 @@ def szukanie(tmp_path, monkeypatch):
         for i, n in (("wszystko", "Po trochu wszystkiego"), ("ustawienia", "Dostrój"), ("pora", "Pora"))
     }
     atrapy = {
-        "zakresy": SimpleNamespace(SZABLONY=szablony, osie=_osie, reczne=lambda d, s, *, dostepne: x.reczne),
+        "zakresy": SimpleNamespace(SZABLONY=szablony, osie=_osie, reczne=lambda d, s, *, dostepne: x.reczne, wlasne=zakresy.wlasne),
         "siatka": SimpleNamespace(uloz=_uloz, ile_mozliwych=lambda osie, *, pary: 41 * pary),
         "prowadz": SimpleNamespace(przesiej=x.przesiej),
         "wybor": SimpleNamespace(
@@ -423,6 +424,44 @@ def test_wlasny_szablon_pamieta_wartosci_slowami(k, szukanie):
     assert k.delete(f"/api/szukanie/szablony/{id_}").status_code == 200
     assert k.delete(f"/api/szukanie/szablony/{id_}").status_code == 422
     assert [s for s in k.get("/api/szukanie").json()["szablony"] if s["wlasny"]] == []
+
+
+def test_wlasne_wartosci_w_zleceniu_i_w_szablonie(k, szukanie):
+    a, b, os_ = dodaj_strategie(k), dodaj_strategie(k, DRUGA), "sygnal.ustawienia.wolna"
+    z = {"strategie": [a], "szablon": "ustawienia", "pary": ["EURUSD"], "wlasne": {os_: [25, 60, 33]}}
+
+    def plan(**x):
+        o = k.post("/api/szukanie/podglad", json={**z, **x})
+        assert o.status_code == 200, o.text
+        return o.json()["konfiguracji"]
+
+    assert plan() == 1 + 2 + 2, "25 jest też na liście programu"
+    assert plan(osie={os_: [0]}) == 1 + 1 + 3 and plan(osie={}) == 1 + 3
+    w = zamow(k, **{x: v for x, v in z.items() if x != "strategie"}, osie={})
+    az_stan(k, w, "gotowe")
+    assert [x.definicja["sygnal"]["ustawienia"]["wolna"] for x in szukanie.wolania[-1].plan] == [
+        20,
+        25,
+        60,
+        33,
+    ]
+    zapisane = k.get(f"/api/szukanie/{w}").json()["zlecenie"]
+    assert (zapisane["osie"], zapisane["wlasne"]) == ({}, z["wlasne"]) and plan(**zapisane) == 4
+
+    for zle, czego, pole in (
+        ({os_: [1.5]}, "co 1", f"wlasne.{os_}"), ({os_: ["9"]}, "co 1", f"wlasne.{os_}"), ({os_: 5}, "zapis", "wlasne"), ([], "zapis", "wlasne"),
+        ({"tp": [3]}, "nie zmienia", "wlasne"), ({os_: list(range(2, 200))}, "najwyżej 100", "wlasne"),
+    ):  # fmt: skip
+        o = k.post("/api/szukanie/podglad", json={**z, "wlasne": zle})
+        assert o.status_code == 422 and czego in o.json()["blad"] and o.json()["pole"] == pole, o.text
+    assert k.post("/api/szukanie/podglad", json={**z, "wlasne": {}, "osie": {}}).status_code == 422
+
+    id_ = k.post("/api/szukanie/szablony", json={"nazwa": "Moje liczby", "zlecenie": z}).json()["id"]
+    s = k.get("/api/szukanie").json()["szablony"][-1]
+    assert s["zlecenie"]["wlasne"] == z["wlasne"] and "własne wartości" in s["opis"]
+    # Two strategies at once: the numbers go where there is such an axis, and never stop the order.
+    z = {"strategie": [a, b], "szablon": id_, "wlasne": {**z["wlasne"], "tp": [3]}}
+    assert plan() == 2 * (1 + 2 + 2), "25 jest na obu listach programu"
 
 
 def test_uszkodzone_szablony_nie_sa_nadpisane(k, szukanie):

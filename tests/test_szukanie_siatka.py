@@ -270,6 +270,67 @@ def test_ustawienie_podmienionego_klocka_nie_przechodzi_na_nowy():
 # --- templates and the user's choice
 
 
+def znajdz(d, klucz):
+    return next(o for o in wszystkie(d, dostepne=WSZYSTKIE) if o.klucz == klucz)
+
+
+def test_wlasne_liczby_na_osi():
+    d = definicja(sl={"typ": "atr", "razy": 1.5, "min": 10}, tp={"typ": "r", "razy": 2})
+    o = znajdz(d, "sl")
+    assert o.pole == {"min": 0.1, "maks": 20, "krok": 0.05, "jednostka": "× ATR(14)"}
+    w = zakresy.wlasne(d, o, [1.25, 4, 1.25])
+    assert [x["zmiany"]["sl"] for x in w.wartosci] == [
+        {"typ": "atr", "razy": 1.25, "min": 10}, {"typ": "atr", "razy": 4.0, "min": 10}]  # fmt: skip
+    assert [x["opis"] for x in w.wartosci] == ["1,25 × ATR(14)", "4 × ATR(14)"]
+    w = zakresy.wlasne(d, znajdz(d, "tp"), [7])
+    assert w.wartosci[0]["zmiany"] == {"tp": {"typ": "r", "razy": 7.0}}
+    assert [x.opis for x in siatka.uloz([d], [[w]], PARY, pary_osobno=False, limit=9, ziarno=0)] == [
+        "bez zmian", "TP 7 R"]  # fmt: skip
+
+
+SREDNIE = {"klocek": "przeciecie", "interwal": "H1", "ustawienia": {"szybka": 10, "wolna": 20}}
+
+
+def test_wlasna_liczba_klocka_trzyma_sie_jego_granic():
+    d = definicja(sygnal=SREDNIE)
+    klucz = next(o.klucz for o in wszystkie(d, dostepne=WSZYSTKIE) if o.pole and ".ustawienia." in o.klucz)
+    o = znajdz(d, klucz)
+    dobra = o.pole["min"] + 3 * o.pole["krok"]
+    w = zakresy.wlasne(d, o, [float(dobra)]).wartosci[0]
+    assert w["zmiany"] == {klucz: dobra} and type(w["zmiany"][klucz]) is type(o.wartosci[0]["zmiany"][klucz])
+    for zla in (
+        o.pole["min"] - 1,
+        o.pole["maks"] + 1,
+        dobra + o.pole["krok"] / 3,
+        float("nan"),
+        "7",
+        True,
+        None,
+    ):
+        with pytest.raises(BladUzytkownika, match="wpisz liczby od") as e:
+            zakresy.wlasne(d, o, [zla])
+        assert e.value.pole == f"wlasne.{klucz}"
+
+
+def test_os_bez_liczb_nie_przyjmuje_wlasnych():
+    d = definicja()
+    for klucz in ("dni", "godziny", "sygnal.interwal", "trzymanie", "sl.granice"):
+        o = znajdz(d, klucz)
+        assert o.pole is None
+        with pytest.raises(BladUzytkownika, match="własnych liczb"):
+            zakresy.wlasne(d, o, [1])
+
+
+def test_wlasna_liczba_dobra_dopiero_z_inna_zmiana_zostaje_w_planie():
+    """A fast average of 30 with the slow one at 20 is no strategy, with the slow one at 50 it is."""
+    d = definicja(sygnal=SREDNIE)
+    szybka = zakresy.wlasne(d, znajdz(d, "sygnal.ustawienia.szybka"), [30])
+    wolna = zakresy.wlasne(d, znajdz(d, "sygnal.ustawienia.wolna"), [50])
+    w = siatka.uloz([d], [[szybka, wolna]], PARY, pary_osobno=False, limit=9, ziarno=0)
+    u = [x.definicja["sygnal"]["ustawienia"] for x in w]
+    assert [(x["szybka"], x["wolna"]) for x in u] == [(10, 20), (10, 50), (30, 50)]
+
+
 def test_szablony():
     d = definicja()
     grupy = {s: {o.grupa for o in osie(d, SZABLONY[s], dostepne=WSZYSTKIE)} for s in SZABLONY}

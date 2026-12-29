@@ -22,6 +22,8 @@ class Os:
     nazwa: str
     grupa: str  # "ustawienia", "interwaly", "wyjscia", "pora" or "klocki"
     wartosci: tuple[dict, ...]  # {"zmiany": {path: value}, "opis": str}; never the present value
+    # Limits for numbers of the user's own: {"min", "maks", "krok", "jednostka"}. None: only the list above.
+    pole: dict | None = None
 
 
 @dataclass(frozen=True)
