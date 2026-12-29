@@ -635,6 +635,7 @@ class Kolejka:
             "id": id_, "nazwa": z["nazwa"], "stan": stan, "etap": s["etap"], "policzone": s["policzone"],
             "wszystkich": z["wszystkich"], "zostalo_s": self.praca.stan().get("zostalo_s") if trwa else None,
             "komunikat": s["komunikat"], "naglowek": s["naglowek"], "kiedy": int(z["kiedy"]),
+            "ukryty": _plik(id_, "ukryte").exists(),
         }  # fmt: skip
 
     def pozycja(self, id_: str) -> dict:
@@ -663,7 +664,7 @@ class Kolejka:
         return {
             "szablony": moje_szablony, "domyslne": domyslne(self.probny),
             "limity": {"konfiguracje": list(PROGI), "maks": MAKS},
-            "pozycje": [self._pozycja(i, z) | {"ukryty": _plik(i, "ukryte").exists()} for i, z in lista],
+            "pozycje": [self._pozycja(i, z) for i, z in lista],
             "nieczytelne": zle + zle_szablony,
         }  # fmt: skip
 
