@@ -97,6 +97,26 @@ def test_przebicie_c_przed_strefa_kasuje_formacje():
     assert len(z) == 0 and z.pominiete["cena przebiła C przed strefą D"] == 1 and noga == 8
 
 
+@pytest.mark.parametrize("kier", [1, -1])
+def test_minuta_dotyku_ktora_wyszla_za_c_nie_kasuje_zlecenia(kier):
+    """A waiting order fills before anyone knows how far its minute will go. A minute earlier it is void."""
+    m1, p = formacja(*PRZYKLADY["Gartley"], kier=kier)
+    z = zdarzenia(m1, formacje=["Gartley"])
+    i = int(np.searchsorted(m1.t, z.znane[0] - 60))
+
+    def za_c(i):
+        x = "h" if kier > 0 else "l"
+        ceny = getattr(m1, x).copy()
+        ceny[i] = p["c"] + kier * 0.0005
+        return zdarzenia(replace(m1, **{x: ceny}), formacje=["Gartley"])
+
+    w = za_c(i)
+    assert len(z) == len(w) == 1
+    assert (w.znane[0], w.limit[0], w.sl[0], w.tp1[0]) == (z.znane[0], z.limit[0], z.sl[0], z.tp1[0])
+    w = za_c(i - 1)
+    assert len(w) == 0 and w.pominiete["cena przebiła C przed strefą D"] == 1
+
+
 def test_strefa_dotknieta_przed_potwierdzeniem_c_trafia_do_pominietych():
     _, p = formacja(*PRZYKLADY["Gartley"])
     # From C to D in one hour: C is a swing only after two more candles.

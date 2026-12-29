@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "12.9 Turtle Soup w wersji ICT",
+  "uzasadnienie": "Gdy trend dzienny jest słaby, przebicie szczytu albo dołka wewnątrz zakresu ma zawodzić. Zmiana struktury na M5 pokazuje, że cena wraca do zakresu, a luka daje miejsce na wejście.",
+  "kontekst": [
+    {"klocek": "sila_trendu", "interwal": "D", "ustawienia": {"tryb": "slaby", "prog": 30}},
+    {"klocek": "wymiatanie", "interwal": "M15", "ustawienia": {"zrodlo": "swing", "poziom_z": "H1", "aktywne": 4, "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "struktura", "interwal": "M5", "ustawienia": {"rodzaj": "mss", "wejscie": "luka", "min_sl": 0}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 12, "interwal": "M5"},
+  "godziny": [["02:00", "05:00"], ["07:00", "11:00"]],
+  "sl": {"typ": "sygnal", "min": 10},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
+    {"kontekst.1.ustawienia.poziom_z": "H4", "kontekst.1.ustawienia.aktywne": 12},
+    {"sygnal.ustawienia.cel": "plynnosc", "sygnal.ustawienia.min_sl": 10}
+  ]
+}

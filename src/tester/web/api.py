@@ -33,7 +33,7 @@ from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, po_polsku, wczytaj
 from ..wersja import wersja_kodu, wersja_metody
-from . import bledy, dane, nowosci, pamiec, strategie, system, testy, wykres, wyniki
+from . import bledy, dane, nowosci, pamiec, strategie, system, szukanie_api, testy, wykres, wyniki
 from .aktualizacja import Aktualizacja
 from .praca import Praca, Zajete
 
@@ -460,6 +460,7 @@ def utworz(
         praca.zacznij("dane", "Pobieranie stóp procentowych i raportów COT", dane.pobierz_makro)
         return praca.stan()
 
+    szukanie_api.dolacz(app, praca, probny=probny)
     app.mount("/", StaticFiles(directory=STATYCZNE, html=True), name="strona")
     return app
 

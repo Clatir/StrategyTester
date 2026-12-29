@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "12.1 Silver Bullet",
+  "uzasadnienie": "W trzech godzinach dnia (3–4, 10–11 i 14–15 NY) rynek ma szybko ruszyć po zebraniu cudzych SL, a świeża luka z tej godziny pokazuje, gdzie cena może jeszcze wrócić przed dalszym ruchem.",
+  "kontekst": [
+    {"klocek": "wymiatanie", "interwal": "M15", "ustawienia": {"zrodlo": "swing", "poziom_z": "H1", "aktywne": 4, "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "luka", "interwal": "M5", "ustawienia": {"powstanie": "sb", "min_sl": 0}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 3, "interwal": "M5"},
+  "godziny": [["03:00", "05:00"], ["10:00", "12:00"], ["14:00", "16:00"]],
+  "sl": {"typ": "sygnal", "min": 10},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"godziny": [["03:00", "04:00"], ["10:00", "11:00"], ["14:00", "15:00"]]},
+    {"sygnal.ustawienia.powstanie": "sb_pierwsza"},
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
+    {"sygnal.ustawienia.cel": "plynnosc", "sygnal.ustawienia.min_sl": 10}
+  ]
+}

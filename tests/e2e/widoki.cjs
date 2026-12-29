@@ -1,6 +1,7 @@
 'use strict';
 // Every screen in the windows people really have, light and dark, plus the contrast of the colours used.
 const { policz, warunek, nowaStrona, zrzut } = require('./wspolne.cjs');
+const automat = require('./automat.cjs');
 
 const WIDOKI = [
   ['1084x681', 1084, 681, 'light'], ['1366x768', 1366, 768, 'light'], ['1366x768-ciemny', 1366, 768, 'dark'], ['1440x900', 1440, 900, 'light'],
@@ -30,9 +31,12 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const { adres } = serwer;
   const strona = await nowaStrona(przegladarka);
   const wynik = wspolny.wynik || await policz(serwer, '5.4-przeciecie-srednich');
+  let szukanie = wspolny.szukanie;
+  if (automat.ATRAPY) { (await automat.podstaw(strona)).wyniki.gotowy = automat.zrobWynik({ id: 'gotowy' }); szukanie = '/automat/gotowy'; }
   const ekrany = [
     ['strategie', '#/strategie/5.4-przeciecie-srednich', '#nazwa'], ['test', '#/test', '#start'], ['wynik', `#${wynik}`, '.wirtualna tbody td button'],
     ['wyniki', '#/wynik', '#lista-wynikow'], ['porownanie', '#/porownanie', 'input[id^="por-2"]'], ['dane', '#/dane', '#dane-probne'],
+    ['automat', '#/automat', '#podglad-szukania strong'], ...(szukanie ? [['automat-wynik', `#${szukanie}`, '#tabela-konfiguracji [data-poz]']] : []),
   ];
   for (const [widok, width, height, schemat] of WIDOKI) {
     await strona.setViewportSize({ width, height });
@@ -45,7 +49,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
         await strona.locator('#tabela-porownania').waitFor();
       }
       await strona.waitForTimeout(300);
-      await zrzut(strona, `${nazwa}-${widok}`, nazwa === 'wynik' || nazwa === 'porownanie');
+      await zrzut(strona, `${nazwa}-${widok}`, nazwa === 'wynik' || nazwa === 'porownanie' || nazwa.startsWith('automat'));
       const [s, k] = await strona.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
       warunek(s <= k, `brak poziomego przewijania strony: ${nazwa}, ${widok} (${s} z ${k})`);
       if (nazwa === 'porownanie' && width >= 1024) {

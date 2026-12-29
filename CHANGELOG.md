@@ -1,5 +1,15 @@
 # Zmiany
 
+## 1.3.0 (2026-12-29)
+- **Automat**, nowy ekran: program sam układa konfiguracje strategii, sprawdza je wszystkie na wcześniejszych latach, a najlepsze testuje na późniejszych. Dwa kliknięcia wystarczą na jedną strategię albo na wszystkie na całą noc. Przeszukiwania można ustawić w kolejce, wstrzymać i wznowić, także po zamknięciu programu.
+- Każda konfiguracja trafia do licznika prób. Wynik mówi, jak często tak dobra konfiguracja trafia się przez przypadek, i pokazuje też słabe.
+- Dziewięć strategii ICT: Silver Bullet, Judas swing, Power of 3 i CRT, OTE, Unicorn i breaker, Inversion FVG, CISD, One Shot One Kill oraz Turtle Soup w wersji ICT. To szablony do sprawdzenia, program niczego o nich nie obiecuje.
+- Nowe klocki: fałszywy ruch od otwarcia, CISD, breaker i OTE. Wymiatanie zna też zakres Londynu, poprzedni tydzień i cel po drugiej stronie zakresu, a luka godzinę powstania, wejście na odwróceniu i cel na płynności.
+- Kontrola, czy strategia nie zna przyszłości, wykrywa też zaglądanie do szczytu z minuty wejścia. Żadna z dotychczasowych strategii tego nie robiła.
+- Wariant może zmieniać listę formacji harmonicznych. Dotąd kończyło się to mylącym komunikatem.
+- Formacja harmoniczna nie przepada już, gdy ta sama minuta dotknęła strefy D i wyszła za C. Czekające zlecenie realizuje się wcześniej, niż wiadomo, dokąd ta minuta dojdzie.
+- Dotychczasowe strategie dają takie same wyniki jak w 1.2.1. Powtórzony test liczy się jako nowa próba tylko przy strategiach ICT i SMT (7.1–7.5, 9.4, 9.5, 10.1–10.4) oraz przy 5.1, bo zmieniły się ich klocki.
+
 ## 1.2.1 (2026-12-28)
 - SL i TP mogą mieć najmniejszą i największą wartość w pipsach, w strategii i w wariancie. Gdy poziom wypada poza nią, program przesuwa go do granicy albo nie wchodzi w transakcję, zależnie od Twojego wyboru.
 - Gdy zapis strategii się nie uda, powód stoi przy właściwym wariancie i znika, kiedy go poprawisz.

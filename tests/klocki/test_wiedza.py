@@ -6,6 +6,9 @@ import numpy as np
 import pytest
 from pomoc import bladzenie, z_makro, z_sasiadami, zdarzenia
 from test_harmoniczne import OD
+from warianty_ict_a import WARIANTY as ICT_A
+from warianty_ict_b import WARIANTY as ICT_B
+from warianty_ict_c import WARIANTY as ICT_C
 
 from tester.klocki import REJESTR
 from tester.przyszlosc import DOTYKI, _z_dotykiem
@@ -39,6 +42,7 @@ WARIANTY = [
     ("sila_walut", {"krotki": 3, "sredni": 8, "dlugi": 20}), ("sila_walut", {"krotki": 3, "sredni": 8, "dlugi": 20, "zgodnosc": "wszystkie"}), ("smt", {"swing": 3, "kto": "ta"}),
     ("zmiana_stop", {"krotki": 3, "sredni": 30, "dlugi": 60, "zgodnosc": "wszystkie"}), ("poziom_stop", {"prog": 0}), ("stopy_kurs", {"okno": 10, "prog": 0}),
     ("cot", {"raporty": 20, "skrajne": 30, "strona": "za"}), ("blok", {"rodzaj": "przelamany"}), ("blok", {"luka": "tak", "korpus": 0.5, "wybor": "skrajna"}),
+    *ICT_A, *ICT_B, *ICT_C,
 ]  # fmt: skip
 
 
@@ -108,9 +112,9 @@ def test_skrot_straznika_daje_to_samo_co_surowe_minuty(dziurawe, klocek, p, inte
     ):
         surowe, szybkie = dane.do(int(t)), gotowe.do(int(t))
         pary = [(surowe, szybkie)]
-        for gleboko, wraca in DOTYKI:  # one minute more, which the whole data do not have
+        for dotyk in DOTYKI:  # one minute more, which the whole data do not have
             cena = float(surowe.c[-1]) * 0.999
-            pary.append(tuple(_z_dotykiem(d, int(t), cena, 1, gleboko, wraca) for d in (surowe, szybkie)))
+            pary.append(tuple(_z_dotykiem(d, int(t), cena, 1, *dotyk) for d in (surowe, szybkie)))
         for a, b in pary:
             x, y = (zdarzenia(k, zloz(d, interwal), d, p) for d in (a, b))
             for f in fields(x):

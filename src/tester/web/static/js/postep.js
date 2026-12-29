@@ -16,26 +16,33 @@ export function panelPostepu({ id, krotki }) {
   const etap = el('span', { class: 'etap' });
   const blad = el('span', { class: 'blad', role: 'alert' });
   let od = null;
+  let slowa = ['Przerwij', 'Przerywam…'];
   const przerwij = el('button', {
     type: 'button', class: krotki ? 'maly' : null, id,
     onclick: async () => {
       if (przerwij.getAttribute('aria-disabled')) return;
       blad.textContent = '';
       przerwij.setAttribute('aria-disabled', 'true');
-      przerwij.textContent = 'Przerywam…';
+      przerwij.textContent = slowa[1];
       try { await wyslij('/api/praca/przerwij'); } catch (e) { blad.textContent = e.message; gotowy(); }
     },
-  }, 'Przerwij');
+  }, slowa[0]);
   function gotowy() {
     przerwij.removeAttribute('aria-disabled');
-    przerwij.textContent = 'Przerwij';
+    przerwij.textContent = slowa[0];
   }
   const bezPrzerwy = el('span', { class: 'maly cichy' }, 'Tego kroku nie da się przerwać.');
   const wezel = el('div', { class: krotki ? 'postep krotki' : 'postep' }, pasek, etap, przerwij, krotki ? null : bezPrzerwy, blad);
   return {
     wezel,
     pokaz(p, bezGuzika = false) {
-      if (p.od !== od) { od = p.od; gotowy(); blad.textContent = ''; }
+      if (p.od !== od) {
+        od = p.od;
+        // A stopped search keeps what it has counted and can go on, any other work is lost.
+        slowa = p.rodzaj === 'szukanie' ? ['Wstrzymaj', 'Wstrzymuję…'] : ['Przerwij', 'Przerywam…'];
+        gotowy();
+        blad.textContent = '';
+      }
       pasek.value = ileProcent(p);
       const t = krotki ? opisPostepu(p) : `${p.etap} · ${opisPostepu(p)}`;
       if (etap.textContent !== t) etap.textContent = t;

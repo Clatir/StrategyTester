@@ -229,12 +229,12 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 **Wymiatanie płynności z powrotem** (`wymiatanie`; kontekst, sygnał, potwierdzenie)
 - Warunek: cena schodzi pod dołek poprzedniego dnia o co najmniej 2 pipsy i najwyżej 0,5 × ATR(14) z D i najpóźniej w 4. świecy zamyka się z powrotem nad nim (dla short szczyt).
 - SL: za najdalszym punktem przebicia. TP: 2 × ryzyko.
-- Ustawienia: Poziom: szczyt i dołek poprzedniego dnia; Interwał swingu i świecy: H4; Z ilu dni szczyt i dołek: 20 dni; Kiedy liczy się powrót: świeca zamyka się po właściwej stronie; Zamknięcie z powrotem najpóźniej w świecy nr: 4; Najpłytsze przebicie: 2 pipsów; Najgłębsze przebicie: 0,5 × ATR(14) z D; Poprzedni dzień: dowolny; Jak długo działa jako kontekst: 24 godzin; Najbliższy dozwolony SL: 10 pipsów.
+- Ustawienia: Poziom: szczyt i dołek poprzedniego dnia; Interwał swingu i świecy: H4; Z ilu dni szczyt i dołek: 20 dni; Kiedy liczy się powrót: świeca zamyka się po właściwej stronie; Zamknięcie z powrotem najpóźniej w świecy nr: 4; Najpłytsze przebicie: 2 pipsów; Najgłębsze przebicie: 0,5 × ATR(14) z D; Poprzedni dzień: dowolny; Jak długo działa jako kontekst: 24 godzin; Najbliższy dozwolony SL: 10 pipsów; Cel (TP): 2 × ryzyko; Cel przesunięty za drugą stronę o: 0 × wysokość zakresu; Cel w zakresie co najmniej: 1 × ryzyko.
 
 **Powrót do luki (FVG)** (`luka`; kontekst, sygnał, potwierdzenie)
 - Warunek: cena wraca do bliższej krawędzi luki z trzech świec (FVG; korpus środkowej co najmniej 1 × ATR(14), luka co najmniej 0,25 × ATR(14)), najpóźniej 24 świece po jej powstaniu w stronę transakcji.
 - SL: za świecami ruchu, który zostawił lukę. TP: 2 × ryzyko.
-- Ustawienia: Rodzaj luki: zwykła; Korpus silnej świecy co najmniej: 1 × ATR(14); Wysokość luki co najmniej: 0,25 × ATR(14); Wejście: zlecenie na bliższej krawędzi; SL: za świecami ruchu; Luka działa przez: 24 świec; Najbliższy dozwolony SL: 10 pipsów.
+- Ustawienia: Rodzaj luki: zwykła; Korpus silnej świecy co najmniej: 1 × ATR(14); Wysokość luki co najmniej: 0,25 × ATR(14); Wejście: zlecenie na bliższej krawędzi; SL: za świecami ruchu; Luka działa przez: 24 świec; Najbliższy dozwolony SL: 10 pipsów; Kiedy powstała luka: o dowolnej porze; Cel (TP): 2 × ryzyko; Cel na płynności co najmniej: 2 × ryzyko.
 
 **Przełamanie struktury (MSS, BOS)** (`struktura`; sygnał, potwierdzenie, kontekst)
 - Warunek: świeca z korpusem co najmniej 1 × ATR(14) zamyka się nad ostatnim szczytem sprzed dołka ruchu, najpóźniej 24 świece po dołku (zmiana struktury, MSS) (dla short odwrotnie).
@@ -249,6 +249,26 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 **Kierunek dnia** (`kierunek_dnia`; kontekst)
 - Warunek: ostatnia świeca zamknęła się nad szczytem poprzedniej albo zeszła pod jej dołek i wróciła (po świecy wewnątrz poprzedniej kierunek zostaje).
 - Ustawienia: .
+
+**Fałszywy ruch od otwarcia (Judas swing)** (`otwarcie`; kontekst, sygnał, potwierdzenie)
+- Warunek: po 00:00 NY cena najpierw schodzi pod cenę otwarcia o co najmniej 0,15 i najwyżej 0,5 × ATR(14) z D i najpóźniej 5 godzin po otwarciu świeca zamyka się z powrotem nad nim (dla short odwrotnie).
+- SL: za najdalszym punktem fałszywego ruchu. TP: 2 × ryzyko.
+- Ustawienia: Od którego otwarcia: 00:00 NY (północ); Najmniejszy fałszywy ruch: 0,15 × ATR(14) z D; Największy fałszywy ruch: 0,5 × ATR(14) z D; Powrót najpóźniej po: 5 godzinach; Musi zebrać SL za poprzednią sesją: nie; Najbliższy dozwolony SL: 10 pipsów.
+
+**Zmiana stanu dostawy ceny (CISD)** (`cisd`; sygnał, potwierdzenie, kontekst)
+- Warunek: świeca zamyka się nad otwarciem pierwszej świecy z ostatniej serii spadkowych świec, która doszła do najniższego dołka z 24 świec, najpóźniej 24 świece po tym dołku (dla short odwrotnie).
+- SL: za dołkiem, od którego odbiła się cena. TP: 2 × ryzyko.
+- Ustawienia: Poziom: otwarcie pierwszej świecy serii; Świec w serii co najmniej: 1; Najpóźniej po dołku: 24 świec; Korpus świecy sygnału co najmniej: 0 × ATR(14); Wejście: na zamknięciu świecy sygnału; Zlecenie na poziomie czeka: 24 świec; Najbliższy dozwolony SL: 10 pipsów; Cel (TP): 2 × ryzyko; Cel na płynności co najmniej: 2 × ryzyko.
+
+**Breaker po wymieceniu, z luką (Unicorn)** (`breaker`; sygnał, kontekst)
+- Warunek: cena wraca do części breakera, na którą zachodzi luka z trzech świec (FVG; korpus środkowej co najmniej 1 × ATR(14), luka co najmniej 0,25 × ATR(14)), pierwsza taka w ruchu od nowego dołka i znana najpóźniej świecę po przełamaniu; breaker to ostatnia wzrostowa świeca przed szczytem (świeca szczytu albo do 5 świec wcześniej, wysokość najwyżej 1 × ATR(14)), po którym cena zeszła pod poprzedni dołek, a świeca z korpusem co najmniej 1 × ATR(14) zamknęła się nad tym szczytem najpóźniej 24 świece po nowym dołku; powrót najpóźniej 48 świec później (dla short odwrotnie).
+- SL: za nowym dołkiem. TP: 2 × ryzyko.
+- Ustawienia: Luka (FVG) musi zachodzić na blok: tak (Unicorn); Która świeca jest breakerem: ostatnia wzrostowa przed szczytem (dla short spadkowa przed dołkiem); Przełamanie najpóźniej po dołku: 24 świec; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Wejście: zlecenie na bliższej krawędzi; SL: za nowym dołkiem (dla short szczytem); Strefa działa przez: 48 świec; Najbliższy dozwolony SL: 10 pipsów; Cel (TP): 2 × ryzyko; Cel na płynności co najmniej: 2 × ryzyko.
+
+**Głębokie cofnięcie po zmianie struktury (OTE)** (`ote`; sygnał, kontekst)
+- Warunek: świeca z korpusem co najmniej 1 × ATR(14) zamyka się nad szczytem sprzed dołka ruchu, najpóźniej 24 świece po dołku (zmiana struktury, MSS), a potem cena cofa się o 70,5% całego ruchu od dołka do najwyższej ceny, najpóźniej 24 świece po przełamaniu (dla short odwrotnie).
+- SL: za początkiem ruchu. TP: koniec ruchu przed cofnięciem.
+- Ustawienia: Zlecenie na zniesieniu: 70,5 %; Zmiana struktury najpóźniej po dołku: 24 świec; Korpus silnej świecy co najmniej: 1 × ATR(14); Swing: 5 świec; Zlecenie czeka przez: 24 świec; Najbliższy dozwolony SL: 10 pipsów; Cel (TP): koniec ruchu przed cofnięciem; Cel za końcem ruchu o: 0 × ruch; Cel na płynności co najmniej: 2 × ryzyko.
 
 ## Wybicia
 

@@ -81,16 +81,19 @@ def _porownaj(pelny: Plan, uciety: Plan, chwila: int) -> None:
     )
 
 
-# Made-up touch minutes: how far beyond the level they go (part of the price, 0 = one pip) and
-# whether they close back where they began.
-DOTYKI = ((0.0, True), (0.0, False), (0.02, True))
+# Made-up touch minutes: how far beyond the level they go (part of the price, 0 = one pip), whether they
+# close back where they began and how far they run the other way first (a new high before a long fills).
+DOTYKI = ((0.0, True, 0.0), (0.0, False, 0.0), (0.02, True, 0.0), (0.0, True, 0.02))
 
 
-def _z_dotykiem(d: DaneM1, t: int, limit: float, kier: int, gleboko: float, wraca: bool) -> DaneM1:
+def _z_dotykiem(
+    d: DaneM1, t: int, limit: float, kier: int, gleboko: float, wraca: bool, przeciw: float
+) -> DaneM1:
     """`d`: data known at `t`; adds one made-up minute that touches the level."""
     o = float(d.c[-1])
     dalej = limit - kier * max(d.pip, gleboko * limit)
-    h, l, c = max(o, dalej), min(o, dalej), o if wraca else dalej
+    wprzod = o + kier * przeciw * limit
+    h, l, c = max(o, dalej, wprzod), min(o, dalej, wprzod), o if wraca else dalej
 
     def dopisz(x: np.ndarray, v: float | bool) -> np.ndarray:
         return np.append(x, np.array([v], x.dtype))
@@ -220,8 +223,8 @@ def sprawdz(
         zip(dotyki.items(), _z_surowych([*dotyki.values()]), strict=True)
     )[nr::z_ilu]:
         znane = m1.do(t) if surowe else rynek.do(t).m1
-        for gleboko, wraca in DOTYKI:
-            r = Rynek(_z_dotykiem(znane, t, limit, kier, gleboko, wraca))
+        for dotyk in DOTYKI:
+            r = Rynek(_z_dotykiem(znane, t, limit, kier, *dotyk))
             for i, a in zlecenia.items():
                 _porownaj_dotyk(w[i], r, a, t)
 

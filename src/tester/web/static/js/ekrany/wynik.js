@@ -495,6 +495,7 @@ async function jeden(miejsce, id, nr, ctx) {
         czegoNieWidac(s),
         s.na_granicy ? el('p', { class: 'cichy', id: 'na-granicy' }, 'Wartość p po poprawce leży na granicy 5%: inne losowanie próbek mogłoby zmienić werdykt.') : null,
         el('p', { class: 'cichy', id: 'ile' }, `${transakcji(s.n)} · ${prob(w.proby)} w liczniku w chwili testu · ${opisDanych(w.dane)}`),
+        w.szukanie ? el('p', { class: 'cichy', id: 'z-szukania' }, `Wybrana z ${liczba(w.szukanie.konfiguracji)} konfiguracji na wcześniejszych latach. Lat tego testu do wyboru nie używano. `, w.z_pliku ? null : el('a', { href: `#/automat/${w.szukanie.id}` }, 'Zobacz przeszukiwanie')) : null,
         zmienioneZasady ? el('p', { class: 'maly', id: 'stare-zasady' }, 'Policzone wcześniejszą wersją zasad. Ten sam test w tej wersji może dać inne liczby.') : null,
         miary(s, w),
         el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis), grajace(s))),

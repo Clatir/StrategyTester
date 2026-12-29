@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "nazwa": "12.2 Judas swing",
+  "uzasadnienie": "Pierwszy ruch po północy w Nowym Jorku ma być fałszywy: idzie przeciw kierunkowi dnia i zbiera SL. Powrót ceny przez otwarcie pokazuje, że zawiódł, a luka pod otwarciem daje jeszcze wejście po lepszej cenie.",
+  "kontekst": [
+    {"klocek": "kierunek_dnia", "interwal": "D", "ustawienia": {}},
+    {"klocek": "otwarcie", "interwal": "M5", "ustawienia": {"od": "polnoc", "min_sl": 0}}
+  ],
+  "sygnal": {"klocek": "struktura", "interwal": "M5", "ustawienia": {"rodzaj": "mss", "wejscie": "luka", "min_sl": 0}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 3, "interwal": "M5"},
+  "godziny": [["02:00", "06:00"]],
+  "sl": {"typ": "sygnal", "min": 10},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"kontekst.1.ustawienia.sesja": "tak"},
+    {"kontekst.1.ustawienia.od": "0830", "kontekst.1.ustawienia.godzin": 3, "godziny": [["08:30", "12:30"]]},
+    {"sygnal.ustawienia.wejscie": "zamkniecie"},
+    {"sygnal.ustawienia.cel": "plynnosc", "sygnal.ustawienia.min_sl": 10}
+  ]
+}

@@ -6,8 +6,11 @@ import datetime as dt
 import pickle
 import re
 import shutil
+from collections.abc import Callable
+from concurrent.futures import Executor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 
@@ -26,7 +29,6 @@ from ..strategia import wczytaj
 from ..syntetyczne import Syntetyczne
 from ..wersja import skrot_zasad, wersja_metody
 from . import strategie, wyniki
-from .praca import Praca
 
 PROBNE = wyniki.PROBNE
 OD, DO = "2009-09-25", "2021-01-08"  # the whole period with clean prices
@@ -255,7 +257,21 @@ def _czesciowe(skrot: str) -> Path:
     return korzen / skrot
 
 
-def wykonaj(z: Zlecony, praca: Praca, *, probny: bool) -> str:
+class Pasek(Protocol):
+    """What a test needs from `Praca`; it may also be only one step of a longer job."""
+
+    @property
+    def pula(self) -> Executor: ...
+    @property
+    def postep(self) -> Callable[[str, float], None]: ...
+    def przerwana(self) -> bool: ...
+
+
+def wykonaj(
+    z: Zlecony, praca: Pasek, *, probny: bool, inne: dict[str, float] | None = None, szukanie: dict | None = None
+) -> str:  # fmt: skip
+    """`inne`: p of strategies that wait for a test of their own, by fingerprint; they already count in Holm's
+    correction. `szukanie`: the search that chose these strategies, written into the result."""
     u = z.ustawienia
     dane = PROBNE if probny else protokol.DANE
     etapy = {
@@ -280,8 +296,10 @@ def wykonaj(z: Zlecony, praca: Praca, *, probny: bool) -> str:
         u, zr, licznik=_licznik(probny), dane=dane, pula=praca.pula, folder=folder, postep=postep, przerwij=praca.przerwana,
     )  # fmt: skip
     praca.postep("Kontrola, czy strategia nie zna przyszłości", 0.02)
+    rodzina = wyniki.rodzina(dane)
+    rodzina |= {s: max(p, rodzina.get(s, 0.0)) for s, p in (inne or {}).items()}
     try:
-        w = zbadaj(z.badane, u, licz, wyniki.rodzina(dane))
+        w = zbadaj(z.badane, u, licz, rodzina)
     except (pickle.UnpicklingError, EOFError) as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise ZlyTest(
@@ -293,6 +311,7 @@ def wykonaj(z: Zlecony, praca: Praca, *, probny: bool) -> str:
             "badane": [
                 {"nazwa": b.nazwa, "warianty": list(b.warianty), "opisy": list(b.opisy)} for b in z.badane
             ],
+            **({"szukanie": szukanie} if szukanie else {}),
         }
     )
     shutil.rmtree(folder, ignore_errors=True)

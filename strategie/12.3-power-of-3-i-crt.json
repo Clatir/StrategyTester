@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "nazwa": "12.3 Power of 3 i CRT",
+  "uzasadnienie": "Świeca H4 wyznacza zakres, następna zbiera SL po jednej jego stronie i wraca do środka, a trzecia ma dojść do drugiej strony, gdzie leżą nietknięte SL.",
+  "kontekst": [
+    {"klocek": "kierunek_dnia", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "wymiatanie", "interwal": "H4", "ustawienia": {"zrodlo": "swieca", "poziom_z": "H4", "swiec": 1, "cel": "zakres"}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "H1"},
+  "godziny": [["05:00", "06:00"], ["09:00", "10:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"godziny": [["09:00", "10:00"]]},
+    {"sygnal.ustawienia.odch": -0.5, "sygnal.ustawienia.min_rr": 0.5},
+    {"sygnal.interwal": "M15", "sygnal.ustawienia.swiec": 16, "godziny": [["01:00", "09:00"]]},
+    {"sygnal.interwal": "M15", "sygnal.ustawienia.zrodlo": "asia", "sygnal.ustawienia.swiec": 4, "godziny": [["02:00", "05:00"]]}
+  ]
+}

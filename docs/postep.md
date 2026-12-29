@@ -2,9 +2,9 @@
 
 ## Teraz
 - **Wszystkie trzy rundy zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
-- **Program: wersja 1.2.1**, ze stopami, COT, automatyczną aktualizacją (D22, T78), szybszą kontrolą przyszłości (T80–T82) oraz granicami SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- **Program: wersja 1.3.0**, z Automatem (D25, T84–T90, T92, T93) i dziewięcioma strategiami ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
-- **Następne wydanie (1.3.0):** modele ICT (D24) i automatyczne testowanie konfiguracji (D25).
+- **Następne wydanie (1.4.0):** zarządzanie pozycją (SL na cenę wejścia, zamknięcie części, SL za ceną) i symulator konta z limitami straty.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
 - Każde badanie odtwarza się na swoim kodzie: pierwsze na wydaniu 1.0.0, runda 1 na commicie `09742a9`, runda 2 na `2876785`, runda 3 na `b958ade`.
 - Zmiana silnika, klocków, statystyki albo `dane/magazyn.py` zmienia metodę. Wymaga nowej kalibracji, aneksu w protokole i nowych prób.
@@ -37,6 +37,8 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 10. **T78:** program sam pobiera nowe wersje z GitHuba i instaluje je przy zamknięciu. Wyłącznik jest pod numerem wersji na dole strony.
 11. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
 12. **T80:** wersja 1.2.1 liczy to samo co 1.2.0, ale innym kodem. Test powtórzony po aktualizacji jest więc nową próbą, a przed otwarciem sejfu trzeba go powtórzyć. Tak samo było przy 1.1.0 i 1.2.0.
+13. **T84–T86:** Automat sam dzieli lata: na wcześniejszych wybiera, na późniejszych sprawdza najwyżej pięciu finalistów. Podziału nie da się zmienić, a słabe konfiguracje zostają widoczne.
+14. **T91:** One Shot One Kill (12.8) zdarza się tak rzadko, że zwykle dostanie ocenę „Za mało danych”. Zostawiłem reguły ze źródeł, bo ich luzowanie i tak nie wystarczało.
 
 ## Uwagi na później
 - Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).

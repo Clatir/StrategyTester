@@ -23,6 +23,7 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - **Popularne wskaźniki** (`wskazniki.py`): Supertrend, SAR, Heikin-Ashi i KAMA liczone są tylko do przodu. Chmura Ichimoku pochodzi z danych sprzed 26 świec. Heikin-Ashi daje tylko kierunek, a ceny wejścia są prawdziwe.
 - **Korekty** (`korekty.py`): pełny opis reguł jest w `docs/runda-1.md`. Drugie wykonanie, napisane tylko z tego opisu, jest w `tests/drugie_klocki.py`; zmiana reguły to zmiana w trzech miejscach. Zysk do ryzyka liczy się od wejścia, nie od D.
 - **Płynność** (`plynnosc.py`): poziom, luka i blok są znane dopiero po zamknięciu świecy, która je tworzy, a zlecenie oczekujące czeka na dotknięcie.
+- **Modele ICT** (`ict_sesje.py`, `ict_strefy.py`, część `plynnosc.py`): pełny opis jest w `docs/moduly/ict.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_ict.py`. W OTE szczyt ruchu liczy się tylko z minut zamkniętych przed dotknięciem poziomu.
 - **Porównanie par** (`pary.py`): siła walut i SMT patrzą na inne pary. Pełny opis jest w `docs/runda-2.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_pary.py`. Lista partnerów i koszyk są stałe, żeby nie dało się ich dobrać do wyniku.
 - **Dane spoza wykresu** (`makro.py`): zmiana i poziom różnicy stóp, kurs, który za nią nie nadąża, i skrajne pozycje z COT. Pełny opis jest w `docs/runda-3.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_makro.py`.
 

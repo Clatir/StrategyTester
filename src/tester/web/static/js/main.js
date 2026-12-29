@@ -7,12 +7,13 @@ import { panelPostepu, wstawPanel, ileProcent } from './postep.js';
 import * as aktualizacja from './aktualizacja.js';
 import * as strategie from './ekrany/strategie.js';
 import * as test from './ekrany/test.js';
+import * as automat from './ekrany/automat.js';
 import * as wynik from './ekrany/wynik.js';
 import * as porownanie from './ekrany/porownanie.js';
 import * as dane from './ekrany/dane.js';
 
 const EKRANY = {
-  strategie: [strategie, 'Strategie'], test: [test, 'Test'], wynik: [wynik, 'Wynik'], porownanie: [porownanie, 'Porównanie'], dane: [dane, 'Dane'],
+  strategie: [strategie, 'Strategie'], test: [test, 'Test'], automat: [automat, 'Automat'], wynik: [wynik, 'Wynik'], porownanie: [porownanie, 'Porównanie'], dane: [dane, 'Dane'],
 };
 const PO_SEKUNDZIE = 1000; // a shorter wait is not worth a message that flashes
 const $ = (id) => document.getElementById(id);
@@ -116,8 +117,12 @@ async function pokaz() {
 // --- the job that runs in the background
 
 const panel = panelPostepu({ krotki: true });
-const swojPanel = (p) => (p.rodzaj === 'test' && nazwaEkranu === 'test') || (p.rodzaj === 'dane' && nazwaEkranu === 'dane');
-const obejrzany = (p) => p.stan === 'gotowe' && p.wynik && biezacyHash.startsWith(`#/wynik/${p.wynik}`);
+// The screen of one search has no buttons for the queue, so there the bar keeps its own.
+const widacKolejke = () => nazwaEkranu === 'automat' && Boolean($('kolejka'));
+const swojPanel = (p) => (p.rodzaj === 'test' && nazwaEkranu === 'test') || (p.rodzaj === 'dane' && nazwaEkranu === 'dane') || (p.rodzaj === 'szukanie' && widacKolejke());
+const adresWyniku = (p) => (p.rodzaj === 'szukanie' ? `#/automat/${p.wynik}` : `#/wynik/${p.wynik}/0`);
+// a search that stopped is shown by its own queue
+const obejrzany = (p) => (p.stan === 'gotowe' ? p.wynik && biezacyHash.startsWith(adresWyniku(p).replace(/\/0$/, '')) : p.rodzaj === 'szukanie' && p.stan !== 'trwa' && widacKolejke());
 let pokazanaPraca = '';
 
 function tytulKarty() {
@@ -150,10 +155,13 @@ function pasekPracy(p) {
     return;
   }
   if (!nowa && miejsce.firstChild) return;
-  const tekst = p.stan === 'gotowe' ? 'Gotowe.' : p.stan === 'przerwane' ? 'Przerwano.' : `Nie udało się: ${p.komunikat}`;
+  const szukanie = p.rodzaj === 'szukanie';
+  const fokus = miejsce.contains(document.activeElement); // on the button that has just stopped the job
+  const tekst = p.stan === 'gotowe' ? 'Gotowe.' : p.stan === 'przerwane' ? (szukanie ? 'Wstrzymano przeszukiwanie.' : 'Przerwano.') : `Nie udało się: ${p.komunikat}`;
   wymien(miejsce, el('span', { class: p.stan === 'blad' ? 'opis-pracy blad' : 'opis-pracy', title: `${p.opis}. ${tekst}` }, tekst),
-    p.stan === 'gotowe' && p.wynik ? el('a', { href: `#/wynik/${p.wynik}/0` }, 'Zobacz wynik') : null,
+    p.stan === 'gotowe' && p.wynik ? el('a', { href: adresWyniku(p) }, 'Zobacz wynik') : szukanie ? el('a', { href: '#/automat' }, 'Pokaż kolejkę') : null,
     el('button', { type: 'button', class: 'maly', 'aria-label': 'Ukryj wiadomość o pracy', onclick: () => schowajPrace(p.od) }, '×'));
+  if (fokus) miejsce.querySelector('a, button').focus();
   if (nowa) ogloś(`${p.opis}. ${tekst}`);
 }
 
@@ -245,7 +253,7 @@ const pisze = (e) => e.target.closest?.('textarea, select, input:not([type="chec
 const SKROTY = [
   ['Ctrl + S', 'zapisz strategię'],
   ['Ctrl + Z', 'cofnij ostatnią zmianę w strategii (w polu tekstowym cofa pisanie)'],
-  ['Ctrl + Enter', 'uruchom test, na ekranie „Test”'],
+  ['Ctrl + Enter', 'uruchom test albo przeszukiwanie, na ekranach „Test” i „Automat”'],
   ['↑ i ↓', 'zmień liczbę w polu albo przejdź po liście transakcji'],
   ['← i →', 'poprzednia i następna transakcja na wykresie; celownik na krzywej'],
   ['Shift + ← i →', 'przewiń wykres transakcji'],
@@ -263,12 +271,14 @@ $('skroty').addEventListener('click', pokazSkroty);
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') schowajLicznik();
+  // a key held down repeats itself, and every repeat would save or start the same thing again
+  if (e.repeat && e.key === 'Enter' && e.target.closest('button')) e.preventDefault();
   if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
   const k = e.key.toLowerCase();
-  if (ctrl && k === 's' && ekran.zapisz) { e.preventDefault(); ekran.zapisz(); }
+  if (ctrl && k === 's' && ekran.zapisz) { e.preventDefault(); if (!e.repeat) ekran.zapisz(); }
   else if (ctrl && k === 'z' && !e.shiftKey && ekran.cofnij && !pisze(e)) { e.preventDefault(); ekran.cofnij(); }
-  else if (ctrl && k === 'enter' && ekran.uruchom) { e.preventDefault(); ekran.uruchom(); }
+  else if (ctrl && k === 'enter' && ekran.uruchom) { e.preventDefault(); if (!e.repeat) ekran.uruchom(); }
   else if (e.key === '?' && !ctrl && !pisze(e)) { e.preventDefault(); pokazSkroty(); }
 });
 
@@ -333,7 +343,10 @@ async function zainstaluj() {
 
 $('zamknij').addEventListener('click', raz(async () => {
   // a long count cannot be brought back, so this is asked only while one is running
-  if (stan?.praca?.stan === 'trwa' && !await potwierdz('Przerwać pracę i zamknąć program?', `${stan.praca.opis} jeszcze trwa. Policzone próby zostaną w liczniku, a wyniku nie będzie.`, 'Przerwij i zamknij')) return;
+  const p = stan?.praca;
+  if (p?.stan === 'trwa' && !await (p.rodzaj === 'szukanie'
+    ? potwierdz('Zamknąć program w trakcie przeszukiwania?', `${p.opis} jeszcze trwa. To, co policzone, zostaje: po otwarciu programu przeszukiwanie ruszy samo od tego miejsca.`, 'Zamknij program')
+    : potwierdz('Przerwać pracę i zamknąć program?', `${p.opis} jeszcze trwa. Policzone próby zostaną w liczniku, a wyniku nie będzie.`, 'Przerwij i zamknij'))) return;
   try {
     await dokonczPamiec();
     const o = await wyslij('/api/zamknij');

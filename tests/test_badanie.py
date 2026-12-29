@@ -657,6 +657,12 @@ def test_wariant_moze_zmienic_granice_sl_i_tp():
     )
 
 
+def test_wariant_moze_zmienic_liste_formacji():
+    d = json.loads(next(STRATEGIE.glob("5.1-*.json")).read_text(encoding="utf-8"))
+    klucz = "sygnal.ustawienia.formacje"
+    assert rozwin(d, [{klucz: ["Bat", "Crab"]}]).opisy[1].endswith("formacje Bat, Crab")
+
+
 def test_wariant_opisany_slowami_edytora():
     d = json.loads((STRATEGIE / "5.3-rsi-na-wsparciu.json").read_text(encoding="utf-8"))
     b = rozwin(d, [

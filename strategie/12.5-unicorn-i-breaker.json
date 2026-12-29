@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "nazwa": "12.5 Unicorn i breaker",
+  "uzasadnienie": "Świece, od których cena spadła po nowy dołek, zostają przebite w górę, więc ich sprzedający są w stracie. Gdy na to miejsce zachodzi luka, powrót ceny ma trafić na dwa powody do obrony naraz.",
+  "kontekst": [
+    {"klocek": "kierunek_dnia", "interwal": "D", "ustawienia": {}}
+  ],
+  "sygnal": {"klocek": "breaker", "interwal": "M15", "ustawienia": {}},
+  "potwierdzenie": [],
+  "waznosc": {"swiece": 1, "interwal": "M15"},
+  "godziny": [["02:00", "12:00"]],
+  "sl": {"typ": "sygnal"},
+  "tp": {"typ": "sygnal"},
+  "warianty": [
+    {"sygnal.ustawienia.luka": "nie"},
+    {"sygnal.ustawienia.swieca": "z_ruchem"},
+    {"sygnal.ustawienia.cel": "plynnosc"}
+  ]
+}

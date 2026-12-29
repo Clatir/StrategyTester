@@ -11,12 +11,13 @@ from ..dane.magazyn import BrakDanych
 from ..dane.maskowanie import zamaskuj
 from ..historia import HistoriaNaruszona
 from ..licznik import BezLicznika
+from ..przyszlosc import CzytaPrzyszlosc
 from ..sejf import SejfZamkniety
 from ..strategia import ZlaStrategia
 from ..zamek import ZajetyPlik
 
 # Classes whose text is written for the user. A plain ValueError is not here on purpose.
-ZROZUMIALE = (BladUzytkownika, ZlaStrategia, BrakDanych, BladEODHD, SejfZamkniety, BezLicznika, HistoriaNaruszona, ZajetyPlik)  # fmt: skip
+ZROZUMIALE = (BladUzytkownika, ZlaStrategia, BrakDanych, BladEODHD, SejfZamkniety, BezLicznika, HistoriaNaruszona, ZajetyPlik, CzytaPrzyszlosc)  # fmt: skip
 OGOLNY = "Błąd programu. Wyniki i strategie na dysku są nienaruszone, a szczegóły zapisał dziennik tester.log (folder danych)."
 _Z_DYSKU = {
     errno.ENOSPC: "Na dysku nie ma już miejsca. Zwolnij trochę i spróbuj jeszcze raz.",

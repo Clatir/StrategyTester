@@ -29,6 +29,7 @@ POZA_METODA = (
     "raport_badania.py",
     "kalibracja.py",
     "syntetyczne.py",
+    "szukanie",
 )
 
 

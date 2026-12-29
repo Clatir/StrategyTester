@@ -234,8 +234,8 @@ Trend mierzony innym wskaźnikiem to nadal ten sam zakład. Podobny pomysł nic 
 | **Potrójny ekran Eldera** | RSI w trendzie (6.3). |
 | **Williams %R, DeMarker, WaveTrend** | RSI i Stochastic: mierzą prawie to samo. |
 | **TTM Squeeze, Dual Thrust, „stretch” Crabela** | Wybicie po ściśnięciu (7.6). |
-| **80-20, Judas swing, Power of Three, CRT, breaker, odwrócona luka** | Wymiatanie, luka i blok (7.1–7.4). Część jest tam wariantem. |
-| **OTE** | Fibo (5.2). |
+| **80-20, Judas swing, Power of Three, CRT, breaker, odwrócona luka** | Wymiatanie, luka i blok (7.1–7.4). Część jest tam wariantem. Od 1.3.0 są też osobno (4.9). |
+| **OTE** | Fibo (5.2). Od 1.3.0 jest też osobno (4.9). |
 | **Luka otwarcia tygodnia (NWOG)** | Luka weekendowa (7.8). |
 | **Odchylenie w jednostkach zmienności (z-score), wyczerpany zakres dnia (ADR)** | Bollinger i dzień nietypowy (7.9, 7.7). |
 | **Pivoty** | Poziomy dnia. macro-dashboard, 10 rynków: gra na odbicie −0,144R netto (n 11 294). |
@@ -266,6 +266,35 @@ Trend mierzony innym wskaźnikiem to nadal ten sam zakład. Podobny pomysł nic 
 | **[Przełączanie na ostatnio najlepszą strategię](https://link.springer.com/content/pdf/10.1007/s11408-023-00433-2.pdf)** | Na 41 rynkach reguły najlepsze ostatnio były potem gorsze niż zwykłe trzymanie rynku. |
 | **[Wielkość pozycji zależna od zmienności](https://people.duke.edu/~charvey/Research/Published_Papers/P135_The_impact_of.pdf)** | Na walutach prawie nic nie zmienia, a SL w ATR i wynik w R już to robią. |
 | **Portfel kilku strategii** | Do rozważenia później. Wybór zestawu po wynikach byłby kolejną, bardzo dużą próbą. |
+
+### 4.9 Modele ICT dodane na prośbę właściciela (D24, wersja 1.3.0)
+
+Do badania te modele były za podobne do 7.1–7.4 i 5.2 (4.6). Do własnych testów brakowało im jednak konkretnych elementów: celu po drugiej stronie wymiecionego zakresu, otwarcia o północy, breakera po wymieceniu, CISD i zlecenia w głębokim cofnięciu zaraz po zmianie struktury. Reguły są w `docs/moduly/ict.md`. To szablony do sprawdzenia, a nie nowa runda badania (T56).
+
+**Skąd wybór.** Rzetelnego rankingu nie ma, więc 28.12.2026 zmierzyliśmy dwa zastępcze wskaźniki: polubienia skryptów TradingView z modelem w nazwie i wyświetlenia pięciu najchętniej oglądanych filmów na YouTube. Mierzą zainteresowanie, a nie skuteczność.
+
+| Model | Polubienia (skrypty) | Wyświetlenia | Gdzie w programie |
+|---|---|---|---|
+| Killzones | 171 036 (74) | 3,8 mln | godziny wejścia w każdej strategii |
+| Power of 3 (AMD) | 124 051 (73) | 1,9 mln | 12.3, wariant z zakresem Asia |
+| CRT | 112 500 (69) | 3,7 mln | 12.3 |
+| Inversion FVG | 79 316 (61) | 1,96 mln | 12.6 |
+| CISD | 77 571 (49) | 1,6 mln | 12.7 |
+| Breaker | 70 571 (67) | 2,3 mln | 12.5, wariant bez luki |
+| SMT | 59 480 (62) | 1,8 mln | 10.3, 10.4 |
+| OTE | 55 003 (53) | 2,0 mln | 12.4 |
+| Turtle Soup | 41 774 (32) | 0,7 mln | 7.5; wersja ICT: 12.9 |
+| Silver Bullet | 22 809 (51) | 3,8 mln | 12.1 |
+| Judas swing | 15 372 (14) | 1,4 mln | 12.2 |
+| Model 2022 | 14 021 (10) | 16,6 mln | 7.3, 9.4 |
+| Unicorn | 11 514 (18) | brak pomiaru | 12.5 |
+| One Shot One Kill | 7 226 (1) | 0,9 mln | 12.8 |
+
+**Czego nie dodaliśmy.** Market Maker Model: fazę cyklu widać dopiero po jej zakończeniu. NDOG: na kasowym forexie luka 17:00–18:00 to głównie szeroki spread. NWOG: najbliżej jest 7.8. Okna po 20 minut (Macros): za mało zleceń, a da się je ustawić w godzinach.
+
+**Co mówią cudze testy.** Przeważnie strata albo wynik bliski zera, prawie zawsze na innych rynkach niż forex. [Silver Bullet na czterech kontraktach, 2011–2026](https://www.tradingview.com/script/teL2dDvS-Silver-Bullet-GBB/): strata po kosztach w 92 z 92 kombinacji. [Pierwsza luka po 10:00, 34 rynki](https://traderssecondbrain.com/strategies/ict-silver-bullet-first-fvg-after-10am): na plusie dwa. [Judas i PO3 na złocie](https://www.mql5.com/en/blogs/post/778873): trafność 48,9–50,0%, bez podanego średniego wyniku w R.
+
+**Progi są nasze.** Źródła mówią „silny ruch” bez liczby. 1 × ATR, 0,15 × ATR i 24 świece wybraliśmy przed jakimkolwiek wynikiem, a sporne miejsca są wariantami.
 
 ## 5. Wnioski o testowaniu
 
@@ -631,6 +660,8 @@ Prac naukowych o tych układach nie znaleziono. Wszystko poniżej to praktycy.
 | [Luka otwarcia tygodnia (NWOG), LuxAlgo](https://www.luxalgo.com/library/concept/new-week-opening-gap.md) | fragment, praktyk |
 | [Miara silnej świecy, LuxAlgo](https://www.luxalgo.com/library/indicator/displacement.md) | fragment, praktyk |
 | [smart-money-concepts: kod wykrywania luk, bloków i swingów](https://github.com/joshyattridge/smart-money-concepts) | otwarte, praktyk |
+| Opisy modeli w [LuxAlgo Library](https://www.luxalgo.com/library/concept/silver-bullet/) i na [innercircletrader.net](https://innercircletrader.net/tutorials/ict-silver-bullet-strategy/): Silver Bullet, Judas swing, PO3, CRT, OTE, Unicorn, breaker, iFVG, CISD, One Shot One Kill | otwarte, sprzedawcy wskaźników i kursów |
+| [CRT 1AM i 5AM](https://www.tradingview.com/script/kXR0vkG2/), [CISD](https://www.tradingview.com/script/1SytPYEb/), [Unicorn](https://www.tradingview.com/script/9uGRHvXH/), skrypty TradingView | opis, praktyk |
 | [liquidity-sweep-freqtrade: kod wymiatania i OTE](https://github.com/yeboster/liquidity-sweep-freqtrade) | otwarte, praktyk |
 | [Euro Day, skrypt TradingView](https://www.tradingview.com/script/apaascNo-Euro-Day-Strategy) | fragment, praktyk |
 | [Streszczenie książki Daveya](https://www.financialwisdomtv.com/post/building-winning-algorithmic-trading-systems-kevin-davey-s-complete-framework-for-trading-success) | omówienie, praktyk |
