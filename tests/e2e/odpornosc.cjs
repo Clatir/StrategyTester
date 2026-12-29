@@ -243,7 +243,10 @@ async function ustawieniaTestu(strona, { adres, api }) {
   await strona.locator('#start').waitFor();
   warunek(await strona.isChecked('#para-AUDUSD') && !await strona.isChecked('#para-EURUSD') && await strona.inputValue('#spread-EURUSD') === '3,5' && await strona.isChecked(`[id="strategia-${S54}"]`),
     'wybór na „Test” przeżywa zmianę ekranu i odświeżenie');
-  warunek(JSON.stringify((await api('ustawienia')).test.odznaczone.sort()) === JSON.stringify(['EURAUD', 'EURGBP', 'EURUSD', 'USDCHF']), 'zapamiętane są pary odznaczone');
+  // the page has its own copy at once, and the program gets it up to a second later
+  const wProgramie = async () => (await api('ustawienia')).test?.odznaczone.sort().join();
+  for (let i = 0; i < 100 && await wProgramie() !== 'EURAUD,EURGBP,EURUSD,USDCHF'; i++) await new Promise((t) => setTimeout(t, 100));
+  warunek(await wProgramie() === 'EURAUD,EURGBP,EURUSD,USDCHF', 'zapamiętane są pary odznaczone');
   await strona.click('#koszty-domyslne');
   warunek(await strona.inputValue('#spread-EURUSD') === '1', '„Przywróć domyślne” działa');
 
