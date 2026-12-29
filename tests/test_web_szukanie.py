@@ -25,7 +25,7 @@ from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import Sejf, sejf_programu, skrot_definicji
 from tester.strategia import wczytaj
 from tester.szukanie.umowa import Konfiguracja, Os, Przesiew
-from tester.web import strategie, szukania, testy, wyniki
+from tester.web import start, strategie, szukania, testy, wyniki
 from tester.web.praca import Praca
 from tester.wersja import wersja_metody
 
@@ -1039,3 +1039,13 @@ def test_zadna_trasa_nie_otwiera_sejfu(k, szukanie, monkeypatch):
     prawdziwe = klient(praca=Praca(1))
     o = prawdziwe.post("/api/szukanie", json={"strategie": [dodaj_strategie(k, DRUGA)], "do": "2025-06-01"})
     assert o.status_code == 422
+
+
+def test_samosprawdzenie_da_sie_powtorzyc_i_nie_zostawia_strategii(k, szukanie):
+    """The installer check runs it twice in one folder of data: after the installation and after an update."""
+    tester.szukanie.zakresy.SZABLONY["wyjscia"] = Szablon("wyjscia", "SL i TP", "Opis.")
+    s = dodaj_strategie(k)
+    byly = {x["id"] for x in k.get("/api/strategie").json()}
+    for _ in range(2):
+        assert start._przeszukaj(k, s) > 1
+    assert {x["id"] for x in k.get("/api/strategie").json()} == byly

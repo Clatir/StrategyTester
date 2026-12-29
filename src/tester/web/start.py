@@ -313,7 +313,7 @@ def sprawdz(plik: Path | None) -> int:
             wykres = k.get(f"/api/wyniki/{stan['wynik']}/0/transakcje/0/wykres").json()
             assert len(wykres["swiece"]["t"]) > 20
             assert k.get("/api/nowosci").json()["tekst"], "brak CHANGELOG.md w paczce"
-            konfiguracji = _przeszukaj(k, d)
+            konfiguracji = _przeszukaj(k, s["id"])
             wynik |= {"wynik": "OK", "transakcje": x["n"], "sekundy": stan["sekundy"], "dane": w["dane"]}
             wynik["konfiguracji"] = konfiguracji
     except Exception as e:
@@ -329,13 +329,10 @@ def sprawdz(plik: Path | None) -> int:
     return 0 if wynik["wynik"] == "OK" else 1
 
 
-def _przeszukaj(k: httpx.Client, d: dict) -> int:
-    """A small search: its worker processes start differently in a built program than from the sources."""
-    s = (
-        k.post("/api/strategie", json={"definicja": {**d, "nazwa": "Samosprawdzenie", "warianty": []}})
-        .raise_for_status()
-        .json()["id"]
-    )
+def _przeszukaj(k: httpx.Client, s: str) -> int:
+    """A small search: its worker processes start differently in a built program than from the sources.
+
+    `s`: a strategy that is already there. One saved for this check would stay in the list of the user."""
     z = {
         "strategie": [s],
         "szablon": "wyjscia",
