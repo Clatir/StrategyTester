@@ -156,18 +156,157 @@ async function graniceSlTp(strona, { adres, api }) {
   await strona.click('#zapisz-nowa');
   await strona.locator(`[data-droga="warianty.${nr}"] .blad-pola`, { hasText: '„najmniej” nie może być większe' }).waitFor();
   await strona.fill(`#war-${nr}-0-min`, '');
+  await strona.fill('#tp-min', '40');
+  await opis('TP jest zawsze dokładnie 40 pipsów od wejścia.');
   await strona.fill('#nazwa', 'RSI z granicami');
   await strona.click('#zapisz-nowa');
   await strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
   const moja = (await api('strategie')).find((s) => s.definicja?.nazwa === 'RSI z granicami').definicja;
-  warunek(isDeepStrictEqual([moja.sl, moja.tp, moja.warianty.at(-1)], [{ typ: 'sygnal', min: 10, max: 25, poza: 'pomin' }, { typ: 'r', razy: 2, max: 40 }, { sl: { typ: 'sygnal', max: 25, poza: 'pomin' } }]), 'granice są w zapisanej strategii i w wariancie');
+  warunek(isDeepStrictEqual([moja.sl, moja.tp, moja.warianty.at(-1)], [{ typ: 'sygnal', min: 10, max: 25, poza: 'pomin' }, { typ: 'r', razy: 2, min: 40, max: 40 }, { sl: { typ: 'sygnal', max: 25, poza: 'pomin' } }]), 'granice są w zapisanej strategii i w wariancie');
   const id = (await api('strategie')).find((s) => s.definicja?.nazwa === 'RSI z granicami').id;
   await strona.goto(`${adres}/#/test/${id}`);
   await strona.locator('#start:enabled').waitFor();
   await ustawKrotkiTest(strona, ['EURUSD', 'AUDUSD']);
   await przetestuj(strona);
   const zalozenia = await strona.textContent('.zalozenia');
-  warunek(/Granice SL\s*od 10 do 25 pipsów, poza nimi bez transakcji/.test(zalozenia) && /Granice TP\s*do 40 pipsów, poza nimi przesuwany do granicy/.test(zalozenia), 'założenia wyniku podają granice SL i TP');
+  warunek(/Granice SL\s*od 10 do 25 pipsów, poza nimi bez transakcji/.test(zalozenia) && /Granice TP\s*dokładnie 40 pipsów(?!,)/.test(zalozenia), 'założenia wyniku podają granice SL i TP');
+}
+
+/** What happens to an open position: three rows switched on, undone, kept in the file and in a variant, and seen in the result. */
+async function zarzadzaniePozycja(strona, { adres, api }) {
+  const Z = '#zarzadzanie';
+  const pelne = { czesc: { po: 1, procent: 50 }, na_zero: { po: 1, zapas: 1 }, kroczacy: { typ: 'r', razy: 1.5 } };
+  const opis = (tekst) => strona.locator('.opis-calosci', { hasText: tekst }).waitFor();
+  const zapisane = () => strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
+  const moja = async () => (await api('strategie')).find((s) => s.definicja?.nazwa === 'Średnie z zarządzaniem');
+  await strona.goto(`${adres}/#/strategie/5.4-przeciecie-srednich`);
+  const pole = strona.locator('fieldset[data-droga="zarzadzanie"]');
+  await pole.waitFor();
+  warunek(await pole.locator('input:checked').count() === 0 && await strona.inputValue(`${Z}-kroczacy`) === 'nie' && await pole.locator('input.liczba').count() === 0, 'zarządzanie pozycją jest wyłączone i nie pokazuje liczb');
+
+  // the keyboard alone, and the focus stays where the hands are
+  await strona.focus(`${Z}-czesc`);
+  await strona.keyboard.press('Space');
+  await opis('Po zysku 1 × ryzyko zamykam 50% pozycji, a reszta gra dalej.');
+  warunek(await fokusNa(strona) === 'zarzadzanie-czesc', 'po włączeniu fokus zostaje na polu wyboru');
+  await strona.keyboard.press('Tab');
+  warunek(await fokusNa(strona) === 'zarzadzanie-czesc-procent' && await pole.getByLabel('Zamykana część w procentach').inputValue() === '50', 'liczby są zaraz za polem wyboru i mają nazwy');
+  await strona.focus(`${Z}-czesc`);
+  await strona.keyboard.press('Space');
+  warunek(await strona.textContent('#stan-zapisu') === 'Zapisane', 'włączenie i wyłączenie nie zostawia zmiany');
+  await strona.check(`${Z}-czesc`);
+  await strona.check(`${Z}-na_zero`);
+  await opis('Po zysku 1 × ryzyko przesuwam SL na cenę wejścia z zapasem 1 pipsa.');
+  await strona.selectOption(`${Z}-kroczacy`, 'swing');
+  await opis('SL przesuwam za każdy nowy swing z 5 świec H1');
+  await strona.selectOption(`${Z}-kroczacy`, 'r');
+  await strona.fill(`${Z}-kroczacy-razy`, '1,5');
+  await opis('Gdy zysk dojdzie do 1,5 × ryzyko, SL podąża za ceną');
+  await strona.uncheck(`${Z}-na_zero`);
+  await strona.click('#cofnij');
+  warunek(await strona.isChecked(`${Z}-na_zero`) && await strona.inputValue(`${Z}-na_zero-zapas`) === '1' && await strona.inputValue(`${Z}-kroczacy-razy`) === '1,5', '„Cofnij” oddaje wyłączoną część z jej liczbami');
+
+  // a number out of range is named by the page, rules that cannot meet by the program
+  await strona.fill('#nazwa', 'Średnie z zarządzaniem');
+  await strona.fill(`${Z}-czesc-procent`, '95');
+  await strona.click('#zapisz-nowa');
+  await strona.locator(`[data-droga="zarzadzanie.czesc"] .blad-pola`, { hasText: 'Wpisz liczbę od 10 do 90.' }).waitFor();
+  warunek(await fokusNa(strona) === 'zarzadzanie-czesc-procent', 'zła liczba dostaje fokus i powód przy sobie');
+  await strona.fill(`${Z}-czesc-procent`, '50');
+  await strona.selectOption('#tp-typ', 'r');
+  await strona.fill('#tp-razy', '1,5');
+  await strona.click('#zapisz-nowa');
+  await pole.locator('.blad-pola', { hasText: 'a TP jest na 1,5 × ryzyko' }).waitFor();
+  await zrzut(strona, 'pozycja-blad', true);
+  await strona.fill('#tp-razy', '3');
+  warunek(await pole.locator('.blad-pola').count() === 0, 'powód programu znika po poprawce');
+
+  // the same three rows in a variant; the whole field changes at once
+  await strona.click('#dodaj-wariant');
+  const nr = await strona.locator('.wariant').count() - 1;
+  await strona.selectOption(`#war-${nr}-0-co`, 'zarzadzanie');
+  const opisWariantu = (tekst) => strona.locator(`[data-opis-wariantu="${nr}"]`, { hasText: tekst }).waitFor();
+  warunek(await strona.isChecked(`#war-${nr}-0-czesc`) && await strona.inputValue(`#war-${nr}-0-kroczacy-razy`) === '1,5', 'wariant zaczyna od tego, co ma strategia');
+  await strona.uncheck(`#war-${nr}-0-czesc`);
+  await strona.fill(`#war-${nr}-0-na_zero-zapas`, '0');
+  await opisWariantu('SL na cenę wejścia po 1 R, SL');
+  await zrzut(strona, 'pozycja-edytor', true);
+  for (const [width, colorScheme] of [[390, 'light'], [390, 'dark'], [800, 'dark']]) {
+    await strona.setViewportSize({ width, height: 844 });
+    await strona.emulateMedia({ colorScheme });
+    const poza = await strona.locator('fieldset[data-droga="zarzadzanie"] *, .wariant:last-of-type *').evaluateAll((x) => x.filter((y) => y.getBoundingClientRect().right > document.documentElement.clientWidth).map((y) => y.id || y.tagName));
+    warunek(!poza.length, `zarządzanie pozycją mieści się w oknie ${width}${poza.length ? `: ${poza}` : ''}`);
+    await pole.scrollIntoViewIfNeeded();
+    await zrzut(strona, `pozycja-edytor-${width}-${colorScheme}`);
+  }
+  await strona.setViewportSize({ width: 1366, height: 768 });
+  await strona.emulateMedia({ colorScheme: 'light' });
+  await strona.uncheck(`#war-${nr}-0-na_zero`);
+  await strona.selectOption(`#war-${nr}-0-kroczacy`, 'nie');
+  await opisWariantu('bez zarządzania pozycją');
+  await strona.click('#zapisz-nowa');
+  await zapisane();
+  let { id, definicja } = await moja();
+  warunek(isDeepStrictEqual([definicja.zarzadzanie, definicja.warianty.at(-1)], [pelne, { zarzadzanie: null }]), 'zarządzanie jest w zapisanej strategii i w wariancie');
+  await strona.goto(`${adres}/#/strategie/5.3-rsi-na-wsparciu`);
+  await strona.goto(`${adres}/#/strategie/${id}`);
+  await strona.locator(`${Z}-czesc:checked`).waitFor();
+  warunek(await strona.textContent('#stan-zapisu') === 'Zapisane' && !await strona.isChecked(`#war-${nr}-0-na_zero`), 'otwarta ponownie pokazuje to samo i nie jest zmieniona');
+  await strona.fill('#uzasadnienie', 'Inne zdanie.');
+  await strona.keyboard.press('Control+s');
+  await zapisane();
+  warunek(isDeepStrictEqual((await moja()).definicja, { ...definicja, uzasadnienie: 'Inne zdanie.' }), 'zapis innej zmiany nie gubi zarządzania');
+
+  await strona.goto(`${adres}/#/test/${id}`);
+  await strona.locator('#start:enabled').waitFor();
+  await ustawKrotkiTest(strona, ['EURUSD', 'AUDUSD']);
+  await przetestuj(strona);
+  await strona.locator('.wirtualna tbody td button').first().waitFor();
+  warunek(/Zarządzanie pozycją\s*zamknięcie 50% po zysku 1 × ryzyko\s*SL na cenę wejścia po zysku 1 × ryzyko z zapasem 1 pipsa\s*SL podąża za ceną w odległości 1,5 × ryzyko/.test(await strona.locator('.zalozenia').innerText()), 'założenia wyniku podają zarządzanie pozycją');
+  warunek((await strona.locator('.miary').first().innerText()).includes('Transakcje zamknięte na cenie wejścia z zapasem też liczą się tu jako plus.'), 'trafność mówi, skąd są dodatkowe plusy');
+  await zrzut(strona, 'pozycja-wynik', true);
+  const wynik = strona.url().split('#')[1];
+  const dane = `wyniki/${wynik.split('/')[2]}/0/transakcje`;
+  const t = await api(dane);
+  const zCzescia = t.r.findIndex((_, i) => t.czesc_t[i] && t.powod[i] === 'SL na cenie wejścia');
+  warunek(zCzescia >= 0, 'jest transakcja z zamkniętą częścią i SL na cenie wejścia');
+  const csv = await (await fetch(`${adres}/api/${dane}.csv`)).text();
+  warunek(/Część zamknięta \(NY\);Cena części/.test(csv), 'CSV ma kolumny zamkniętej części');
+
+  await strona.locator('.wirtualna').evaluate((x, i) => { x.scrollTop = i * 30; }, zCzescia);
+  await strona.getByRole('button', { name: `Pokaż wykres transakcji ${zCzescia + 1}`, exact: true }).click();
+  const okno = strona.locator('dialog');
+  await okno.locator('svg [data-czesc]').waitFor();
+  warunek(await okno.locator('svg text', { hasText: /^część 50%$/ }).count() === 1 && await okno.locator('.legenda', { hasText: 'przesuwany SL (schodki)' }).count() === 1, 'wykres ma znacznik zamkniętej części i schodki SL');
+  warunek((await okno.innerText()).includes('Część pozycji zamknięta wcześniej:'), 'zamknięta część jest też w tekście nad wykresem');
+  const x = await api(`${dane}/${zCzescia}/wykres`);
+  const poziom = x.kroczacy.at(-1)[1];
+  warunek(x.kroczacy[0][1] === Math.round(t.sl[zCzescia] * 1e6) / 1e6 && Math.abs(poziom - t.wejscie[zCzescia]) < 1.5 * x.pip, 'schodki zaczynają się na pierwszym SL i kończą przy cenie wejścia');
+  await zrzut(strona, 'pozycja-transakcja');
+  await strona.keyboard.press('Escape');
+
+  // the rules on the list are other now, so the editor gets them from the result
+  await strona.goto(`${adres}/#/strategie/${id}`);
+  await strona.uncheck(`${Z}-czesc`);
+  await strona.keyboard.press('Control+s');
+  await zapisane();
+  // which variant trades depends on the prices, so the result gets one here instead of a longer test
+  const adresWyniku = (u) => u.pathname === `/api/wyniki/${wynik.split('/')[2]}`;
+  await strona.route(adresWyniku, async (x) => {
+    const odpowiedz = await x.fetch();
+    const w = await odpowiedz.json();
+    const [podstawa] = w.strategie[0].warianty;
+    const { zarzadzanie, ...bez } = podstawa.definicja;
+    w.strategie[0].warianty.push({ ...podstawa, opis: 'bez zarządzania pozycją', definicja: bez });
+    await x.fulfill({ response: odpowiedz, json: w });
+  });
+  await strona.goto(`${adres}/#${wynik}`);
+  await strona.click('#do-edytora');
+  await gotowe(strona, '**/#/strategie/nowa');
+  warunek(await strona.isChecked(`${Z}-czesc`) && await strona.inputValue(`${Z}-kroczacy-razy`) === '1,5', 'zasady z wyniku wracają do edytora razem z zarządzaniem');
+  warunek(await strona.inputValue('#war-0-0-co') === 'zarzadzanie' && !await strona.isChecked('#war-0-0-na_zero'), 'wariant z wyniku też');
+  await strona.unroute(adresWyniku);
+  await strona.click('#odrzuc');
 }
 
 /** One pair is traded and another one is read: the test, the versions that played and the chart. */
@@ -209,6 +348,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   await porownaniePar(strona, serwer);
   await dniWejscia(strona, serwer);
   await graniceSlTp(strona, serwer);
+  await zarzadzaniePozycja(strona, serwer);
   const id = await zbudujStrategie(strona, serwer);
   await strona.click('#przetestuj');
   await gotowe(strona, `**/#/test/${id}`);

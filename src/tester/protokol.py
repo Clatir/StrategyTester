@@ -259,9 +259,13 @@ def csv(transakcje: list[dict], kropka: Callable[[float], str] = "{:.5f}".format
         "powod": "Powód wyjścia", "r": "Wynik w R", "koszt_spread": "Spread w R", "koszt_poslizg": "Poślizg w R",
         "koszt_swap": "Swap w R",
     }  # fmt: skip
+    if any(t.get("czesc_t") for t in transakcje):  # most strategies close the whole position at once
+        i = list(kolumny).index("wyjscie_t")
+        czesc = {"czesc_t": "Część zamknięta (NY)", "czesc": "Cena części"}
+        kolumny = dict([*list(kolumny.items())[:i], *czesc.items(), *list(kolumny.items())[i:]])
 
     def pole(k: str, x: object) -> str:
-        if x is None or (k == "wyjscie1_t" and not x):
+        if x is None or (k in ("wyjscie1_t", "czesc_t") and not x):
             return ""
         if k == "kier":
             return "long" if x == 1 else "short"

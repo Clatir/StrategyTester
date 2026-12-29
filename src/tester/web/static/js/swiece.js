@@ -27,6 +27,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni
   kontener.append(obraz);
   const d = dymek(kontener);
   const kroczacy = dane.kroczacy || [];
+  const { czesc } = dane; // the part of the position closed on the way
 
   // Candles are spaced evenly, so weekends take no room. A moment maps to the candle that covers it.
   const swieca = (t) => {
@@ -54,6 +55,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni
 
   const wejscie = swieca(tr.wejscie_t);
   const wyjscie = swieca(tr.wyjscie_t);
+  const napisCzesci = czesc && `część${czesc.procent ? ` ${liczba(czesc.procent)}%` : ''}`;
   if (!Number.isFinite(widok.lewo)) { widok.lewo = -wejscie; widok.prawo = n - wejscie; }
 
   // Entry hours and days of the strategy and the range of the day before the entry: background, on request.
@@ -111,7 +113,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni
     min -= zapas; maks += zapas;
     const y = (v) => G + H - ((v - min) / (maks - min)) * H;
     const przyciecie = nowyId('pole');
-    const obrazek = svg('svg', { height: wys, viewBox: `0 0 ${W} ${wys}`, role: 'img', 'aria-label': `Świece ${dane.interwal} pary ${tr.para} z zaznaczoną formacją, wejściem, SL, celami i wyjściem.` },
+    const obrazek = svg('svg', { height: wys, viewBox: `0 0 ${W} ${wys}`, role: 'img', 'aria-label': `Świece ${dane.interwal} pary ${tr.para} z zaznaczoną formacją, wejściem, SL, celami${czesc ? ', zamkniętą częścią' : ''} i wyjściem.` },
       svg('clipPath', { id: przyciecie }, svg('rect', { x: L, y: 0, width: ilePola, height: G + H })));
     const pole = svg('g', { 'clip-path': `url(#${przyciecie})` });
 
@@ -216,10 +218,20 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni
     poziom(tr.tp2, 'TP2', 'var(--seria3)', true);
     poziom(tr.wejscie, 'Wejście', 'var(--tekst)', false);
     if (widac(wejscie)) pole.append(svg('path', { d: `M${x(wejscie) - 9},${y(tr.wejscie) + (tr.kier > 0 ? 11 : -11)}l6,${tr.kier > 0 ? -10 : 10}l6,${tr.kier > 0 ? 10 : -10}Z`, fill: 'var(--tekst)', stroke: 'var(--panel)' }));
+    let podWyjsciem = false;
+    if (czesc && widac(swieca(czesc.t))) {
+      const cx = x(swieca(czesc.t)), cy = y(czesc.cena), wx = x(wyjscie), wy = y(tr.wyjscie);
+      // both labels fit when the higher price has its own above and the lower one below
+      const obok = Math.abs(cx - wx) < 70 && Math.abs(cy - wy) < 26;
+      const nad = obok ? cy <= wy : tr.kier > 0;
+      podWyjsciem = obok && nad;
+      pole.append(svg('path', { d: `M${cx},${cy - 7}l7,7l-7,7l-7,-7Z`, fill: 'var(--panel)', stroke: 'var(--tekst)', 'stroke-width': 2.5, 'data-czesc': czesc.cena }),
+        svg('text', { x: podpis(cx, napisCzesci), y: cy + (nad ? -12 : 21), 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, napisCzesci));
+    }
     if (widac(wyjscie)) {
       const wx = x(wyjscie), wy = y(tr.wyjscie);
       pole.append(svg('path', { d: `M${wx - 6},${wy - 6}l12,12M${wx + 6},${wy - 6}l-12,12`, stroke: 'var(--tekst)', 'stroke-width': 3, fill: 'none' }),
-        svg('text', { x: podpis(wx, 'wyjście'), y: wy - 11, 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, 'wyjście'));
+        svg('text', { x: podpis(wx, 'wyjście'), y: wy + (podWyjsciem ? 21 : -11), 'text-anchor': 'middle', class: 'wazny', style: OBWODKA }, 'wyjście'));
     }
     obrazek.append(pole);
     // level names must not sit on each other
@@ -300,8 +312,9 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni
   kontener.append(legenda([
     { nazwa: 'sygnał (punkty i strefa)', kolor: 'var(--seria1)' },
     tr.warunki.some((w) => w.rola === 'potwierdzenie') && { nazwa: 'potwierdzenie (linia przerywana)', kolor: 'var(--tekst)' },
-    { nazwa: kroczacy.length ? 'SL (przerywana) i SL kroczący (schodki)' : 'SL', kolor: 'var(--seria2)' },
+    { nazwa: kroczacy.length ? 'SL (przerywana) i przesuwany SL (schodki)' : 'SL', kolor: 'var(--seria2)' },
     jest(tr.tp1) && { nazwa: 'TP', kolor: 'var(--seria3)' },
+    czesc && { nazwa: `zamknięta ${napisCzesci} pozycji (romb)`, kolor: 'var(--tekst)' },
     czyPora && { nazwa: 'pora wejścia', kolor: 'var(--zaznaczenie)', pole: true },
   ].filter(Boolean)), el('p', { class: 'maly cichy' }, 'Świeca pusta: zamknięcie nad otwarciem. Pełna: pod otwarciem. Pionowe kreski pokazują, od kiedy program znał każdy warunek; wejście następuje dopiero po ostatniej z nich.'),
   el('ul', { class: 'maly' }, tr.warunki.map((w) => el('li', {}, `${ROLE[w.rola]} ${w.interwal}: ${w.nazwa}${w.rodzaj ? ` (${w.rodzaj})` : ''}, znany ${czasNY(w.znane)} NY`,

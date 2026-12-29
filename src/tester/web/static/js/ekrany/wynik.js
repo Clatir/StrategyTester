@@ -372,9 +372,22 @@ function okna(s) {
   ];
 }
 
-const granicePoziomu = ({ min, max, poza } = {}) => (min || max
-  ? `${[min && `od ${liczba(min, 0, 2)}`, max && `do ${liczba(max, 0, 2)}`].filter(Boolean).join(' ')} pipsów, ${poza === 'pomin' ? 'poza nimi bez transakcji' : 'poza nimi przesuwany do granicy'}`
-  : 'brak');
+function granicePoziomu({ min, max, poza } = {}) {
+  if (!min && !max) return 'brak';
+  const pomin = poza === 'pomin';
+  if (min === max) return `dokładnie ${liczba(min, 0, 2)} ${min % 1 ? 'pipsa' : odmien(min, 'pips', 'pipsy', 'pipsów')}${pomin ? ', przy innej odległości bez transakcji' : ''}`;
+  return `${[min && `od ${liczba(min, 0, 2)}`, max && `do ${liczba(max, 0, 2)}`].filter(Boolean).join(' ')} pipsów, ${pomin ? 'poza nimi bez transakcji' : 'poza nimi przesuwany do granicy'}`;
+}
+
+function zarzadzaniePozycja(z) {
+  const po = (x) => `po zysku ${liczba(x, 0, 2)} × ryzyko`;
+  const w = [
+    z?.czesc && `zamknięcie ${liczba(z.czesc.procent)}% ${po(z.czesc.po)}`,
+    z?.na_zero && `SL na cenę wejścia ${po(z.na_zero.po)} ${z.na_zero.zapas ? `z zapasem ${liczba(z.na_zero.zapas, 0, 2)} ${z.na_zero.zapas === 1 || z.na_zero.zapas % 1 ? 'pipsa' : 'pipsów'}` : 'bez zapasu'}`,
+    z?.kroczacy && (z.kroczacy.typ === 'swing' ? 'SL za ostatnim swingiem' : `SL podąża za ceną w odległości ${liczba(z.kroczacy.razy, 0, 2)} × ryzyko`),
+  ].filter(Boolean);
+  return w.length ? w.map((x) => el('div', {}, x)) : 'brak';
+}
 
 function koniecPozycji(t) {
   if (!t) return 'najpóźniej piątek 16:00 NY';
@@ -402,6 +415,7 @@ function zalozenia(w, s) {
       poz('Dni wejścia (NY)', s.definicja.dni ? DNI_WEJSCIA.filter(([kod]) => s.definicja.dni.includes(kod)).map(([, n]) => n.toLowerCase()).join(', ') : 'wszystkie'),
       poz('Granice SL', granicePoziomu(s.definicja.sl)),
       poz('Granice TP', granicePoziomu(s.definicja.tp)),
+      poz('Zarządzanie pozycją', zarzadzaniePozycja(s.definicja.zarzadzanie)),
       poz('Koniec pozycji', koniecPozycji(s.definicja.trzymanie)),
       poz('Policzono', `${chwila(w.kiedy)}, ziarno ${w.ziarno}, wersja zasad ${w.kod}`)),
     el('p', { class: 'maly cichy' }, 'Koszty to założenia, a nie dane brokera. Wynik z przeszłości niczego nie obiecuje.'));
@@ -426,6 +440,7 @@ function zmianyWariantu(baza, w) {
   for (const k of ['godziny', 'sl', 'tp']) if (slad(w[k]) !== slad(baza[k])) z[k] = w[k];
   if (slad(w.dni) !== slad(baza.dni)) z.dni = w.dni || [];
   if (slad(w.trzymanie) !== slad(baza.trzymanie)) z.trzymanie = w.trzymanie || null;
+  if (slad(w.zarzadzanie) !== slad(baza.zarzadzanie)) z.zarzadzanie = w.zarzadzanie || null;
   return z;
 }
 

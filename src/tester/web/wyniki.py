@@ -236,10 +236,12 @@ class _Moze:
 
 _LICZBA = (int, float)
 _ALBO_NIC = (int, float, type(None))
+_CZESC = ("czesc_t", "czesc", "limitem")  # only in strategies that manage the open position
 _TRANSAKCJA = {
     "para": str, "kier": int, "sygnal_t": int, "wejscie_t": int, "wejscie": _LICZBA, "sl": _LICZBA, "tp1": _ALBO_NIC, "tp2": _ALBO_NIC,
     "wyjscie1_t": int, "wyjscie_t": int, "wyjscie": _LICZBA, "powod": str, "r": _LICZBA, "koszt_spread": _LICZBA, "koszt_poslizg": _LICZBA,
     "koszt_swap": _LICZBA, "wariant": int,
+    "czesc_t": _Moze(int), "czesc": _Moze(_ALBO_NIC), "limitem": _Moze(int),
     "warunki": [{"rola": str, "klocek": str, "interwal": str, "znane": int, "punkty": [list]}],
 }  # fmt: skip
 _STRATEGIA = {
@@ -306,6 +308,12 @@ def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
     for s in w["strategie"]:
         if len(s["transakcje"]) != s["n"]:
             raise ZlyWynik(f"{nie} Lista transakcji strategii „{s['nazwa']}” jest ucięta.")
+        # The screens take the columns from the first trade, and the chart needs them to follow the stop.
+        kolumny = {tuple(k in t for k in _CZESC) for t in s["transakcje"]}
+        if len(kolumny) > 1 or (
+            any(v["definicja"].get("zarzadzanie") for v in s["warianty"]) and kolumny - {(True,) * 3}
+        ):
+            raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” nie w każdej transakcji podaje zamknięte części.")
         for t in s["transakcje"]:
             if (
                 t["para"] not in SPREADY

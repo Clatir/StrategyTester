@@ -1,4 +1,4 @@
-"""Candles around one trade, with the trailing stop the engine really used."""
+"""Candles around one trade, with every level of the stop the engine really used."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from ..dane.dostep import wczytaj as wczytaj_m1
 from ..dane.magazyn import BrakDanych, Magazyn
 from ..obok import z_obok
 from ..sejf import SEJF_OD
-from ..silnik import Wyjscia
-from ..strategia import Rynek, wczytaj, zbuduj
+from ..silnik import Koszty, Tasma, Wyjscia, slad_sl
+from ..strategia import Rynek, Strategia, wczytaj, zbuduj
 from ..swiece import INTERWALY, DaneM1, Swiece, zloz
 from . import testy
 
@@ -96,10 +96,48 @@ def _przesuniety(x: dict, interwal: str, przed: int, po: int, probny: bool) -> S
 
 
 @lru_cache(32)
-def _wyjscia(definicja: str, para: str, od: int, do: int, probny: bool) -> Wyjscia:
+def _z_planu(
+    definicja: str, para: str, od: int, do: int, probny: bool
+) -> tuple[Wyjscia, Wyjscia | None, bool]:
+    """Levels that move the stop during a trade, and whether orders of this strategy move it to the entry after TP1."""
     d = json.loads(definicja)
     m1 = z_obok(testy.zrodlo(od, do, probny=probny), [d])(para).do(do)
-    return zbuduj(wczytaj(d), Rynek(m1)).wyjscia
+    p = zbuduj(wczytaj(d), Rynek(m1))
+    return p.wyjscia, p.za_swingiem, bool(p.zlecenia.na_zero.any())
+
+
+def _klocek_prowadzi_sl(s: Strategia) -> bool:
+    """Most strategies have no trailing block, and finding out from the plan takes seconds."""
+    z_sygnalu = s.sygnal.klocek.wyjscia and s.tp["typ"] == "sygnal"
+    return bool(z_sygnalu) or s.sl["typ"] not in ("sygnal", "atr")
+
+
+def _przesuwany(w: dict, s: dict, x: dict, probny: bool) -> list[list]:
+    """The stop of a strategy that manages the open position: the engine itself follows this one trade again."""
+    d = s["warianty"][x["wariant"]]["definicja"]
+    strategia = wczytaj(d)
+    wyjscia, za_swingiem, na_zero = None, None, False
+    # The plan needs all the candles of the test, a stop that depends on the price alone only those of the trade.
+    po_tp1 = strategia.tp["typ"] == "sygnal" and x["wyjscie1_t"]
+    if (
+        strategia.zarzadzanie.get("kroczacy", {}).get("typ") == "swing"
+        or po_tp1
+        or _klocek_prowadzi_sl(strategia)
+    ):
+        wyjscia, za_swingiem, na_zero = _z_planu(
+            json.dumps(d, sort_keys=True), x["para"], w["zakres"]["od"], w["zakres"]["do"], probny
+        )
+    m1 = _m1(x["para"], x["wejscie_t"], x["wyjscie_t"] + 60, probny)
+    ile = slice(*np.searchsorted(m1.t, [x["wejscie_t"], x["wyjscie_t"] + 60]))
+    m1 = replace(
+        m1, **{k: getattr(m1, k)[ile] for k in ("t", *"ohlc", "zakaz")}, obok=(), makro=None, skrot=None
+    )
+    lista = slad_sl(
+        Tasma.z(m1), x, Koszty(**w["koszty"]), wyjscia, strategia.silnikowe, za_swingiem, na_zero=na_zero
+    )
+    # A block can hold the stop closer than the first SL from the start, and then its only level matters too.
+    lista = [[t, round(c, 6)] for t, c in lista]
+    return lista if len(lista) > 1 or lista[0][1] != round(x["sl"], 6) else []
 
 
 def _kroczacy(w: dict, s: dict, x: dict, probny: bool) -> list[list]:
@@ -109,11 +147,9 @@ def _kroczacy(w: dict, s: dict, x: dict, probny: bool) -> list[list]:
     trailing level is worse than the first SL, the engine keeps the first one, and so does this list.
     """
     d = s["warianty"][x["wariant"]]["definicja"]
-    strategia = wczytaj(d)
-    z_sygnalu = strategia.sygnal.klocek.wyjscia and strategia.tp["typ"] == "sygnal"
-    if strategia.sl["typ"] in ("sygnal", "atr") and not z_sygnalu:
-        return []  # most strategies have none, and finding out from the plan takes seconds
-    wy = _wyjscia(json.dumps(d, sort_keys=True), x["para"], w["zakres"]["od"], w["zakres"]["do"], probny)
+    if not _klocek_prowadzi_sl(wczytaj(d)):
+        return []
+    wy, *_ = _z_planu(json.dumps(d, sort_keys=True), x["para"], w["zakres"]["od"], w["zakres"]["do"], probny)
     k, sl = x["kier"], x["sl"]
     poziomy = wy.sl_long if k > 0 else wy.sl_short
     if not np.isfinite(poziomy).any():
@@ -145,11 +181,19 @@ def wykres(
             if ile is not None and not 0 <= ile <= MAKS_SWIEC:
                 raise ZlyWykres(f"Liczba świec musi być od 0 do {MAKS_SWIEC}.", nazwa)
         sw = _przesuniety(x, interwal, przed or 0, po or 0, probny)
+    zarzadzanie = s["warianty"][x["wariant"]]["definicja"].get("zarzadzanie") or {}
     try:
-        kroczacy = _kroczacy(w, s, x, probny)
+        kroczacy = (_przesuwany if zarzadzanie else _kroczacy)(w, s, x, probny)
     except BrakDanych:  # the chart itself needs fewer candles than the whole test
         kroczacy = []
+    czesc = None
+    if x.get("czesc_t"):
+        czesc = {
+            "t": x["czesc_t"],
+            "cena": x["czesc"],
+            "procent": zarzadzanie.get("czesc", {}).get("procent"),
+        }
     return {
-        "transakcja": x, "interwal": interwal, "pip": sw.pip, "kroczacy": kroczacy, "strefa_pl": (czas.lokalny(sw.t, "Europe/Warsaw") - czas.lokalny(sw.t)).tolist(),
+        "transakcja": x, "interwal": interwal, "pip": sw.pip, "kroczacy": kroczacy, "czesc": czesc, "strefa_pl": (czas.lokalny(sw.t, "Europe/Warsaw") - czas.lokalny(sw.t)).tolist(),
         "swiece": {"t": sw.t.tolist(), "znane": sw.znane.tolist(), **{k: getattr(sw, k).round(6).tolist() for k in "ohlc"}},
     }  # fmt: skip

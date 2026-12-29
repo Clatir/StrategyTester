@@ -226,7 +226,8 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, dni, naFilt
       nast.disabled = aktywny === widoczne.length - 1;
       blad.textContent = '';
       koniecHistorii = false;
-      wymien(tytul, el('strong', {}, opisTransakcji(i)), ` (${liczba(aktywny + 1)} z ${liczba(widoczne.length)} na liście). Wejście ${czasNY(t.wejscie_t[i])}, wyjście ${czasNY(t.wyjscie_t[i])} NY, powód: ${t.powod[i]}.`);
+      wymien(tytul, el('strong', {}, opisTransakcji(i)), ` (${liczba(aktywny + 1)} z ${liczba(widoczne.length)} na liście). Wejście ${czasNY(t.wejscie_t[i])}, wyjście ${czasNY(t.wyjscie_t[i])} NY, powód: ${t.powod[i]}.`,
+        t.czesc_t?.[i] ? ` Część pozycji zamknięta wcześniej: ${czasNY(t.czesc_t[i])} NY, cena ${cena(t.czesc[i], pipDla(t.para[i]))}.` : null);
       if (!obraz.firstChild) wymien(obraz, laduje('świece'));
       try {
         const x = await pobierz(adresWykresu(i));

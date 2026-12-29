@@ -4,11 +4,14 @@ import json
 import shutil
 
 import pytest
-from program import klient, maly_wynik, ustaw_foldery
+from program import PROSTA, klient, maly_wynik, ustaw_foldery
 
 from tester import pliki, sciezki
+from tester.czas import z_ny
 from tester.sejf import skrot_definicji
-from tester.web import wyniki
+from tester.silnik import Koszty, Tasma, symuluj
+from tester.strategia import Rynek, wczytaj, zbuduj
+from tester.web import testy, wykres, wyniki
 
 DANE = "syntetyczne"
 
@@ -187,3 +190,137 @@ def test_wczytany_wynik_z_notatnika_nie_dubluje_sie(k):
     id_ = k.post("/api/wyniki/plik", content=tresc).json()["id"]
     assert k.post("/api/wyniki/plik", content=tresc).json()["id"] == id_
     assert k.get(f"/api/wyniki/{id_}/0/transakcje").json()["r"] == [2.0] * 120
+
+
+# --- the management of the position
+
+
+CZESC = {"czesc_t": 1325462400 + 9000, "czesc": 1.11, "limitem": 0}
+BEZ_CZESCI = {"czesc_t": 0, "czesc": None, "limitem": 1}
+
+
+def _z_czescia(w):
+    """Three columns of the part closed on the way: in the first trade there was one, in the rest none."""
+    for i, t in enumerate(w["strategie"][0]["transakcje"]):
+        t.update(BEZ_CZESCI if i else CZESC)
+    return w
+
+
+def test_wynik_z_zamknieta_czescia_otwiera_sie_z_pliku_i_ma_ja_w_csv(k):
+    o = k.post("/api/wyniki/plik", content=json.dumps(_z_czescia(maly_wynik((20, 0.01)))))
+    assert o.status_code == 200, o.text
+    adres = f"/api/wyniki/{o.json()['id']}/0/transakcje"
+    t = k.get(adres).json()
+    assert (t["czesc_t"][:2], t["czesc"][:2], t["limitem"][:2]) == (
+        [CZESC["czesc_t"], 0],
+        [1.11, None],
+        [0, 1],
+    )
+    naglowek, pierwsza, druga = k.get(f"{adres}.csv").text.split("\r\n")[:3]
+    assert "Część zamknięta (NY);Cena części" in naglowek
+    assert ";2012-01-01 21:30;1,11000;" in pierwsza and "1,11000" not in druga
+
+
+def test_dawny_wynik_bez_nowych_kolumn_otwiera_sie_jak_dotad(k):
+    id_ = k.post("/api/wyniki/plik", content=json.dumps(maly_wynik((20, 0.01)))).json()["id"]
+    assert "czesc_t" not in k.get(f"/api/wyniki/{id_}/0/transakcje").json()
+    assert "Część" not in k.get(f"/api/wyniki/{id_}/0/transakcje.csv").text
+
+
+@pytest.mark.parametrize(
+    ("zmien", "czego"),
+    [
+        (lambda t: t[2].update(czesc_t="wczoraj"), "transakcje[2].czesc_t"),
+        (lambda t: t[2].update(czesc="1,1"), "transakcje[2].czesc"),
+        # The screen takes the columns from the first trade, so a hole further on would stop the whole list.
+        (lambda t: t[2].pop("czesc_t"), "zamknięte części"),
+        (lambda t: t[0].pop("limitem"), "zamknięte części"),
+        (lambda t: [x.pop(k) for x in t for k in CZESC], "zamknięte części"),
+    ],
+)
+def test_zepsute_kolumny_czesci_sa_odrzucone_z_powodem(k, zmien, czego):
+    w = _z_czescia(maly_wynik((20, 0.01)))
+    w["strategie"][0]["warianty"][0]["definicja"]["zarzadzanie"] = {"kroczacy": {"typ": "swing"}}
+    zmien(w["strategie"][0]["transakcje"])
+    o = k.post("/api/wyniki/plik", content=json.dumps(w))
+    assert o.status_code == 422 and czego in o.json()["blad"], o.text
+
+
+def _wynik_silnika(zmiany):
+    """A result with the trades of the engine itself, without the study around them."""
+    s = wczytaj({**PROSTA, "nazwa": "x", "warianty": [], **zmiany})
+    od, do = z_ny("2012-01-02 00:00"), z_ny("2012-07-01 00:00")
+    m1 = testy.zrodlo(od, do, probny=True)("EURUSD").do(do)
+    p, koszty = zbuduj(s, Rynek(m1)), Koszty()
+    x = symuluj(
+        Tasma.z(m1), p.zlecenia, koszty, p.wyjscia, s.okna, trzymanie=s.trzymanie, dni=s.numery_dni,
+        zarzadzanie=s.silnikowe, za_swingiem=p.za_swingiem,
+    )  # fmt: skip
+    w = maly_wynik((20, 0.01), n=1)
+    (wzor,), kolumny = w["strategie"][0]["transakcje"], x.kolumny()
+    w["strategie"][0]["warianty"][0]["definicja"] = s.slownik()
+    w["zakres"], w["koszty"] = {"pary": ["EURUSD"], "od": od, "do": do}, koszty.slownik()
+    w["strategie"][0]["transakcje"] = [
+        {**wzor, **{k: None if v[i] != v[i] else v[i].item() for k, v in kolumny.items()}, "powod": x.powod_tekst(i)}
+        for i in range(len(x))
+    ]  # fmt: skip
+    return w
+
+
+SREDNIE = {"sl": {"typ": "atr", "razy": 1.5}, "tp": {"typ": "r", "razy": 4}}
+KANAL = {"sygnal": {"klocek": "donchian", "interwal": "H1", "ustawienia": {}}}
+KOREKTA = {
+    "sygnal": {"klocek": "korekta", "interwal": "M15", "ustawienia": {"polowa": 33.3, "poziomy": "nie", "wejscie": "zamkniecie"}},
+}  # fmt: skip
+CZESC_1R, NA_ZERO = {"po": 1, "procent": 50}, {"po": 1, "zapas": 1}
+
+
+@pytest.mark.parametrize(
+    ("zasady", "zarzadzanie"),
+    [
+        (SREDNIE, {"czesc": CZESC_1R, "na_zero": NA_ZERO}),
+        (SREDNIE, {"kroczacy": {"typ": "r", "razy": 1}}),
+        (SREDNIE, {"na_zero": NA_ZERO, "kroczacy": {"typ": "swing"}}),
+        (KANAL, {"czesc": CZESC_1R, "na_zero": NA_ZERO}),
+        (KOREKTA, {"czesc": {"po": 0.3, "procent": 30}}),
+    ],
+)
+def test_schodki_sl_na_wykresie_koncza_sie_na_cenie_wyjscia(zasady, zarzadzanie):
+    w = _wynik_silnika({**zasady, "zarzadzanie": zarzadzanie})
+    s = w["strategie"][0]
+    przesuniete, dokladnie, czesci = 0, 0, 0
+    for x in s["transakcje"][:150]:
+        o = wykres.wykres(w, s, x, "M15", probny=True)
+        l, k = o["kroczacy"], x["kier"]
+        if x["czesc_t"]:
+            assert o["czesc"] == {
+                "t": x["czesc_t"],
+                "cena": x["czesc"],
+                "procent": zarzadzanie["czesc"]["procent"],
+            }
+            assert x["wejscie_t"] < x["czesc_t"] <= x["wyjscie_t"] or not x["limitem"]
+            czesci += 1
+        else:
+            assert o["czesc"] is None
+        chwile = [t for t, _ in l]
+        assert chwile == sorted(set(chwile)) and all(x["wejscie_t"] <= t <= x["wyjscie_t"] for t in chwile)
+        if l:
+            assert l[0] == [x["wejscie_t"], round(x["sl"], 6)] or zasady is KANAL
+        if x["powod"].startswith("SL"):
+            # Slippage makes it worse; a jump over the level too, and then the price is not the level.
+            roznica = k * ((l[-1][1] if l else x["sl"]) - x["wyjscie"]) / o["pip"]
+            assert roznica > 0, x
+            przesuniete += bool(l)
+            dokladnie += bool(l) and abs(roznica - w["koszty"]["poslizg"]) < 0.011
+    assert przesuniete >= 5 and dokladnie >= 0.6 * przesuniete
+    assert czesci >= 5 or "czesc" not in zarzadzanie
+
+
+def test_wykres_bez_zarzadzania_idzie_dawna_droga(monkeypatch):
+    monkeypatch.setattr(wykres, "slad_sl", lambda *_, **__: pytest.fail("silnik nie ma tu czego śledzić"))
+    w = _wynik_silnika(SREDNIE)
+    s = w["strategie"][0]
+    for x in s["transakcje"][:3]:
+        dawna = {k: v for k, v in x.items() if k not in wyniki._CZESC}
+        o = wykres.wykres(w, s, dawna, probny=True)
+        assert (o["kroczacy"], o["czesc"]) == ([], None)

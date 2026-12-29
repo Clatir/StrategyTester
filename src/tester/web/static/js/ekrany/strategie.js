@@ -4,7 +4,7 @@ import { naLiczbe, doPola, wariantow, odmien, liczba, DNI_WEJSCIA } from '../for
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne } from '../bledy.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
-import { edytorWariantow, granice, zGranicami, poUsunieciuWarunku, poZmianieKlocka } from './warianty.js';
+import { edytorWariantow, granice, zGranicami, zarzadzanie, pelneZarzadzanie, poUsunieciuWarunku, poZmianieKlocka } from './warianty.js';
 
 const ROLE = [
   ['kontekst', 'Kontekst', 'Kiedy w ogóle szukać transakcji. Zero lub więcej warunków.', 'Dodaj kontekst'],
@@ -47,12 +47,14 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   const warunek = (id, interwal) => ({ klocek: id, interwal, ustawienia: domyslne(id) });
   const pelna = (d) => {
     const w = (x) => ({ klocek: x?.klocek, interwal: x?.interwal, ustawienia: { ...(klocki.has(x?.klocek) ? domyslne(x.klocek) : {}), ...structuredClone(x?.ustawienia || {}) } });
+    const zarz = pelneZarzadzanie(d.zarzadzanie);
     return {
       format: 1, nazwa: d.nazwa || '', uzasadnienie: d.uzasadnienie || '',
       kontekst: (d.kontekst || []).map(w), sygnal: w(d.sygnal), potwierdzenie: (d.potwierdzenie || []).map(w),
       waznosc: { swiece: 12, interwal: 'H1', ...d.waznosc }, godziny: (d.godziny || []).map((g) => [...g]),
       sl: { ...(d.sl || { typ: 'sygnal' }) }, tp: { ...(d.tp || { typ: 'sygnal' }) },
-      ...(d.trzymanie ? { trzymanie: { ...d.trzymanie } } : {}), ...(d.dni?.length ? { dni: [...d.dni] } : {}), warianty: structuredClone(d.warianty || []),
+      ...(d.trzymanie ? { trzymanie: { ...d.trzymanie } } : {}), ...(d.dni?.length ? { dni: [...d.dni] } : {}), ...(zarz ? { zarzadzanie: zarz } : {}),
+      warianty: (d.warianty || []).map((v) => ({ ...structuredClone(v), ...('zarzadzanie' in v ? { zarzadzanie: pelneZarzadzanie(v.zarzadzanie) } : {}) })),
     };
   };
   const nowa = () => pelna({ sygnal: { klocek: 'harmoniczne', interwal: 'H4' } });
@@ -377,6 +379,20 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       granice(x, { etykieta, idp: co, droga: co, liczbaPole, zmiana, krok: { opis: `zmieniono granice ${etykieta}` } }));
   }
 
+  function pozycja() {
+    const ustaw = (x) => {
+      delete d.zarzadzanie;
+      // the variants stay last, as in the file, so that a field taken away and given back is not a change
+      if (x) { const { warianty } = d; delete d.warianty; Object.assign(d, { zarzadzanie: x, warianty }); }
+    };
+    return el('fieldset', { 'data-droga': 'zarzadzanie' }, el('legend', {}, 'Zarządzanie pozycją'),
+      el('p', { class: 'maly cichy' }, 'Co robić z otwartą pozycją, zanim cena dojdzie do SL albo TP. 1 × ryzyko to odległość od wejścia do pierwszego SL.'),
+      zarzadzanie(d.zarzadzanie, {
+        idp: 'zarzadzanie', droga: 'zarzadzanie', liczbaPole, rysuj, ustaw,
+        pomoc: { na_zero: 'SL na cenie wejścia zwykle podnosi trafność, a nie zysk. Sprawdź go jako wariant obok strategii bez tej zmiany.' },
+      }));
+  }
+
   function wersje() {
     const s = strategie.find((x) => x.id === id);
     if (!s?.ma_poprzednia && !(s?.wbudowana && s.zmieniona)) return null;
@@ -414,7 +430,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
         el('fieldset', {}, el('legend', {}, 'Stop loss i take profit'),
           el('p', { class: 'maly cichy' }, 'Granice są w pipsach od prawdziwej ceny wejścia. Puste pole znaczy: bez granicy.'),
           el('div', { class: 'poziomy' }, poziom('sl', 'SL', 'atr', 'mnożnik × ATR(14) od wejścia'), poziom('tp', 'TP', 'r', 'mnożnik × ryzyko', [['kontekst', 'brak: wyjście, gdy kontekst się kończy']]))),
-        trzymanie()),
+        pozycja(), trzymanie()),
       el('div', { class: 'blok' }, edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, maks: katalog.limity?.warianty ?? 19 })),
     ];
   }

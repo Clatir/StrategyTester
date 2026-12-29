@@ -21,7 +21,8 @@ function mozliwe(d, klocki) {
     { klucz: 'dni', nazwa: 'Dni wejścia', teraz: d.dni || [] },
     { klucz: 'trzymanie', nazwa: 'Jak długo trzymać pozycję', teraz: d.trzymanie || null },
     { klucz: 'sl', nazwa: 'Stop loss', teraz: d.sl },
-    { klucz: 'tp', nazwa: 'Take profit', teraz: d.tp });
+    { klucz: 'tp', nazwa: 'Take profit', teraz: d.tp },
+    { klucz: 'zarzadzanie', nazwa: 'Zarządzanie pozycją', teraz: d.zarzadzanie || null });
   return w;
 }
 
@@ -80,6 +81,51 @@ export function granice(x, { etykieta, idp, droga, liczbaPole, zmiana, krok }) {
   ];
 }
 
+/** The whole field, written in the order of the file; an empty one is the same as none. */
+export function pelneZarzadzanie(z) {
+  const w = {};
+  if (z?.czesc) w.czesc = { ...z.czesc };
+  if (z?.na_zero) w.na_zero = { po: z.na_zero.po, zapas: 0, ...z.na_zero };
+  if (z?.kroczacy) w.kroczacy = { ...z.kroczacy };
+  return Object.keys(w).length ? w : null;
+}
+
+/**
+ * What to do with an open position: three rows, and their numbers only when they are in use. `ustaw` gets null for none.
+ * `pomoc`: a sentence under a row that is in use.
+ */
+export function zarzadzanie(teraz, { idp, droga, liczbaPole, rysuj, ustaw, pomoc = {} }) {
+  const z = teraz || {};
+  const zmien = (co, wartosc, id, opis) => { ustaw(pelneZarzadzanie({ ...z, [co]: wartosc })); rysuj(id, { opis }); };
+  const ile = (co, klucz, zakres, nazwa, czytana) => liczbaPole(zakres, z[co][klucz], (v) => { z[co][klucz] = v; },
+    { id: `${idp}-${co}-${klucz}`, class: 'liczba krotkie', 'aria-label': czytana, nazwa, droga: `${droga}.${co}.${klucz}` });
+  // a number never parts from the words next to it
+  const razem = (...x) => el('span', { class: 'z-jednostka' }, x);
+  const PROG = { min: 0.1, maks: 20, krok: 0.5 };
+  const wiersz = (co, nazwa, start, co_, pola) => {
+    const id = `${idp}-${co}`;
+    const opis = z[co] && pomoc[co];
+    return [el('div', { class: 'zmiana', 'data-droga': `${droga}.${co}` },
+      wybor(nazwa, { id, checked: Boolean(z[co]), 'aria-describedby': opis ? `${id}-pomoc` : null, onchange: (e) => zmien(co, e.target.checked ? start : null, id, `${e.target.checked ? 'dodano' : 'usunięto'} ${co_}`) }),
+      z[co] ? pola() : null), opis ? el('p', { class: 'maly cichy', id: `${id}-pomoc` }, opis) : null];
+  };
+  const typ = `${idp}-kroczacy`;
+  const nowe = { nie: null, r: { typ: 'r', razy: 1 }, swing: { typ: 'swing' } };
+  return [
+    wiersz('czesc', 'Zamknij część pozycji', { po: 1, procent: 50 }, 'zamknięcie części pozycji', () => [
+      razem(ile('czesc', 'procent', { min: 10, maks: 90, krok: 5 }, 'zamykana część', 'Zamykana część w procentach'), '%'),
+      razem('po zysku', ile('czesc', 'po', PROG, 'próg zamknięcia części', 'Zamknij część po zysku, × ryzyko'), '× ryzyko')]),
+    wiersz('na_zero', 'Przesuń SL na cenę wejścia', { po: 1, zapas: 1 }, 'przesunięcie SL na cenę wejścia', () => [
+      razem('po zysku', ile('na_zero', 'po', PROG, 'próg SL na cenie wejścia', 'Przesuń SL po zysku, × ryzyko'), '× ryzyko,'),
+      razem(el('label', { for: `${idp}-na_zero-zapas` }, 'zapas w pipsach'), ile('na_zero', 'zapas', { min: 0, maks: 100, krok: 1 }, 'zapas SL', 'SL na cenie wejścia: zapas w pipsach'))]),
+    el('div', { class: 'zmiana', 'data-droga': `${droga}.kroczacy` },
+      el('label', { for: typ }, 'SL podąża za ceną'),
+      el('select', { id: typ, value: z.kroczacy?.typ || 'nie', onchange: (e) => zmien('kroczacy', nowe[e.target.value], typ, 'zmieniono SL podążający za ceną') },
+        el('option', { value: 'nie' }, 'nie'), el('option', { value: 'r' }, 'w stałej odległości'), el('option', { value: 'swing' }, 'za ostatnim swingiem')),
+      z.kroczacy?.typ === 'r' ? razem(ile('kroczacy', 'razy', PROG, 'odległość SL od ceny', 'Odległość SL od ceny, × ryzyko'), '× ryzyko') : null),
+  ];
+}
+
 /** `maks`: how many variants the program accepts next to the basic version. */
 export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, maks }) {
   const lista = mozliwe(d, klocki);
@@ -119,6 +165,9 @@ export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, m
         v.typ === 'sygnal' ? null : liczbaPole({ min: 0.1, maks: 20, krok: 0.5 }, v.razy, (x) => { v.razy = x; }, { id: `${idp}-razy`, 'aria-label': 'Mnożnik', nazwa: `mnożnik w wariancie ${nr + 1}`, droga: `${droga}.razy` }),
         granice(v, { etykieta: klucz.toUpperCase(), idp, droga, liczbaPole, zmiana, krok }),
       ];
+    }
+    if (klucz === 'zarzadzanie') {
+      return el('div', { role: 'group', 'aria-label': `Zarządzanie pozycją w wariancie ${nr + 1}`, style: 'flex-basis:100%' }, zarzadzanie(v, { idp, droga, liczbaPole, rysuj, ustaw }));
     }
     const p = opcja?.p;
     if (!p) return el('code', {}, JSON.stringify(v));

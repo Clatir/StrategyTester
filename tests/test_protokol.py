@@ -260,3 +260,13 @@ def test_csv_otwiera_sie_w_polskim_arkuszu():
         "EURUSD;short;2020-03-02 09:15;1,10000;"
     )
     assert wiersze[1].count(";") == wiersze[0].count(";")
+    # A strategy without the management of the position gives the same file as before, also with its empty columns.
+    assert protokol.csv([{**t, "czesc_t": 0, "czesc": None, "limitem": 0}]) == protokol.csv([t])
+    z_czescia = {**t, "czesc_t": z_ny("2020-03-02 10:05"), "czesc": 1.095, "limitem": 1}
+    arkusz = protokol.csv([{**t, "czesc_t": 0, "czesc": None, "limitem": 0}, z_czescia]).split("\r\n")
+    kolumny = [dict(zip(arkusz[0].split(";"), x.split(";"), strict=True)) for x in arkusz[1:3]]
+    assert [(k["Część zamknięta (NY)"], k["Cena części"]) for k in kolumny] == [
+        ("", ""),
+        ("2020-03-02 10:05", "1,09500"),
+    ]
+    assert [k["Wynik w R"] for k in kolumny] == ["1,85000"] * 2 and "limitem" not in arkusz[0]
