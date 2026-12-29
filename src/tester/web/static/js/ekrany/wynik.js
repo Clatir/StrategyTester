@@ -238,7 +238,7 @@ function losowePoziomy(s, nazwy) {
   if (!p || !s.n) return null;
   const naglowek = el('h3', { class: 'z-gory' }, 'Czy akurat te poziomy coś dają');
   const klocki = p.klocki.map((k) => `„${nazwy.get(k) || k}”`).join(', ');
-  const dopisek = p.n_prawdziwych < s.n ? ` Z Twojej strategii liczy się tu ${liczba(p.n_prawdziwych)} z ${liczba(s.n)} transakcji: pierwszych poziomów nie ma jeszcze czym zastąpić.` : '';
+  const dopisek = p.n_prawdziwych < s.n ? ` Losowanie potrzebuje 20 wcześniejszych poziomów, więc początek testu tu odpada: liczy się ${liczba(p.n_prawdziwych)} z ${liczba(s.n)} transakcji Twojej strategii.` : '';
   const sam = (t) => el('div', { id: 'losowe-poziomy' }, naglowek, el('p', {}, t));
   if (!Number.isFinite(p.lepsza_od)) return sam(`Wersje z poziomami w przypadkowych miejscach (${klocki}) miały średnio ${transakcji(Math.round(p.n))}, a strategia ${liczba(p.n_prawdziwych)}. Z tylu transakcji nie da się ich porównać.${dopisek}`);
   if (Math.max(Math.abs(p.do - p.od), Math.abs(p.srednia - p.srednia_prawdziwych)) < 1e-9) return sam(`Wersje z poziomami w przypadkowych miejscach (${klocki}) wyszły takie same jak strategia, więc porównanie nic nie mówi. Tak jest, gdy strefa jest za szeroka, żeby ją gdzieś przesunąć.`);

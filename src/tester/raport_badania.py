@@ -76,7 +76,7 @@ def _przedzial(p: dict) -> str:
 def _na_losowych_poziomach(s: dict, x: dict) -> str:
     nazwy = ", ".join(f"„{REJESTR[k].nazwa}”" if k in REJESTR else k for k in x["klocki"])
     dopisek = (
-        f" Ze strategii liczy się tu {x['n_prawdziwych']} z {s['n']} transakcji: pierwszych poziomów nie ma jeszcze czym zastąpić."
+        f" Losowanie potrzebuje 20 wcześniejszych poziomów, więc początek testu tu odpada: liczy się {x['n_prawdziwych']} z {s['n']} transakcji strategii."
         if x["n_prawdziwych"] < s["n"] else ""
     )  # fmt: skip
     if x["lepsza_od"] is None:
