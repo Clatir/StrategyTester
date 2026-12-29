@@ -10,7 +10,7 @@ from tester import sciezki
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.klocki.narzedzia import ZA_BLISKO
-from tester.silnik.stale import CENA
+from tester.silnik.stale import CENA, R
 from tester.strategia import Rynek, ZlaStrategia, opisz, wczytaj, zbuduj
 
 SYGNALY = [k for k in REJESTR.values() if "sygnal" in k.role]
@@ -70,6 +70,32 @@ def test_opis_mowi_brak_wtedy_gdy_sygnal_nie_ma_tp(klocek, rynek):
             assert brak == np.isnan(z.tp1).all(), p
 
 
+@pytest.mark.parametrize("klocek", SYGNALY, ids=lambda k: k.id)
+def test_zarzadzanie_poza_zasiegiem_stalego_tp_jest_bledem(klocek, rynek):
+    """Only when the block really puts every TP at the same multiple of the risk."""
+    daleko = {"zarzadzanie": {"czesc": {"po": 20, "procent": 50}}}
+    for p in (
+        {},
+        *({q.klucz: o} for q in klocek.parametry if isinstance(q.domyslna, str) for o, _ in q.opcje),
+        *({q.klucz: 1.5} for q in klocek.parametry if q.klucz == "tp_r"),
+    ):
+        d = definicja(klocek, {"typ": "sygnal"}, **p)
+        try:
+            z = zbuduj(wczytaj(d), rynek).zlecenia
+        except ZlaStrategia:  # settings that contradict each other
+            continue
+        if not len(z):
+            continue
+        staly = bool((z.tp_typ == R).all() and len(set(z.tp1.tolist())) == 1 and np.isnan(z.tp2).all())
+        if not staly:
+            wczytaj(d | daleko)
+            continue
+        with pytest.raises(ZlaStrategia, match=f"a TP jest na {z.tp1[0]:g} × ryzyko".replace(".", ",")):
+            wczytaj(d | daleko)
+        wczytaj(d | daleko | {"tp": {"typ": "sygnal", "min": 50}})  # TP may go further than that
+        wczytaj(d | daleko, ablacja=True)
+
+
 @pytest.mark.parametrize("klocek", [k for k in SYGNALY if any(p.klucz == "min_sl" for p in k.parametry)], ids=lambda k: k.id)  # fmt: skip
 def test_sygnaly_z_za_bliskim_sl_sa_policzone_i_opisane(klocek, rynek):
     najwiekszy = next(p.maks for p in klocek.parametry if p.klucz == "min_sl")
@@ -101,7 +127,7 @@ NAJBLIZSZY = "Liczy się ten, który jest najbliżej ceny."
 
 
 @pytest.mark.parametrize(("zarzadzanie", "zdania", "ile_sl"), [
-    ({"czesc": {"po": 1, "procent": 50}}, ["Po zysku 1 × ryzyko zamykam 50% pozycji, a reszta gra dalej."], 0),
+    ({"czesc": {"po": 1, "procent": 50}}, ["Po zysku 1 × ryzyko zamykam 50% otwartej pozycji, a reszta gra dalej."], 0),
     ({"na_zero": {"po": 1.5, "zapas": 1}}, ["Po zysku 1,5 × ryzyko przesuwam SL na cenę wejścia z zapasem 1 pipsa."], 1),
     ({"na_zero": {"po": 1, "zapas": 2}}, ["przesuwam SL na cenę wejścia z zapasem 2 pipsów."], 1),
     ({"na_zero": {"po": 1, "zapas": 1.5}}, ["przesuwam SL na cenę wejścia z zapasem 1,5 pipsa."], 1),
@@ -109,7 +135,7 @@ NAJBLIZSZY = "Liczy się ten, który jest najbliżej ceny."
     ({"kroczacy": {"typ": "r", "razy": 0.5}}, ["Gdy zysk dojdzie do 0,5 × ryzyko, SL podąża za ceną w tej odległości i się nie cofa."], 1),
     ({"kroczacy": {"typ": "swing"}}, ["SL przesuwam za każdy nowy swing z 5 świec H1, jeśli jest bliżej ceny."], 1),
     ({"czesc": {"po": 2, "procent": 30}, "na_zero": {"po": 1, "zapas": 1}, "kroczacy": {"typ": "swing"}},
-     ["Po zysku 2 × ryzyko zamykam 30% pozycji", "na cenę wejścia z zapasem 1 pipsa.", "za każdy nowy swing"], 2),
+     ["Po zysku 2 × ryzyko zamykam 30% otwartej pozycji", "na cenę wejścia z zapasem 1 pipsa.", "za każdy nowy swing"], 2),
 ])  # fmt: skip
 def test_opis_zarzadzania(zarzadzanie, zdania, ile_sl):
     t = opis(zarzadzanie=zarzadzanie, sl={"typ": "sygnal", "max": 90})

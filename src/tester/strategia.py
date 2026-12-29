@@ -252,8 +252,8 @@ def uloz_zarzadzanie(x: object) -> dict:
     return w
 
 
-def _zarzadzanie(x: object, tp: dict) -> dict:
-    """Refuses also what could never happen. A target from the chart is not known in advance, so it may."""
+def _zarzadzanie(x: object, cel: float | None) -> dict:
+    """Refuses also what could never happen. `cel`: how many times the risk TP always is away, if it is known."""
     w = uloz_zarzadzanie(x)
     czesc, na_zero, kroczacy = (w.get(k, {}) for k in ZARZADZANIE)
     progi = (
@@ -262,8 +262,8 @@ def _zarzadzanie(x: object, tp: dict) -> dict:
         ("SL rusza za ceną", kroczacy.get("razy", 0), "mniejszą odległość"),
     )
     for co, prog, rada in progi:
-        if tp["typ"] == "r" and prog >= tp["razy"]:
-            raise ZlaStrategia(po_polsku(f"Zarządzanie pozycją: {co} dopiero po {prog:g} × ryzyko, a TP jest na {tp['razy']:g} × ryzyko. Ustaw {rada}."))  # fmt: skip
+        if cel is not None and prog >= cel:
+            raise ZlaStrategia(po_polsku(f"Zarządzanie pozycją: {co} dopiero po {prog:g} × ryzyko, a TP jest na {cel:g} × ryzyko. Ustaw {rada}."))  # fmt: skip
     if na_zero and not na_zero["zapas"] and kroczacy.get("razy", np.inf) <= na_zero["po"]:
         raise ZlaStrategia("Zarządzanie pozycją: SL podążający za ceną wcześniej dojdzie do ceny wejścia. Wyłącz jedno z dwóch.")  # fmt: skip
     return w
@@ -292,7 +292,9 @@ def _zdania_zarzadzania(s: Strategia) -> list[str]:
     w = s.zarzadzanie
     zdania = []
     if c := w.get("czesc"):
-        zdania.append(f"Po zysku {c['po']:g} × ryzyko zamykam {c['procent']}% pozycji, a reszta gra dalej.")
+        zdania.append(
+            f"Po zysku {c['po']:g} × ryzyko zamykam {c['procent']}% otwartej pozycji, a reszta gra dalej."
+        )
     if z := w.get("na_zero"):
         cel = f"na cenę wejścia {_zapas(z['zapas'])}" if z["zapas"] else "dokładnie na cenę wejścia"
         zdania.append(f"Po zysku {z['po']:g} × ryzyko przesuwam SL {cel}.")
@@ -396,8 +398,18 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
     return Strategia(
         d["nazwa"].strip(), str(d.get("uzasadnienie") or ""), kontekst, sygnal, potwierdzenie,
         (ile, waz["interwal"]), _scal(godziny), sl, tp, _trzymanie(d.get("trzymanie")), uloz_dni(d.get("dni")),
-        _zarzadzanie(d.get("zarzadzanie"), tp),
+        _zarzadzanie(d.get("zarzadzanie"), None if ablacja else _cel_w_ryzyku(tp, sygnal)),
     )  # fmt: skip
+
+
+def _cel_w_ryzyku(tp: dict, sygnal: Warunek) -> float | None:
+    """None also when the least distance in pips can move TP further than that."""
+    if "min" in tp and "poza" not in tp:
+        return None
+    if tp["typ"] == "r":
+        return tp["razy"]
+    m = re.match(r"([\d.]+) × ryzyko(?:,|$)", sygnal.klocek.opis_poziomu("tp", sygnal.ustawienia))
+    return float(m[1]) if m and tp["typ"] == "sygnal" else None
 
 
 def _bez_tp(w: Warunek) -> bool:

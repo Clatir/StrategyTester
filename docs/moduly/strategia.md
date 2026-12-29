@@ -22,7 +22,7 @@ Każdy klocek zamienia świece jednego interwału i ustawienia na zdarzenia (`kl
    - `kroczacy`: `{"typ": "r", "razy": 0,1–20}` albo `{"typ": "swing"}`.
 
    Wariant i oś Automatu zmieniają całe pole naraz (słownik albo `null`). „Za swingiem” to swing z 5 świec na interwale sygnału: poziom powstaje przy zamknięciu drugiej świecy po szczycie, 0,1 × ATR(14) z tej samej świecy za szczytem (short) albo dołkiem (long). Reguły w minucie są w `docs/moduly/silnik.md`.
-   Błędem jest próg albo odległość nie mniejsza niż TP „× ryzyko” oraz `na_zero` bez zapasu razem z kroczącym × ryzyko, który dojdzie do ceny wejścia nie później. Przy TP z wykresu nic nie odrzucamy, bo nie jest znany z góry.
+   Błędem jest próg albo odległość nie mniejsza niż TP „× ryzyko” oraz `na_zero` bez zapasu razem z kroczącym × ryzyko, który dojdzie do ceny wejścia nie później. Tak samo, gdy klocek sygnału zawsze daje TP „× ryzyko” (wynika to z jego zdania o TP, a test porównuje to zdanie ze zdarzeniami). Przy TP z wykresu i przy „najmniej” dla TP nic nie odrzucamy, bo odległość nie jest znana z góry.
 
 ## Ceny innych par
 Klocek, który porównuje pary, ma w rejestrze `obok` z listą par. Świece sąsiadów niesie `DaneM1.obok`, a dokłada je `obok.z_obok(zrodlo, strategie)`, i to tylko wtedy, gdy którakolwiek strategia ich potrzebuje. Dzięki temu wyniki pozostałych strategii i ich odciski się nie zmieniły.

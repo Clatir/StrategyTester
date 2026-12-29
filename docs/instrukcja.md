@@ -8,7 +8,7 @@
 
 **4. Uruchom test.** Ekran **Test**: pary, daty, koszty, start. Obok przycisku widać, ile to potrwa. Lata od 2021 do lipca 2024 mają w EODHD zepsute ceny, a ostatnie trzy lata są w sejfie. Każdy uruchomiony wariant zostaje w liczniku prób na zawsze, bo im więcej prób, tym łatwiej o wynik z przypadku.
 
-**Albo zostaw to programowi.** Ekran **Automat**: „Uruchom przeszukiwanie”. Program sam układa konfiguracje wybranych strategii, wybiera najlepsze na wcześniejszych latach i sprawdza je na późniejszych. Możesz dodać kilka przeszukiwań do kolejki i zostawić komputer na noc. Jedną strategię przeszukasz przyciskiem „Przeszukaj ustawienia” na ekranie **Strategie**. W „Więcej ustawień” dopiszesz wtedy własne wartości, na przykład SL „10-50 co 10”. Najczęstszy uczciwy wynik to „Nic nie przeszło sprawdzianu”.
+**Albo zostaw to programowi.** Ekran **Automat**: „Uruchom przeszukiwanie”. Program sam układa konfiguracje wybranych strategii, wybiera najlepsze na wcześniejszych latach i sprawdza je na późniejszych. Możesz dodać kilka przeszukiwań do kolejki i zostawić komputer na noc. Jedną strategię przeszukasz przyciskiem „Przeszukaj ustawienia” na ekranie **Strategie**. W „Więcej ustawień” dopiszesz wtedy własne wartości, na przykład SL „1-3 co 0,5” (× ATR). Najczęstszy uczciwy wynik to „Nic nie przeszło sprawdzianu”.
 
 **5. Czytaj wynik od góry.**
 - **Werdykt.** „Obiecująca” znaczy: przedział wyniku nad zerem, lepsza od 95% losowych wejść, odporna na wyższe koszty i na liczbę prób. „Brak przewagi” podaje powód. „Za mało danych” to mniej niż 100 transakcji.

@@ -4,7 +4,7 @@ import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strat
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
 import { nieczytelne } from '../bledy.js';
-import { liczbyZTekstu } from '../liczby.js';
+import { liczbyZTekstu, przyklad } from '../liczby.js';
 import { pokazWynik, konfiguracji, lata, opisPozycji, ileProcent, WYBRANE } from './automat_wynik.js';
 
 const NAJWYZSZY_KOSZT = 50;
@@ -372,7 +372,7 @@ async function formularz(miejsce, wskazana, ctx) {
     } });
     const pojedyncze = o.wartosci.map((t, i) => wybor(t, { onchange: (e) => { const x = wlaczone(o); if (e.target.checked) x.add(i); else x.delete(i); ustawOs(o, x); pokazStan(); } }));
     const wlasne = o.pole ? el('input', {
-      id: `${id}-wlasne`, autocomplete: 'off', placeholder: 'np. 10 20 30 albo 10-50 co 10', value: (w.wlasne[o.klucz] || []).map(doPola).join(' '), 'data-droga': `wlasne.${o.klucz}`,
+      id: `${id}-wlasne`, autocomplete: 'off', placeholder: przyklad(o.pole), value: (w.wlasne[o.klucz] || []).map(doPola).join(' '), 'data-droga': `wlasne.${o.klucz}`,
       oninput: () => { if (!wpisane()) bladPola(wlasne, ''); zmieniono(); pokazStan(); },
       onchange: () => { const zle = wpisane(); if (zle) bladPola(wlasne, zle); },
     }) : null;

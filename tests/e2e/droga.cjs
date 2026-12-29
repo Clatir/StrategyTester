@@ -187,7 +187,7 @@ async function zarzadzaniePozycja(strona, { adres, api }) {
   // the keyboard alone, and the focus stays where the hands are
   await strona.focus(`${Z}-czesc`);
   await strona.keyboard.press('Space');
-  await opis('Po zysku 1 × ryzyko zamykam 50% pozycji, a reszta gra dalej.');
+  await opis('Po zysku 1 × ryzyko zamykam 50% otwartej pozycji, a reszta gra dalej.');
   warunek(await fokusNa(strona) === 'zarzadzanie-czesc', 'po włączeniu fokus zostaje na polu wyboru');
   await strona.keyboard.press('Tab');
   warunek(await fokusNa(strona) === 'zarzadzanie-czesc-procent' && await pole.getByLabel('Zamykana część w procentach').inputValue() === '50', 'liczby są zaraz za polem wyboru i mają nazwy');

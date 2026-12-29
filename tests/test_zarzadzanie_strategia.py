@@ -125,6 +125,9 @@ def test_prog_nie_blizej_niz_tp_jest_bledem_tylko_przy_tp_w_ryzyku(zarzadzanie, 
         strategia(zarzadzanie, tp={"typ": "r", "razy": 2})
     assert str(e.value) == f"Zarządzanie pozycją: {komunikat}"
     strategia(zarzadzanie, tp={"typ": "r", "razy": 3.1})
+    strategia(zarzadzanie, tp={"typ": "r", "razy": 2, "min": 30})  # moved further when it is too close
+    with pytest.raises(ZlaStrategia):
+        strategia(zarzadzanie, tp={"typ": "r", "razy": 2, "min": 30, "poza": "pomin"})
     for typ in ("sygnal", "kontekst"):  # nobody knows in advance where it will be
         strategia(zarzadzanie, tp={"typ": typ})
 

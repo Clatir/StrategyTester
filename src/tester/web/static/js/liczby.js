@@ -1,9 +1,18 @@
 // A list of numbers typed by hand: „10 20 30”, „1,5; 2” or „10-50 co 10”.
-import { naLiczbe } from './format.js';
+import { naLiczbe, doPola } from './format.js';
 
 export const NAJWIECEJ = 100; // on one list, the same limit as in the program
 const LICZBA = String.raw`\d+(?:[.,]\d+)?`;
 const ZAKRES = new RegExp(String.raw`(${LICZBA})\s*(?:-|–|—|do)\s*(${LICZBA})\s*co\s*(${LICZBA})`, 'gi');
+
+/** A range that this field would take, to show how one is written. */
+export function przyklad({ min, maks, krok }) {
+  const co = krok * 10 ** Math.max(0, Math.floor(Math.log10((maks - min) / krok / 20)));
+  const od = Math.ceil(min / co - 1e-9) * co;
+  const ile = Math.min(4, Math.floor((maks - od) / co + 1e-9));
+  const [a, b, c] = [od, od + ile * co, co].map((x) => doPola(Math.round(x * 1e6) / 1e6));
+  return `np. ${a}-${b} co ${c}`;
+}
 
 /** `{ liczby, zle }`: sorted without repeats, or a sentence about what is wrong. A comma inside a number is a decimal one. */
 export function liczbyZTekstu(tekst) {

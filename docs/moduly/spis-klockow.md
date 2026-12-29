@@ -178,7 +178,7 @@ Plik tworzy `scripts/spis_klockow.py`, nie poprawiaj go ręcznie. Ustawienia dom
 
 **Dywergencja między parami (SMT)** (`smt`; kontekst, sygnał)
 - Warunek: jedna z par robi niższy dołek niż poprzedni (najdalej 60 świec wcześniej), a druga, zwykle idąca razem z nią, nie.
-- SL: 2 pipsy za dalszym z dwóch swingów. TP: 2R.
+- SL: 2 pipsy za dalszym z dwóch swingów. TP: 2 × ryzyko.
 - Ustawienia: Swing: 5 świec; Najdalej do poprzedniego swingu: 60 świec; Która para robi nowy szczyt lub dołek: dowolna z dwóch; Jak długo działa jako kontekst: 24 świec; Najbliższy dozwolony SL: 10 pipsów.
 
 ## Powrót do średniej

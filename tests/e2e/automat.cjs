@@ -612,6 +612,12 @@ async function wlasneWartosci(strona, { adres, api }, a) {
     else warunek(liczby ? !w.zle && JSON.stringify(w.liczby) === JSON.stringify(liczby) : Boolean(w.zle) && !w.liczby.length, `własne liczby: „${tekst}”`);
   }
 
+  for (const p of [{ min: 0.1, maks: 20, krok: 0.05 }, { min: 1, maks: 500, krok: 1 }, { min: 2, maks: 500, krok: 1 }, { min: 0, maks: 1, krok: 0.5 }, { min: 5, maks: 80, krok: 1 }]) {
+    const t = await strona.evaluate(async (x) => (await import('/js/liczby.js')).przyklad(x), p);
+    const w = await czytaj(t.replace(/^np\. /, ''));
+    warunek(!w.zle && w.liczby.length > 1 && w.liczby.every((x) => x >= p.min && x <= p.maks && Math.abs(x / p.krok - Math.round(x / p.krok)) < 1e-6), `przykład w polu da się wpisać: „${t}”`);
+  }
+
   const ostatni = () => a.podglady.at(-1);
   const az = async (f, co) => { for (let i = 0; i < 100 && !f(ostatni()); i++) await strona.waitForTimeout(50); warunek(f(ostatni()), co); };
   const os = (nazwa) => strona.locator('.os').filter({ has: strona.locator(`[data-os="${nazwa}"]`) });

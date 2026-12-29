@@ -158,5 +158,5 @@ zarejestruj(Klocek(
         MIN_SL,
     ),
     smt, _opis_smt, kontekst_bez_strefy=True, obok=tuple(sorted({b for b, _ in PARTNER.values()})),
-    opis_sl="2 pipsy za dalszym z dwóch swingów", opis_tp="2R",
+    opis_sl="2 pipsy za dalszym z dwóch swingów", opis_tp="2 × ryzyko",
 ))  # fmt: skip
