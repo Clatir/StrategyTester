@@ -18,7 +18,7 @@ Dokładnie to, co robi przycisk „Uruchom przeszukiwanie” bez żadnych zmian 
 Sejf zostaje zamknięty. Nowych rynków nie pobieramy.
 
 ## Co uznamy za wynik
-- Liczy się tylko werdykt finalisty z lat sprawdzianu, według tych samych warunków co w `docs/protokol.md`. W poprawce Holma są wszystkie strategie sprawdzone wcześniej.
+- Liczy się tylko werdykt finalisty z lat sprawdzianu, według tych samych warunków co w `docs/protokol.md`. W poprawce Holma są wszystkie 43 strategie z pierwszego badania i trzech rund, z ich własnym p. Program sam widział tylko pierwsze badanie, więc wyniki rund dołożyliśmy do jego folderu przed startem. Bez nich próg byłby za łagodny.
 - **Obiecująca** znaczy tu „kandydat”. Następny krok to jeden test na parach, których nikt nie oglądał (T63), i decyduje o nim właściciel.
 - Każdy inny werdykt znaczy, że przeszukiwanie nic nie znalazło. Dobry wynik z samych lat przesiewu niczego nie zmienia, bo najlepsza z 2000 konfiguracji wygląda dobrze także wtedy, gdy żadna nie działa.
 - Drugiego przeszukiwania z innym szablonem, ziarnem albo liczbą konfiguracji nie będzie, jeśli to nic nie znajdzie. Szukanie do skutku zawsze w końcu coś znajduje.
