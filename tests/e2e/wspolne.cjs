@@ -90,6 +90,9 @@ async function nowaStrona(przegladarka, opcje = {}) {
   const dokad = strona.goto.bind(strona);
   strona.goto = async (adres) => { await dokad(adres); if (adres.startsWith('http')) await gotowe(strona); };
   strona.cisza = (tak) => { cicho = tak; };
+  // the page asks for the state of the program all the time, and closing cuts such a question short
+  const zamknij = kontekst.close.bind(kontekst);
+  kontekst.close = (...x) => { cicho = true; return zamknij(...x); };
   return strona;
 }
 
