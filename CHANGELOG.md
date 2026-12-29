@@ -5,7 +5,7 @@
 - Lista transakcji i wykres pokazują zamkniętą część i każde przesunięcie SL.
 - **Symulator konta** przy wyniku: jak często ta strategia doszłaby do celu, zanim złamie limit straty dziennej albo całkowitej. Obok zawsze stoi to samo dla gry bez żadnej przewagi. Do wyboru są cztery zestawy zasad albo własne.
 - **Automat** sprawdza też zarządzanie pozycją, a przy jednej strategii możesz wpisać własne wartości ustawień.
-- **Ekran „Test” podaje przed startem, ile potrwa test.** Szacunek poprawia się po każdym skończonym teście na tym komputerze.
+- **Ekran „Test” podaje przed startem, ile potrwa test.** Po dłuższych testach program poprawia ten szacunek do szybkości Twojego komputera.
 - „Skąd pochodzi wynik” podaje też, co byłoby przy wejściu minutę później oraz w spokojne, zwykłe i nerwowe dni.
 - W Automacie ukryte przeszukiwania da się pokazać i przywrócić.
 - Równe granice SL albo TP opis nazywa wprost: „dokładnie 50 pipsów”.
