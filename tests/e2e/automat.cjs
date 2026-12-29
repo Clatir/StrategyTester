@@ -612,11 +612,16 @@ async function wlasneWartosci(strona, { adres, api }, a) {
     else warunek(liczby ? !w.zle && JSON.stringify(w.liczby) === JSON.stringify(liczby) : Boolean(w.zle) && !w.liczby.length, `własne liczby: „${tekst}”`);
   }
 
-  for (const p of [{ min: 0.1, maks: 20, krok: 0.05 }, { min: 1, maks: 500, krok: 1 }, { min: 2, maks: 500, krok: 1 }, { min: 0, maks: 1, krok: 0.5 }, { min: 5, maks: 80, krok: 1 }]) {
+  // the program counts steps from the smallest value: a swing goes 3, 5, 7
+  const pasuje = (x, p) => x >= p.min && x <= p.maks && Math.abs((x - p.min) / p.krok - Math.round((x - p.min) / p.krok)) < 1e-6;
+  const pola = (await api('klocki')).klocki.flatMap((k) => k.parametry.filter((p) => !p.opcje.length && typeof p.domyslna === 'number').map((p) => ({ ...p, skad: `${k.id}.${p.klucz}` })));
+  const zle = [];
+  for (const p of [{ min: 0.1, maks: 20, krok: 0.05, skad: 'SL' }, { min: 0, maks: 1, krok: 0.5, skad: 'próba' }, ...pola]) {
     const t = await strona.evaluate(async (x) => (await import('/js/liczby.js')).przyklad(x), p);
     const w = await czytaj(t.replace(/^np\. /, ''));
-    warunek(!w.zle && w.liczby.length > 1 && w.liczby.every((x) => x >= p.min && x <= p.maks && Math.abs(x / p.krok - Math.round(x / p.krok)) < 1e-6), `przykład w polu da się wpisać: „${t}”`);
+    if (w.zle || w.liczby.length < 2 || !w.liczby.every((x) => pasuje(x, p))) zle.push(`${p.skad}: ${t}`);
   }
+  warunek(pola.length > 150 && !zle.length, `przykład w polu da się wpisać, sprawdzone ${pola.length} ustawień klocków${zle.length ? `; źle: ${zle.join(', ')}` : ''}`);
 
   const ostatni = () => a.podglady.at(-1);
   const az = async (f, co) => { for (let i = 0; i < 100 && !f(ostatni()); i++) await strona.waitForTimeout(50); warunek(f(ostatni()), co); };

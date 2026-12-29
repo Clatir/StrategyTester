@@ -102,3 +102,12 @@ def test_przedzial_jest_od_30_transakcji_i_liczy_cale_tygodnie():
     # The same trades all in one week and its copies: nothing is left to draw from.
     c = ocena.wedlug_zmiennosci(np.tile([1.0, -1, 3], 20), np.repeat(np.arange(20), 3), np.full(60, ZWYKLE), (0, 19))[1]  # fmt: skip
     assert c["od"] == c["do"] == c["srednia"] == 1.0
+
+
+@pytest.mark.parametrize(("tygodni", "jest"), [(1, False), (2, False), (9, False), (10, True)])
+def test_z_kilku_tygodni_nie_ma_przedzialu(tygodni, jest):
+    """Whole weeks are drawn, so from one week every draw would be the same and the interval would have no width."""
+    r = np.random.default_rng(3).normal(0.1, 1, 40)
+    x = ocena.wedlug_zmiennosci(r, np.arange(40) % tygodni, np.full(40, NERWOWE), (0, 60))[2]
+    assert x["n"] == 40 and x["srednia"] == pytest.approx(r.mean())
+    assert (x["od"] is not None) is jest and (x["do"] is not None) is jest

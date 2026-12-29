@@ -30,12 +30,21 @@ def naraz(p: Executor, gb: float) -> int:
     return max(1, min(procesy, int(min(pamiec_gb() / gb, procesy))))
 
 
-def na_ile_czesci(zadan: int, procesow: int, wczytanie: float = 0.15) -> int:
-    """Into how many parts to cut each of `zadan` equal tasks, so that all of them end the earliest.
+WCZYTANIE = 0.15  # part of a whole task that every piece repeats, because it has to load the candles
 
-    `wczytanie`: part of a whole task that every piece repeats, because it has to load the candles.
-    """
-    return min(range(1, procesow + 1), key=lambda n: ceil(zadan * n / procesow) * (1 / n + wczytanie))
+
+def _potrwa(zadan: int, procesow: int, n: int, wczytanie: float) -> float:
+    return ceil(zadan * n / procesow) * (1 / n + wczytanie)
+
+
+def czas_zadan(zadan: int, procesow: int) -> float:
+    """How long `zadan` equal tasks take when cut in the best way, counted in whole tasks."""
+    return _potrwa(zadan, procesow, na_ile_czesci(zadan, procesow), WCZYTANIE)
+
+
+def na_ile_czesci(zadan: int, procesow: int, wczytanie: float = WCZYTANIE) -> int:
+    """Into how many parts to cut each of `zadan` equal tasks, so that all of them end the earliest."""
+    return min(range(1, procesow + 1), key=lambda n: _potrwa(zadan, procesow, n, wczytanie))
 
 
 def _razem_z_rodzicem() -> None:

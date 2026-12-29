@@ -8,7 +8,8 @@ const ZAKRES = new RegExp(String.raw`(${LICZBA})\s*(?:-|–|—|do)\s*(${LICZBA}
 /** A range that this field would take, to show how one is written. */
 export function przyklad({ min, maks, krok }) {
   const co = krok * 10 ** Math.max(0, Math.floor(Math.log10((maks - min) / krok / 20)));
-  const od = Math.ceil(min / co - 1e-9) * co;
+  // the program counts steps from the smallest value, and a range typed here has no negative numbers
+  const od = min < 0 ? min + Math.ceil(-min / krok - 1e-9) * krok : min;
   const ile = Math.min(4, Math.floor((maks - od) / co + 1e-9));
   const [a, b, c] = [od, od + ile * co, co].map((x) => doPola(Math.round(x * 1e6) / 1e6));
   return `np. ${a}-${b} co ${c}`;

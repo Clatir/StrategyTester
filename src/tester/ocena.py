@@ -131,7 +131,9 @@ def podzial(t: dict[str, np.ndarray]) -> dict[str, list[dict]]:
 # States of a pair, by number, and what they are measured with. Like every figure below, only a description.
 ZMIENNOSC = ("spokojne", "zwykłe", "nerwowe", "bez historii")
 OKRES_ATR, HISTORIA, MIN_HISTORII = 14, 250, 100  # day candles
-MIN_PRZEDZIALU = 30  # an interval from fewer trades would look more certain than it is
+# An interval from fewer trades, or from fewer weeks, would look more certain than it is. Whole weeks are drawn,
+# so two of them give an interval that holds the true mean half of the time instead of 95%.
+MIN_PRZEDZIALU, MIN_TYGODNI = 30, 10
 
 
 def trzecie_czesci(x: np.ndarray) -> np.ndarray:
@@ -175,7 +177,7 @@ def wedlug_zmiennosci(
         if not n and nazwa == "bez historii":
             continue
         x = st.Niepewnosc(float(r[m].mean()) if n else None, None, None, 1.0)
-        if n >= MIN_PRZEDZIALU:
+        if n >= MIN_PRZEDZIALU and len(np.unique(tydzien[m])) >= MIN_TYGODNI:
             x = st.bootstrap(r[m], tydzien[m], *tyg, ziarno=ziarno, seria=seria)
         w.append({"grupa": nazwa, "n": n, "srednia": x.srednia, "od": x.od, "do": x.do})
     return w

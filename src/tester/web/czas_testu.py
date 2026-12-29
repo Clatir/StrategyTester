@@ -41,7 +41,7 @@ NA_POZIOMIE = {"harmoniczne", "luka", "struktura", "blok", "breaker", "ote", "ko
 OSTATNIE = 5
 # A shorter test says more about starting the processes, and after an update about compiling, than about counting.
 MIN_SEKUND = 30.0
-_STALE = [S_STARTU, S_OCENY, S_NA_ROK, S_NA_SWIECE, LAT_ROZBIEGU, RAZY_POZIOM, S_LOSOWYCH]
+_STALE = (S_STARTU, S_OCENY, S_NA_ROK, S_NA_SWIECE, LAT_ROZBIEGU, RAZY_POZIOM, S_LOSOWYCH, rownolegle.WCZYTANIE)  # fmt: skip
 _WZOR = skrot([*_STALE, sorted(NA_POZIOMIE)])
 
 
@@ -81,9 +81,11 @@ def szacunek(z: Zlecony, swiece_od: int, procesy: int | None, gotowe_pary: int =
         # Every variant that wins in some year gets its own random entries. Usually about half of them do.
         wybrane += (1 + min(len(u.okna), len(b.warianty))) / 2
     losowe = wybrane * lat * S_LOSOWYCH * u.ile_losowych / 1000
+    ile = len(z.badane)
     # The check is cut into pieces for all cores, random entries of one pair stay in one process.
-    licz = u.straznik * kontrola * (pary - gotowe_pary) / n + losowe * ceil(pary / n)
-    return S_STARTU + licz + S_OCENY * len(z.badane)
+    czesci = rownolegle.czas_zadan((pary - gotowe_pary) * ile, n) / ile
+    licz = u.straznik * kontrola * czesci + losowe * ceil(pary / n)
+    return S_STARTU + licz + S_OCENY * ile
 
 
 # --- what this computer has shown

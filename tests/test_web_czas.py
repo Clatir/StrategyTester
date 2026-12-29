@@ -57,6 +57,23 @@ def test_szacunek_rosnie_z_tym_co_naprawde_trwa():
     assert szacunek(procesy=2) < 0.8 * zwykly
 
 
+def test_jedna_para_nie_dzieli_sie_rowno_na_rdzenie():
+    """Every piece of the check loads the candles again, so eight cores do not make it eight times shorter."""
+
+    def sama_kontrola(par, procesy, gotowe=0):
+        z = testy.przygotuj({**ZLECENIE, "strategie": [ICT], "pary": par}, probny=True)
+        u = replace(z.ustawienia, ile_losowych=0)
+        stale = czas_testu.S_STARTU + czas_testu.S_OCENY
+        return czas_testu.szacunek(replace(z, ustawienia=u), u.zakres.od, procesy, gotowe) - stale
+
+    jedna = sama_kontrola(["EURUSD"], 1)
+    assert sama_kontrola(["EURUSD"], 8) > 0.2 * jedna, "a nie 0.125"
+    assert sama_kontrola(["EURUSD"], 4) > sama_kontrola(["EURUSD"], 8)
+    piec = ["EURUSD", "AUDUSD", "EURGBP", "USDCHF", "EURAUD"]
+    assert sama_kontrola(piec, 1) == pytest.approx(5 * jedna)
+    assert sama_kontrola(piec, 1, gotowe=5) == 0, "wszystko sprawdzone przed przerwaniem"
+
+
 def test_swiece_na_rozgrzewke_tez_przechodza_kontrole():
     """With real prices there are up to two years of them before the range."""
     z = testy.przygotuj(
