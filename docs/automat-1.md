@@ -1,5 +1,7 @@
 # Przeszukiwanie 1: Automat na prawdziwych cenach
 
+**Zamknięte 29.12.2026.** Policzone w wersji 1.7.0 na commicie `0f9fcae`, dokładnie według zasad niżej. Wynik jest w folderze prywatnym (`szukania/`). Drugie liczenie od zera, na kopii danych i licznika sprzed startu, dało to samo co do bitu i nie dopisało prób. Program nie zmienił godzin ani dni w żadnej strategii, która ma własne. Drugiego przeszukiwania na tych latach nie będzie.
+
 **Zapisane 29.12.2026, zanim Automat policzył cokolwiek na prawdziwych cenach.** Dowodem kolejności jest data commita. Zlecił je właściciel (D28). To nie jest czwarta runda badania: nie ma tu nowych pomysłów, są tylko inne ustawienia strategii, które program już zna.
 
 ## Zlecenie
