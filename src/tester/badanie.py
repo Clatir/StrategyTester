@@ -491,10 +491,8 @@ def zbadaj(
 
     prace: dict[tuple, tuple[str, str, Praca]] = {}
     for i, b in enumerate(badane):
-        uzyte = sorted(set(wybor[i]))
-        poziomy = bool(_z_poziomami(b, uzyte))
-        for v in uzyte:
-            for klucz, rodzaj, p in _dodatkowe(b.warianty[v], wyniki[i], v, u, poziomy):
+        for v in sorted(set(wybor[i])):
+            for klucz, rodzaj, p in _dodatkowe(b.warianty[v], wyniki[i], v, u):
                 prace.setdefault((i, *klucz), (rodzaj, b.nazwa, p))
     dodatkowe = dict(zip(prace, licz("koszty, losowe wejścia i wkład klocków", list(prace.values())), strict=True)) if prace else {}  # fmt: skip
 
@@ -548,16 +546,8 @@ def zbadaj(
     }  # fmt: skip
 
 
-def _z_poziomami(b: Badana, uzyte: Iterable[int]) -> list[str]:
-    """Blocks whose levels are drawn in the chosen variants. Some variants may have none: 5.1 has both kinds."""
-    return list(dict.fromkeys(w.klocek.id for v in uzyte for w in wczytaj(b.warianty[v]).z_poziomami))
-
-
-def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia, poziomy: bool) -> Iterable[tuple[tuple, str, Praca]]:  # fmt: skip
-    """Checks of one chosen variant: (key, kind for the counter, computation).
-
-    `poziomy`: some chosen variant has levels to draw. The others then come in with their own trades.
-    """
+def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tuple, str, Praca]]:
+    """Checks of one chosen variant: (key, kind for the counter, computation)."""
     moje = wynik["wariant"] == v
     wejscia = {p: np.sort(wynik["wejscie_t"][moje & (wynik["para"] == p)]) for p in u.zakres.pary}
     yield ("losowe", v), "losowe", Praca("losowe", d, u.koszty, wejscia=wejscia, ziarno=u.ziarno)
@@ -569,7 +559,7 @@ def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia, poziomy: bool) -> It
         yield ("spread", v, k), "koszty", Praca("przebieg", d, u.koszty.ze_spreadem_razy(k), False)
     for m in WSZYSTKIE_OPOZNIENIA:
         yield ("pozniej", v, m), "opoznienie", Praca("przebieg", d, u.koszty, False, opoznienie=m)
-    if poziomy:
+    if wczytaj(d).z_poziomami:
         yield ("poziomy", v), "losowe", Praca("poziomy", d, u.koszty, False)
     for rola, nr in klocki(d):
         bez = bez_klocka(d, rola, nr)
@@ -649,10 +639,11 @@ def _strategia(
         if len(r):
             stan = _stan(x, [dod[i, "losowe", v] for v in uzyte])
             wynik["zmiennosc"] = ocena.wedlug_zmiennosci(r, t, stan, tyg, ziarno=u.ziarno, seria=seria)
-        if z_poziomami := _z_poziomami(b, uzyte):
+        # Some variants may have no such block: 5.1 has both kinds.
+        if z_poziomami := {v: z for v in uzyte if (z := wczytaj(b.warianty[v]).z_poziomami)}:
             wynik["poziomy"] = {
-                "klocki": z_poziomami,
-                **_poziomy({v: dod[i, "poziomy", v] for v in uzyte}, u.okna, wybor),
+                "klocki": list(dict.fromkeys(w.klocek.id for z in z_poziomami.values() for w in z)),
+                **_poziomy({v: dod[i, "poziomy", v] for v in z_poziomami}, u.okna, wybor),
             }
         wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone, seria)
     wynik["ustawienia"] = ocena.ustawienia(wynik["warianty"], wynik["okna"])
@@ -681,11 +672,13 @@ def _losowe(r: np.ndarray, los: list[dict], zegar: bool) -> dict:
     }  # fmt: skip
 
 
-def _poziomy(los: dict[int, dict[str, dict]], okna: Sequence[tuple[int, int]], wybor: list[int]) -> dict:
+def _poziomy(los: dict[int, dict[str, dict]], okna: Sequence[tuple[int, int]], wybor: Sequence[int]) -> dict:  # fmt: skip
     """Mean of the strategy among its versions with random levels, each glued from the same windows.
 
-    `los`: per variant and pair, trades of all versions one after another, the strategy first.
+    `los`: per variant with levels and pair, trades of all versions one after another, the strategy first.
+    Windows of other variants are left out: every version would have the same trades there.
     """
+    okna, wybor = zip(*((o, v) for o, v in zip(okna, wybor, strict=True) if v in los), strict=True)
     koniec = {(v, p): np.r_[0, np.cumsum(y["ile"])] for v, pary in los.items() for p, y in pary.items()}
     wyniki = []
     for j in range(1 + ILE_POZIOMOW):

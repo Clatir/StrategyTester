@@ -51,7 +51,7 @@ Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane 
 - Klocek bierze w tym udział, gdy ma `Klocek.losowy`. Fibo mierzone od harmonicznej nie bierze, bo jego poziom zależy od innego klocka (`Warunek.ma_poziom`).
 - Losuj tylko przez `ulamki` od chwili i strony zdarzenia. Strażnik losowych wersji nie widzi, więc każdy taki klocek musi mieć test, że nie zna przyszłości.
 - Pierwsza z wersji (`NA_MIEJSCU`) to sama strategia, ale tylko z poziomami, które dało się wylosować. Z nią porównujemy, a nie z pełnym wynikiem. Ekran i raport piszą, ile transakcji przez to odpadło.
-- Wariant bez poziomu (5.1 ma takie) wchodzi do sklejania ze swoimi zwykłymi transakcjami.
+- Liczą się tylko okna, w których wybrany wariant ma taki klocek (5.1 ma też wersje bez niego). W pozostałych wszystkie wersje miałyby te same transakcje.
 - W liczniku jest to jeden wpis „losowe” na wariant, nie próba. Liczba transakcji w tym wpisie to suma wszystkich wersji.
 
 ## Pułapki

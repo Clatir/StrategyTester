@@ -76,13 +76,18 @@ def _przedzial(p: dict) -> str:
 def _na_losowych_poziomach(s: dict, x: dict) -> str:
     nazwy = ", ".join(f"„{REJESTR[k].nazwa}”" if k in REJESTR else k for k in x["klocki"])
     dopisek = (
-        f" Losowanie potrzebuje 20 wcześniejszych poziomów, więc początek testu tu odpada: liczy się {x['n_prawdziwych']} z {s['n']} transakcji strategii."
+        f" Liczy się tu {x['n_prawdziwych']} z {s['n']} transakcji strategii: tylko te, przy których dało się wylosować inny poziom."
         if x["n_prawdziwych"] < s["n"] else ""
     )  # fmt: skip
     if x["lepsza_od"] is None:
         return (
             f"Losowe poziomy zamiast prawdziwych ({nazwy}): wersje losowe miały średnio {_u(x['n'], 0)}, a strategia {x['n_prawdziwych']} transakcji. "
             f"Z tylu transakcji nie da się ich porównać.{dopisek}"
+        )
+    if max(abs(x["do"] - x["od"]), abs(x["srednia"] - x["srednia_prawdziwych"])) < 1e-9:
+        return (
+            f"Losowe poziomy zamiast prawdziwych ({nazwy}) dały ten sam wynik co strategia, więc porównanie nic nie mówi. "
+            "Tak jest, gdy strefa jest za szeroka, żeby ją gdzieś przesunąć."
         )
     return (
         f"Losowe poziomy zamiast prawdziwych ({nazwy}), {x['ile']} wersji: średnio {r(x['srednia'])}, w 90 na 100 od {r(x['od'])} do {r(x['do'])}. "

@@ -311,7 +311,7 @@ async function ekranWyniku(strona, { adres }, wynik) {
     poziomy = pelne;
   }
   const opis = await strona.textContent('#losowe-poziomy');
-  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && /w każdej ok\. 118 transakcji/.test(opis) && /\+0,04\sRŚredni wynik strategii, 12 transakcji/.test(opis) && /liczy się 12 z \d+ transakcji Twojej strategii/.test(opis) && /inny koszt w R/.test(opis) && !/undefined|NaN|null/.test(opis), `losowe poziomy: nazwy klocków, przedział i odsetek (${opis})`);
+  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && /w każdej ok\. 118 transakcji/.test(opis) && /\+0,04\sRŚredni wynik strategii, 12 transakcji/.test(opis) && /Liczy się tu 12 z \d+ transakcji Twojej strategii: tylko te/.test(opis) && /inny koszt w R/.test(opis) && !/undefined|NaN|null/.test(opis), `losowe poziomy: nazwy klocków, przedział i odsetek (${opis})`);
   await strona.locator('#losowe-poziomy').scrollIntoViewIfNeeded();
   await zrzut(strona, 'losowe-poziomy');
   warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'przy strategii z przewagą obok obsunięcia stoi „Kiedy przestać”');

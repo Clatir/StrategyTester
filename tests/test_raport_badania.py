@@ -198,9 +198,16 @@ def test_raport_podaje_losowe_poziomy():
         "(„Cena na wsparciu lub oporze”), 100 wersji: średnio −0,05R, w 90 na 100 od −0,20R do +0,10R." in h
     )
     assert "Prawdziwe poziomy dały +0,02R. Gorzej, przy tej samej liczbie transakcji, wypadło 78% wersji losowych." in h  # fmt: skip
-    assert "początek testu tu odpada" not in h
+    assert "tylko te, przy których" not in h
     p |= {"n_prawdziwych": 90}
-    assert "początek testu tu odpada: liczy się 90 z 120 transakcji strategii." in raport_badania.html(w)
+    assert (
+        "Liczy się tu 90 z 120 transakcji strategii: tylko te, przy których dało się wylosować inny poziom."
+        in raport_badania.html(w)
+    )
+    w["strategie"][0]["poziomy"] = p | {"srednia": 0.02, "od": 0.02, "do": 0.02, "lepsza_od": 50}
+    h = raport_badania.html(w)
+    assert "dały ten sam wynik co strategia, więc porównanie nic nie mówi" in h and "wypadło 50%" not in h
+    w["strategie"][0]["poziomy"] = p
     p |= {"lepsza_od": None, "n": 0.4, "n_prawdziwych": 120}
     assert (
         "średnio 0, a strategia 120 transakcji. Z tylu transakcji nie da się ich porównać."

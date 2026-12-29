@@ -166,9 +166,6 @@ def _losowe_poziomy(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tas
     skrot = skrot_definicji(s.slownik())
     czesci: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
     for los in (NA_MIEJSCU, *range(ILE_POZIOMOW)):
-        if czesci and not s.z_poziomami:  # nothing to draw: every version is the same
-            czesci.append(czesci[0])
-            continue
         plan = zbuduj(s.z_losowymi(los), rynek).od(z.od)
         x = symuluj(
             tasma, plan.zlecenia, p.koszty, plan.wyjscia, s.okna, przepustka=z.przepustka, skrot=skrot, proba=p.proba,

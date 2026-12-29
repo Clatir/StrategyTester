@@ -120,15 +120,21 @@ def test_bez_klocka_z_poziomem_albo_bez_dodatkowych_liczen_nie_ma_porownania():
 
 
 @pytest.mark.parametrize("z_poziomem", [1, 1.05])  # the first version or the other one
-def test_wariant_bez_poziomu_wchodzi_ze_swoimi_transakcjami(monkeypatch, z_poziomem):
-    """5.1 has such variants: its Fibo is measured from the bounce in one and from the pattern in another."""
+def test_porownanie_bierze_tylko_okna_wariantow_z_poziomem(monkeypatch, z_poziomem):
+    """5.1 has such variants: its Fibo is measured from the bounce in one and from the pattern in another.
+
+    Trades without a level are the same in every version, so they would only hide how few there are to compare.
+    """
     k = REJESTR["poziom"]
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p)))
     monkeypatch.setattr(Warunek, "ma_poziom", property(lambda w: w.klocek.id == "poziom" and w.ustawienia["strefa"] == z_poziomem))  # fmt: skip
     x = zbadana(D, [{"kontekst.0.ustawienia.strefa": 1.05, "sygnal.ustawienia.knot": 60}])
     assert {o["wariant"] for o in x["okna"]} == {0, 1}
     p = x["poziomy"]
-    assert p["klocki"] == ["poziom"] and p["n"] == x["n"] and p["srednia"] == pytest.approx(x["srednia"])
+    z = [o for o in x["okna"] if o["wariant"] == (z_poziomem != 1)]
+    assert p["klocki"] == ["poziom"] and 0 < p["n"] == p["n_prawdziwych"] == sum(o["n"] for o in z) < x["n"]
+    suma = sum(o["n"] * o["srednia"] for o in z)
+    assert p["srednia_prawdziwych"] == pytest.approx(suma / p["n"])
 
 
 @pytest.mark.parametrize("ile", [1, 30, 400])
