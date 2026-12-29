@@ -75,4 +75,4 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - Własny szablon pamięta wartości słowami, bo ten sam numer w innej strategii znaczy co innego.
 - Finaliści jeszcze niepoliczeni wchodzą do poprawki Holma jako p = 1 (`wykonaj(..., inne=…)`).
 - Stan trwającego przeszukiwania jest w pamięci, a na dysk trafia co 5 s. Zajęty plik nie kończy liczenia, zapis powtarza się przy następnym postępie.
-- `/ukryj` przyjmuje też `{"ukryty": false}`.
+- `/ukryj` przyjmuje też `{"ukryty": false}`. Lista podaje wszystkie przeszukiwania z polem `ukryty`, a ukryte chowa ekran.

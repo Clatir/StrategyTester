@@ -114,7 +114,7 @@ async function podstaw(strona) {
     const [id, co, reszta] = new URL(z.url()).pathname.split('/').slice(3).map(decodeURIComponent);
     const cialo = z.postDataJSON() ?? {};
     const metoda = z.method();
-    if (!id && metoda === 'GET') return odpowiedz(droga, { szablony: a.szablony, domyslne: DOMYSLNE, limity: { konfiguracje: [500, 2000], maks: 5000 }, pozycje: a.pozycje.filter((p) => !p.ukryte) });
+    if (!id && metoda === 'GET') return odpowiedz(droga, { szablony: a.szablony, domyslne: DOMYSLNE, limity: { konfiguracje: [500, 2000], maks: 5000 }, pozycje: a.pozycje.map((p) => ({ ...p, ukryty: Boolean(p.ukryte) })) });
     if (!id) {
       const nazwa = cialo.strategie === 'wszystkie' ? 'Wszystkie strategie' : cialo.strategie.length > 1 ? `${cialo.strategie.length} strategie` : 'Donchian w trendzie';
       return odpowiedz(droga, { id: a.dodaj(cialo, nazwa) });
@@ -212,6 +212,16 @@ async function kolejka(strona, { adres }, a) {
   await w.locator('button', { hasText: 'Ukryj' }).click();
   await w.waitFor({ state: 'detached' });
   warunek(await strona.locator('#pusta-kolejka').isVisible(), 'ukryte znika, a pusta kolejka mówi, co się w niej pojawi');
+  await strona.reload();
+  await strona.locator('#pokaz-ukryte-szukania').waitFor();
+  warunek(await w.count() === 0 && (await strona.locator('label', { has: strona.locator('#pokaz-ukryte-szukania') }).innerText()).includes('Pokaż ukryte (1)'), 'po ponownym otwarciu ukryte nadal da się znaleźć');
+  await strona.check('#pokaz-ukryte-szukania');
+  warunek(await w.locator('button', { hasText: 'Wznów' }).isVisible() && await w.locator('button', { hasText: 'Ukryj' }).count() === 0, 'ukryte pokazuje się na swoim miejscu, z przyciskiem „Przywróć”');
+  await w.locator('button', { hasText: 'Przywróć' }).click();
+  await w.locator('button', { hasText: 'Ukryj' }).waitFor();
+  warunek(!await strona.locator('#pokaz-ukryte-szukania').isVisible(), 'przywrócone wraca na listę, a pole znika, gdy nie ma czego pokazać');
+  await w.locator('button', { hasText: 'Ukryj' }).click();
+  await w.waitFor({ state: 'detached' });
   await strona.goto(`${adres}/#/strategie/${S}`);
 }
 

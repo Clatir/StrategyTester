@@ -572,6 +572,8 @@ function listaSzukan(poczatkowe, ctx) {
   const tytul = el('h2', { tabindex: -1 }, 'Kolejka');
   const bladListy = el('p', { class: 'blad', role: 'alert' });
   const ukryte = el('p', { id: 'ukryte-szukanie', role: 'status' });
+  const pokazUkrytych = wybor('', { id: 'pokaz-ukryte-szukania', onchange: () => rysuj(ostatnie) });
+  let ostatnie = [];
   let trwaPytanie = null;
 
   function wiersz(p) {
@@ -593,6 +595,7 @@ function listaSzukan(poczatkowe, ctx) {
     }, tekst);
     const wyslijDo = (co) => () => wyslij(`/api/szukanie/${encodeURIComponent(p.id)}/${co}`);
     const ukryj = () => akcja('Ukryj', null, async () => { await wyslijDo('ukryj')(); pokazUkryte(p, wezel.parentElement); });
+    const zListy = (ukryty) => (ukryty ? akcja('Przywróć', null, () => wyslij(`/api/szukanie/${encodeURIComponent(p.id)}/ukryj`, { ukryty: false })) : ukryj());
     const wstrzymaj = () => akcja('Wstrzymaj', 'Wstrzymuję…', async () => {
       await wyslijDo('wstrzymaj')();
       // it stops only between two portions, and until then the button should not come back
@@ -602,9 +605,9 @@ function listaSzukan(poczatkowe, ctx) {
       trwa: () => [wstrzymaj()],
       'czeka od nowa': () => [wstrzymaj()], // it has already begun, so its trials count and it can no longer be removed
       czeka: () => [akcja('Usuń', null, async () => await potwierdz('Usunąć z kolejki?', `„${p.nazwa}” jeszcze nie ruszyło, więc nic nie przepadnie poza ustawieniami.`, 'Usuń z kolejki') && usun(`/api/szukanie/${encodeURIComponent(p.id)}`))],
-      wstrzymane: () => [akcja('Wznów', null, wyslijDo('wznow')), ukryj()],
-      blad: () => [akcja('Spróbuj ponownie', null, wyslijDo('wznow')), ukryj()],
-      gotowe: () => [el('a', { class: 'przycisk maly', href: `#/automat/${p.id}`, 'aria-label': `Zobacz wynik: ${p.nazwa}` }, 'Zobacz wynik'), ukryj()],
+      wstrzymane: (u) => [akcja('Wznów', null, wyslijDo('wznow')), zListy(u)],
+      blad: (u) => [akcja('Spróbuj ponownie', null, wyslijDo('wznow')), zListy(u)],
+      gotowe: (u) => [el('a', { class: 'przycisk maly', href: `#/automat/${p.id}`, 'aria-label': `Zobacz wynik: ${p.nazwa}` }, 'Zobacz wynik'), zListy(u)],
     };
     return {
       wezel,
@@ -616,12 +619,12 @@ function listaSzukan(poczatkowe, ctx) {
         pasek.hidden = !(x.stan === 'trwa' || (x.stan === 'wstrzymane' && x.policzone));
         pasek.value = ileProcent(x);
         const klucz = x.stan === 'czeka' && (x.policzone || x.etap) ? 'czeka od nowa' : x.stan;
-        if (zestaw === klucz) return;
-        if (stan && ['blad', 'wstrzymane'].includes(x.stan)) ogloś(`${p.nazwa}. ${t}`);
+        if (zestaw === `${klucz} ${x.ukryty}`) return;
+        if (stan && stan !== x.stan && ['blad', 'wstrzymane'].includes(x.stan)) ogloś(`${p.nazwa}. ${t}`);
         stan = x.stan;
-        zestaw = klucz;
+        zestaw = `${klucz} ${x.ukryty}`;
         const fokus = przyciski.contains(document.activeElement);
-        wymien(przyciski, (PRZYCISKI[klucz] || (() => []))());
+        wymien(przyciski, (PRZYCISKI[klucz] || (() => []))(x.ukryty));
         if (fokus) (przyciski.firstChild || tytul).focus();
       },
     };
@@ -641,7 +644,15 @@ function listaSzukan(poczatkowe, ctx) {
     przywroc.focus();
   }
 
-  function rysuj(pozycje) {
+  function rysuj(wszystkie) {
+    ostatnie = wszystkie;
+    const ilu = wszystkie.filter((p) => p.ukryty).length;
+    pokazUkrytych.querySelector('span').textContent = `Pokaż ukryte (${liczba(ilu)})`;
+    const pole = pokazUkrytych.querySelector('input');
+    if (!ilu && pole === document.activeElement) tytul.focus();
+    if (!ilu) pole.checked = false; // out of sight, it would keep the next hidden one on the list
+    pokazUkrytych.hidden = !ilu;
+    const pozycje = wszystkie.filter((p) => !p.ukryty || pole.checked);
     const obecne = new Set(pozycje.map((p) => p.id));
     for (const [id, x] of wiersze) {
       if (obecne.has(id)) continue;
@@ -679,7 +690,7 @@ function listaSzukan(poczatkowe, ctx) {
 
   rysuj(poczatkowe);
   return {
-    wezel: el('div', {}, el('div', { class: 'blok' }, tytul, bladListy, pustaKolejka, kolejka), blokGotowych),
+    wezel: el('div', {}, el('div', { class: 'blok' }, tytul, bladListy, pustaKolejka, kolejka), blokGotowych, pokazUkrytych),
     odswiez, nazwa: (id) => wiersze.get(id)?.nazwa,
   };
 }

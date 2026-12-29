@@ -575,8 +575,10 @@ def test_usunac_mozna_tylko_nierozpoczete_a_reszte_ukryc(k, szukanie):
     o = k.delete(f"/api/szukanie/{a}")
     assert o.status_code == 422 and "ukryć" in o.json()["blad"] and folder(a).exists()
     assert k.post(f"/api/szukanie/{a}/ukryj").json() == {"ok": True}
-    assert k.get("/api/szukanie").json()["pozycje"] == [] and k.get(f"/api/szukanie/{a}").status_code == 200
+    assert [x["ukryty"] for x in k.get("/api/szukanie").json()["pozycje"]] == [True]
+    assert k.get(f"/api/szukanie/{a}").status_code == 200
     k.post(f"/api/szukanie/{a}/ukryj", json={"ukryty": False})
+    assert [x["ukryty"] for x in k.get("/api/szukanie").json()["pozycje"]] == [False]
     assert pozycja(k, a)["stan"] == "wstrzymane" and k.get("/api/stan").json()["proby"] == 4
     for adres in ("x", "..%2F..%2Fx", "20200101-000000-abcd"):
         assert k.get(f"/api/szukanie/{adres}").status_code == 404
