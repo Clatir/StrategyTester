@@ -82,9 +82,21 @@ def _naglowek(id_: str, w: dict, bajty: int) -> dict:
     }  # fmt: skip
 
 
+def nowe_id(folder: Path, kiedy: float) -> str:
+    """Takes the folder at once: two of the same second with the same ending would replace one another."""
+    folder.mkdir(parents=True, exist_ok=True)
+    while True:
+        id_ = f"{dt.datetime.fromtimestamp(kiedy, dt.UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
+        try:
+            (folder / id_).mkdir()
+        except FileExistsError:
+            continue
+        return id_
+
+
 def zapisz(w: dict, id_: str | None = None) -> str:
     kiedy = zegar.teraz()
-    id_ = id_ or f"{dt.datetime.fromtimestamp(kiedy, dt.UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
+    id_ = id_ or nowe_id(_folder(), kiedy)
     w = {"format": FORMAT, "kiedy": int(kiedy), **w}
     tresc = json.dumps(w, ensure_ascii=False, allow_nan=False).encode()
     n = _naglowek(id_, w, len(tresc))

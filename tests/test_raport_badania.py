@@ -233,3 +233,38 @@ def test_kolumna_gdzie_znika_gdy_jest_pusta():
     assert ">Gdzie<" not in raport_badania.html(w)
     w["strategie"][0]["wklad"] = [wklad | {"ocena": "poprawia wynik"}]
     assert ">Gdzie<" in raport_badania.html(w)
+
+
+@pytest.mark.parametrize(
+    "godziny,sesja,nazwa",
+    [
+        ([["02:15", "04:45"]], "Azja (17–3)", "Azja (02:15–03:00)"),
+        ([["02:15", "04:45"]], "Londyn (3–8)", "Londyn (03:00–04:45)"),
+        ([["09:30", "10:00"], ["11:00", "13:00"]], "Nowy Jork (8–12)", "Nowy Jork (09:30–10:00 i 11:00–12:00)"),
+        ([["20:00", "02:00"]], "Azja (17–3)", "Azja (20:00–02:00)"),
+        ([["16:00", "04:00"]], "Azja (17–3)", "Azja (17–3)"),
+        ([], "Azja (17–3)", "Azja (17–3)"),
+    ],
+)  # fmt: skip
+def test_sesja_ma_w_nazwie_tylko_godziny_strategii(godziny, sesja, nazwa):
+    """Entries from 02:15 were called „Azja (17–3)”, as if the strategy had also entered before."""
+    w = maly_wynik((20, 0.4))
+    s = w["strategie"][0]
+    s["podzial"] = {"sesja": [{"grupa": sesja, "n": 20, "srednia": 0.4, "suma": 8.0}]}
+    for v in s["warianty"]:
+        v["definicja"] = {**v["definicja"], "godziny": godziny}
+    assert f"<td>{nazwa}</td>" in raport_badania.html(w)
+
+
+def test_sesja_zna_godziny_wariantu_ktory_gral():
+    """The version from the window counts, and one that was never chosen does not."""
+    w = maly_wynik((20, 0.4))
+    s = w["strategie"][0]
+    s["podzial"] = {"sesja": [{"grupa": "Londyn (3–8)", "n": 20, "srednia": 0.4, "suma": 8.0}]}
+    d = s["warianty"][0]["definicja"]
+    s["warianty"] = [
+        {**s["warianty"][0], "definicja": {**d, "godziny": g}} for g in ([["03:00", "04:00"]], [["06:00", "07:00"]], [])
+    ]  # fmt: skip
+    for okna, nazwa in (((0,), "03:00–04:00"), ((0, 1), "03:00–04:00 i 06:00–07:00"), ((0, 2), "3–8")):
+        s["okna"] = [{**s["okna"][0], "wariant": v} for v in okna]
+        assert f"<td>Londyn ({nazwa})</td>" in raport_badania.html(w)

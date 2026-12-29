@@ -3,6 +3,7 @@
 // A real program answers everywhere; answers are held back or replaced only to pretend a failure.
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const { policz, TEST_MS, argument, bledy, warunek, nowaStrona, zrzut, zaklocaj, spoznij, gotowe, fokusNa, ustawKrotkiTest } = require('./wspolne.cjs');
 
 const zapisana = (strona) => strona.locator('#stan-zapisu', { hasText: /^Zapisane$/ }).waitFor();
@@ -355,6 +356,30 @@ async function ekranWyniku(strona, { adres }, wynik) {
   warunek(true, '„Otwórz w edytorze” otwiera strategię z listy, gdy zasady są te same');
 }
 
+/** Nothing in a result names an hour in which the strategy could not enter. */
+async function godzinyWejscia(strona, { adres, api }) {
+  const d = (await api('strategie')).find((s) => s.id === '6.1-donchian-w-trendzie').definicja;
+  const gotowy = await policz({ api }, { ...d, nazwa: 'Tylko od 02:15 do 04:45', godziny: [['02:15', '04:45']], warianty: [] });
+  await strona.goto(`${adres}/#${gotowy}`);
+  await strona.locator('.wirtualna tbody td button').first().waitFor();
+  const slupki = (k) => strona.locator(`[data-podzial="${k}"] [data-grupa]`).evaluateAll((x) => x.map((y) => y.getAttribute('aria-label').split(': ')[0]));
+  const [godziny, sesje] = [await slupki('godzina'), await slupki('sesja')];
+  warunek(isDeepStrictEqual(godziny, ['02:15–03:00', '03:00', '04:00–04:45']), `wykres godzin ma tylko godziny strategii (${godziny.join(', ')})`);
+  warunek(isDeepStrictEqual(sesje, ['Azja (02:15–03:00)', 'Londyn (03:00–04:45)']), `sesje mają w nazwie tylko godziny strategii (${sesje.join(', ')})`);
+  for (const [k, nazwy] of [['godzina', godziny], ['sesja', sesje]]) {
+    warunek(isDeepStrictEqual((await strona.locator(`#filtr-${k} option`).allTextContents()).slice(1), nazwy), `filtr listy ma te same nazwy: ${k}`);
+    const slupek = strona.locator(`[data-podzial="${k}"] [role="button"]`).first();
+    const n = (await slupek.getAttribute('aria-label')).match(/(\d+) transakcj/)[1];
+    await slupek.click();
+    const zdanie = await strona.locator('span', { hasText: 'Lista transakcji pokazuje teraz tylko' }).textContent();
+    const widac = (await strona.textContent('#ile-transakcji')).match(/^\d+/)?.[0];
+    warunek(zdanie.includes(` (NY): ${nazwy[0]}.`) && widac === n, `kliknięty słupek pokazuje swoje transakcje i nazywa je tak samo (${n}, widać ${widac}): ${zdanie}`);
+    await strona.click('#wszystkie-transakcje');
+  }
+  await strona.locator('[data-podzial="godzina"]').scrollIntoViewIfNeeded();
+  await zrzut(strona, 'wynik-godziny');
+}
+
 async function listaWynikow(strona, { adres, api, folder }, wynik) {
   const id = wynik.split('/')[2];
   const wzor = path.join(folder, 'wyniki', 'program', id);
@@ -470,7 +495,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
     await policz(serwer, '6.1-donchian-w-trendzie'); // so that the lists have what to choose from
   }
   const pary = [
-    [juzLiczone, wspolny.wynik], [ekranWyniku, wspolny.wynik], [listaWynikow, wspolny.wynik], [zapisZOpoznieniem], [bladZapisu], [zapiszJakoNowa], [cofanie], [wersje],
+    [juzLiczone, wspolny.wynik], [ekranWyniku, wspolny.wynik], [godzinyWejscia], [listaWynikow, wspolny.wynik], [zapisZOpoznieniem], [bladZapisu], [zapiszJakoNowa], [cofanie], [wersje],
     [plikiStrategii], [tabPodPanelem], [ustawieniaTestu], [przerwanyTest], [naruszonaHistoria], [bladStrony], [wyglad],
   ];
   for (const [f, ...reszta] of pary) {
