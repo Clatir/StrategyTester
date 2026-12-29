@@ -2,7 +2,7 @@
 
 ## Teraz
 - **Wszystkie trzy rundy zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
-- **Program: wersja 1.3.0**, z Automatem (D25, T84–T90) i dziewięcioma strategiami ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- **Program: wersja 1.3.0**, z Automatem (D25, T84–T90, T92, T93) i dziewięcioma strategiami ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - **Następne wydanie (1.4.0):** zarządzanie pozycją (SL na cenę wejścia, zamknięcie części, SL za ceną) i symulator konta z limitami straty.
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
