@@ -2,7 +2,7 @@
 
 ## Teraz
 - **Wszystkie trzy rundy zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
-- **Program: wersja 1.5.0**, z porównaniem do losowych poziomów (T99) i podobieństwem strategii na ekranie „Porównanie” (T100). Wersja 1.4.0 dodała zarządzanie pozycją (T94, T95), symulator konta (T96), własne wartości w Automacie (T97), szacowany czas testu oraz podział na spokojne i nerwowe dni (T98). Wersja 1.3.0 dodała Automat (D25, T84–T90, T92, T93) i dziewięć strategii ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- **Program: wersja 1.6.0**, z zestawem strategii na jednym koncie na ekranie „Porównanie” (T101). Wersja 1.5.0 dodała porównanie z losowymi poziomami (T99) i podobieństwo strategii (T100). Wersja 1.4.0 dodała zarządzanie pozycją (T94, T95), symulator konta (T96), własne wartości w Automacie (T97), szacowany czas testu oraz podział na spokojne i nerwowe dni (T98). Wersja 1.3.0 dodała Automat (D25, T84–T90, T92, T93) i dziewięć strategii ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - **Następne wydanie:** zakres wybiera właściciel (`docs/plan.md`).
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
@@ -37,7 +37,7 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 10. **T52:** spread w programie musi wynosić co najmniej 0,1 pipsa, a wynik wczytany z pliku nie otworzy sejfu.
 11. **T80:** wersja 1.2.1 liczy to samo co 1.2.0, ale innym kodem. Test powtórzony po aktualizacji jest więc nową próbą, a przed otwarciem sejfu trzeba go powtórzyć. Tak samo było przy 1.1.0 i 1.2.0.
 12. **T84–T86:** Automat sam dzieli lata: na wcześniejszych wybiera, na późniejszych sprawdza najwyżej pięciu finalistów. Podziału nie da się zmienić, a słabe konfiguracje zostają widoczne.
-13. **T99, T100:** porównanie z losowymi poziomami i podobieństwo strategii to opis obok werdyktu, nie jego część. Progi słów („prawie to samo” od 0,7, „podobne” od 0,3) i zdanie „raz na 10–20 strategii” są nasze.
+13. **T99, T100, T101:** porównanie z losowymi poziomami, podobieństwo strategii i ich zestaw na jednym koncie to opis obok werdyktu, nie jego część. Progi słów („prawie to samo” od 0,7, „podobne” od 0,3) i zdanie „raz na 10–20 strategii” są nasze.
 14. **T94:** zarządzanie pozycją ma nasze ustawienia domyślne: zapas 1 pips przy cenie wejścia i swing z interwału sygnału. SL za swingiem działa od razu, także po stronie straty.
 15. **T91:** One Shot One Kill (12.8) zdarza się tak rzadko, że zwykle dostanie ocenę „Za mało danych”. Zostawiłem reguły ze źródeł, bo ich luzowanie i tak nie wystarczało.
 

@@ -1,6 +1,6 @@
 import { pobierz } from '../api.js';
 import { el, pole, wymien, dialog, laduje, raz, ogloś } from '../dom.js';
-import { liczba, r, cena, czasNY, rozbijNY, transakcji } from '../format.js';
+import { liczba, r, cena, czasNY, rozbijNY, transakcji, kierunek } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { ramkaBledu } from '../bledy.js';
 import { wykresTransakcji, jakoPng, KROKI } from '../swiece.js';
@@ -9,7 +9,6 @@ const WIERSZ = 30;
 const INTERWALY = Object.keys(KROKI);
 const NAJWIECEJ = 2000; // candles before the entry that the program sends at once
 const NAJMNIEJ = 30; // fewer than this before the entry say nothing about where the price came from
-const kierunek = (k) => (k > 0 ? 'long' : 'short');
 const pipDla = (p) => (p.endsWith('JPY') ? 0.01 : 0.0001);
 const DNI = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
 

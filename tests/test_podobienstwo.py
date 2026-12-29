@@ -100,6 +100,7 @@ def test_odpowiedz_policzona_recznie(k):
     x = _policz(k, *_zapisz(a, b))
     [para] = x.pop("pary")
     assert para.pop("korelacja") == 0.6 and x.pop("roznych") == pytest.approx(4 / (2 + 2 * 0.6))
+    assert x.pop("razem")["n"] == 80, "resztę sprawdza test_razem.py"
     assert x == {"strategii": 2, "policzone": [0, 1], "min_tygodni": 30}
     assert para == {
         "a": 0,

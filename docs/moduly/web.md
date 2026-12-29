@@ -59,6 +59,14 @@ Sekcja „Czy to różne strategie?” na ekranie „Porównanie”, od dwóch s
 - Liczba niezależnych strategii to n² / suma macierzy korelacji, bo tyle niezależnych zakładów daje takie samo wahanie. To miara wahania, a nie liczenie odmian: cztery kopie i jedna inna dają 1,5. Dlatego „prawie jak jedna” jest tylko wtedy, gdy wszystkie pary to „prawie to samo”, a inna strategia jest wymieniona z nazwy. Ujemne liczą się jako 0. Przez to przypadek trochę ją zaniża: z 12 naprawdę niezależnych po 11 latach zostaje ok. 10, a po dwóch ok. 8. Strategia bez liczby z którąś z pozostałych wypada z tego rachunku, a ekran mówi która.
 - Wspólne wejście to ta sama para, kierunek i doba od 17:00 NY. Procent jest z wszystkich wejść obu strategii.
 
+## Zestaw strategii (`razem.py`)
+Sekcja „Gdyby grać je razem” pod podobieństwem, w tej samej odpowiedzi serwera (`razem`). Nie jest próbą i nie zmienia werdyktu.
+- Każda strategia ma równą część ryzyka (R dzielone przez ich liczbę), więc zestaw ryzykuje tyle, ile jedna strategia za całość. Bez tego obsunięcie rośnie z samą liczbą strategii i niczego nie mówi.
+- Suma zestawu to średnia sum, a nie zysk z łączenia. Mówi o tym opis pod liczbą.
+- Liczą się transakcje, które weszły we wspólnym okresie testów. Saldo zmienia się w chwili zamknięcia, a z zamkniętych w tej samej minucie strata idzie pierwsza, jak w symulatorze konta. Straty na otwartych pozycjach nie widać.
+- Pozycja zamknięta w minucie nowego wejścia już się nie liczy do otwartych naraz. Pozycja otwarta i zamknięta w tej samej minucie się liczy.
+- Zamiast liczb jest powód: `okres` (brak wspólnego okresu), `krotko` (poniżej 30 tygodni) albo `puste` (strategia bez transakcji w tym okresie).
+
 ## Testy ekranów
 `node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.
 

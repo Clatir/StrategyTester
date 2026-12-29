@@ -16,6 +16,7 @@ from .. import statystyka as st
 from ..bledy import BladUzytkownika
 from ..czas import numer_doby_fx
 from ..silnik.koszty import SPREADY
+from . import razem
 
 MAKS_STRATEGII = 60  # as many as fit in one test
 MIN_TYGODNI = 30  # in which both had trades
@@ -35,8 +36,10 @@ class Handel:
     od: int
     do: int
     wejscie_t: np.ndarray
+    wyjscie_t: np.ndarray
     tydzien: np.ndarray
-    zaklad: np.ndarray  # the same number: the same pair and direction on the same FX day
+    strona: np.ndarray  # the same number: the same pair and direction
+    zaklad: np.ndarray  # the same number: also on the same FX day
     r: np.ndarray
 
 
@@ -65,13 +68,13 @@ def wybrane(z: dict) -> list[tuple[str, int]]:
 
 def z_wyniku(w: dict, s: dict) -> Handel:
     """`w`: the whole result, `s`: one strategy of it."""
-    t, r, kier = (
+    t, wyjscie_t, r, kier = (
         np.array([x[k] for x in s["transakcje"]], typ)
-        for k, typ in (("wejscie_t", np.int64), ("r", float), ("kier", np.int64))
+        for k, typ in (("wejscie_t", np.int64), ("wyjscie_t", np.int64), ("r", float), ("kier", np.int64))
     )
-    para = np.array([NUMER_PARY[x["para"]] for x in s["transakcje"]], np.int64)
-    zaklad = (numer_doby_fx(t) * len(NUMER_PARY) + para) * 2 + (kier > 0)
-    return Handel(w["okna"][0][0], w["okna"][-1][1], t, ocena.tygodnie(t), zaklad, r)
+    strona = np.array([NUMER_PARY[x["para"]] for x in s["transakcje"]], np.int64) * 2 + (kier > 0)
+    zaklad = numer_doby_fx(t) * 2 * len(NUMER_PARY) + strona
+    return Handel(w["okna"][0][0], w["okna"][-1][1], t, wyjscie_t, ocena.tygodnie(t), strona, zaklad, r)
 
 
 def korelacja(x: np.ndarray, y: np.ndarray) -> float | None:
@@ -139,4 +142,5 @@ def porownaj(badane: list[Handel]) -> dict[str, Any]:
     return {
         "strategii": len(badane), "policzone": policzone, "min_tygodni": MIN_TYGODNI, "pary": pary,
         "roznych": ile_roznych(k[np.ix_(policzone, policzone)]) if policzone else None,
+        "razem": razem.policz(badane),
     }  # fmt: skip

@@ -8,6 +8,7 @@ const automat = require('./automat.cjs');
 const WIDOKI = [
   ['1084x681', 1084, 681, 'light'], ['1366x768', 1366, 768, 'light'], ['1366x768-ciemny', 1366, 768, 'dark'], ['1440x900', 1440, 900, 'light'],
   ['1440x900-ciemny', 1440, 900, 'dark'], ['1024x768', 1024, 768, 'light'], ['800', 800, 900, 'light'], ['800-ciemny', 800, 900, 'dark'],
+  ['390', 390, 844, 'light'],
 ];
 const NA_TLACH = ['--panel', '--tlo', '--zaznaczenie'];
 const TEKSTY = ['--tekst', '--cichy', '--akcent', '--blad'];
@@ -79,6 +80,9 @@ async function podobienstwo(strona, { adres, api }) {
   warunek(isDeepStrictEqual(await sekcja.locator('p.maly:not(.cichy)').allTextContents(), [`Różni się od wszystkich pozostałych: „${trzecia}”.`]), `pod zdaniem jest nazwa strategii innej niż dwie podobne (${trzecia})`);
   const slowa = await wiersze.evaluateAll((x) => x.map((y) => y.cells[2].innerText.replace(/\s+/g, ' ')));
   warunek(/^prawie to samo (0,[789]\d|1,00)$/.test(slowa[0]) && slowa.length === 3, `najbardziej podobna para jest pierwsza, ze słowem i liczbą (${slowa.join('; ')})`);
+  const razem = sekcja.locator('#razem');
+  const liczby = (await razem.locator('#razem-zdanie').textContent()).match(/^Na jednym koncie, każda za 1\/3 ryzyka, miałyby największe obsunięcie (\d+,\d)\sR\. .*średnio (\d+,\d)\sR\.$/);
+  warunek(liczby && await razem.locator('dt').count() === 4 && await razem.locator('.wykres svg').count() === 1 && !/undefined|NaN|null/.test(await razem.textContent()), `zestaw trzech strategii na jednym koncie: obsunięcie ${liczby?.[1]} R, osobno średnio ${liczby?.[2]} R`);
   const ile = odpowiedzi.length;
   await strona.uncheck(`[id="wykres-${id}/0"]`);
   await strona.check(`[id="wykres-${id}/0"]`);
@@ -129,7 +133,7 @@ async function podobienstwo(strona, { adres, api }) {
   await sekcja.locator('summary').click();
   warunek(!/pewn[aey]|zyskown|gwaran/i.test(await sekcja.textContent()), 'sekcja niczego nie obiecuje');
   warunek((await api('stan')).proby === proby, 'podobieństwo nie zmienia licznika prób');
-  for (const [widok, width, height, schemat] of [...WIDOKI, ['1024x768-ciemny', 1024, 768, 'dark'], ['390', 390, 844, 'light']]) {
+  for (const [widok, width, height, schemat] of [...WIDOKI, ['1024x768-ciemny', 1024, 768, 'dark']]) {
     await strona.setViewportSize({ width, height });
     await strona.emulateMedia({ colorScheme: schemat });
     const [s, k] = await strona.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);

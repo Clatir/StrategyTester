@@ -45,6 +45,7 @@ export function odmien(n, jeden, kilka, wiele) {
 export const transakcji = (n) => `${liczba(n)} ${odmien(n, 'transakcja', 'transakcje', 'transakcji')}`;
 export const prob = (n) => `${liczba(n)} ${odmien(n, 'próba', 'próby', 'prób')}`;
 export const strategii = (n) => `${liczba(n)} ${odmien(n, 'strategia', 'strategie', 'strategii')}`;
+export const kierunek = (k) => (k > 0 ? 'long' : 'short');
 /** Without the basic version, which is always counted next to them. */
 export const wariantow = (n) => (n ? `${liczba(n)} ${odmien(n, 'wariant', 'warianty', 'wariantów')}` : 'bez wariantów');
 

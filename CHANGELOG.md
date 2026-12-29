@@ -1,5 +1,10 @@
 # Zmiany
 
+## 1.6.0 (2026-12-29)
+- **Gdyby grać je razem:** ekran „Porównanie” pokazuje, co przeszłoby jedno konto grające wszystkie zaznaczone strategie, każdą za równą część ryzyka. Jest największe obsunięcie obok średniego obsunięcia pojedynczej strategii, najgorszy tydzień, wspólna krzywa oraz najwięcej pozycji otwartych naraz, także na jednej parze w tę samą stronę.
+- Edytor strategii mieści się na telefonie bez przewijania w bok.
+- Metoda liczenia jest ta sama co w 1.5.0, więc wyniki i werdykty też.
+
 ## 1.5.0 (2026-12-29)
 - **Czy akurat te poziomy coś dają:** przy strategiach ze wsparciem i oporem, Fibo, OTE, okrągłymi poziomami, luką, blokiem zleceń albo breakerem program liczy sto wersji z poziomami w przypadkowych miejscach. Wynik mówi, ile z nich wypadło gorzej od Twojej. Jest pod „Co daje każdy klocek” i w raporcie.
 - **Czy to różne strategie:** ekran „Porównanie” pokazuje, które strategie mają lepsze i gorsze tygodnie razem i jak bardzo taki zestaw rozkłada ryzyko.
