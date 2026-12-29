@@ -20,6 +20,25 @@ def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:
     return kilka if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else wiele
 
 
+def mieszaj(t: np.ndarray) -> np.ndarray:
+    """Numbers that look random, but are the same in every run and on every computer (splitmix64)."""
+    x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+    for przesun, razy in ((30, 0xBF58476D1CE4E5B9), (27, 0x94D049BB133111EB)):
+        x = (x ^ (x >> np.uint64(przesun))) * np.uint64(razy)
+    return x
+
+
+def ulamki(los: int, *klucze: np.ndarray | int) -> np.ndarray:
+    """From 0 to 1, one for every row of `klucze`, whole numbers such as the time and the direction of an event.
+
+    Later candles cannot change a number already drawn, because it depends on its own event alone.
+    """
+    x = mieszaj(np.asarray(los + 1))
+    for k in klucze:
+        x = mieszaj(x ^ np.asarray(k).astype(np.uint64))
+    return (x ^ (x >> np.uint64(31))).astype(float) / 2.0**64
+
+
 def sma(x: np.ndarray, n: int) -> np.ndarray:
     w = np.full(len(x), np.nan)
     if len(x) >= n:

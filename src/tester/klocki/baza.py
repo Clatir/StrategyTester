@@ -154,6 +154,10 @@ class Klocek:
     makro: bool = False  # reads `DaneM1.makro`: yields or futures positions
     # True: the exits hold a trailing SL that stands at the SL of the signal from the first minute.
     kroczacy: Callable[[dict], bool] | None = None
+    # The same block with its levels put where the chart gives no reason for them: the arguments of
+    # `zdarzenia` and the number of the draw. It answers whether this level is worth more than any other.
+    # The draw may use only what is known at the event, like the block itself.
+    losowy: Callable[..., Zdarzenia] | None = None
     opis_sl: str | Callable[[dict], str] = ""  # a function when one sentence does not fit every setting
     opis_tp: str | Callable[[dict], str] = ""
 
