@@ -191,14 +191,17 @@ def test_raport_podaje_pozniejsze_wejscie_i_podzial_wedlug_zmiennosci():
 def test_raport_podaje_losowe_poziomy():
     w = maly_wynik((20, 0.4))
     assert "Losowe poziomy" not in raport_badania.html(w)
-    p = {"klocki": ["poziom"], "ile": 100, "n": 118.4, "srednia": -0.05, "od": -0.2, "do": 0.1, "lepsza_od": 78.0}  # fmt: skip
-    w["strategie"][0] |= {"poziomy": p, "srednia": 0.02}
+    p = {"klocki": ["poziom"], "ile": 100, "n": 118.4, "srednia": -0.05, "od": -0.2, "do": 0.1, "n_prawdziwych": 120, "srednia_prawdziwych": 0.02, "lepsza_od": 78}  # fmt: skip
+    w["strategie"][0]["poziomy"] = p
     h = raport_badania.html(w)
     assert (
         "(„Cena na wsparciu lub oporze”), 100 wersji: średnio −0,05R, w 90 na 100 od −0,20R do +0,10R." in h
     )
-    assert "Prawdziwe poziomy dały +0,02R, więcej niż 78% wersji losowych." in h
-    p |= {"lepsza_od": None, "n": 0.4}
+    assert "Prawdziwe poziomy dały +0,02R. Gorzej, przy tej samej liczbie transakcji, wypadło 78% wersji losowych." in h  # fmt: skip
+    assert "Ze strategii liczy się tu" not in h
+    p |= {"n_prawdziwych": 90}
+    assert "Ze strategii liczy się tu 90 z 120 transakcji" in raport_badania.html(w)
+    p |= {"lepsza_od": None, "n": 0.4, "n_prawdziwych": 120}
     assert (
         "średnio 0, a strategia 120 transakcji. Z tylu transakcji nie da się ich porównać."
         in raport_badania.html(w)

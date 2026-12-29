@@ -7,7 +7,7 @@ from numba import njit
 
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import BUFOR, EPS, atr, pierwsze_zamkniecie_za, ruchy, swingi, ulamki
+from .narzedzia import BUFOR, EPS, NA_MIEJSCU, atr, pierwsze_zamkniecie_za, ruchy, swingi, ulamki
 
 NURT = "Fibonacci"
 MAKS_SWIEC = 200  # a move older than this no longer matters
@@ -73,6 +73,8 @@ def zniesienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 
 def losowe_zniesienie(s: Swiece, m1: DaneM1, p: dict, los: int) -> Zdarzenia:
+    if los == NA_MIEJSCU:
+        return zniesienie(s, m1, p)
     a, r = _ruchy(s, p)
     szerokosc = p["strefa_do"] - p["strefa_od"]
     # Drawn when the move becomes known, because the reaction already depends on where the zone is.

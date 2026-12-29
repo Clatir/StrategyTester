@@ -13,7 +13,7 @@ from test_price_action import zdarzenia
 
 from tester import czas
 from tester.klocki import REJESTR
-from tester.klocki.narzedzia import atr, ruchy, swingi, ulamki, wczesniejsze
+from tester.klocki.narzedzia import NA_MIEJSCU, atr, ruchy, swingi, ulamki, wczesniejsze
 from tester.przyszlosc import sprawdz, wersje
 from tester.silnik.stale import NIGDY
 from tester.strategia import Rynek, wczytaj
@@ -99,9 +99,18 @@ def test_ten_sam_numer_daje_to_samo_a_inny_co_innego(dane, klocek, interwal, p):
 
 
 @pytest.mark.parametrize(("klocek", "interwal", "p"), WARIANTY)
+def test_na_miejscu_zostaja_te_poziomy_ktore_graja_losowe_wersje(dane, klocek, interwal, p):
+    zwykle = zdarzenia(klocek, dane, interwal, **p)
+    if klocek == "poziom":  # the others do not draw from earlier events
+        zwykle = bez_pierwszych(zwykle)
+    z = losowe(klocek, dane, interwal, NA_MIEJSCU, **p)
+    assert len(z) > 20 and z.rowne_do(zwykle, NIGDY)
+
+
+@pytest.mark.parametrize(("klocek", "interwal", "p"), WARIANTY)
 def test_nie_zna_przyszlosci(dane, klocek, interwal, p):
     g = np.random.default_rng(3)
-    for los in (0, 3):
+    for los in (NA_MIEJSCU, 0, 3):
         pelne = losowe(klocek, dane, interwal, los, **p)
         konce = pelne.niewazne[pelne.niewazne < NIGDY]
         chwile = {int(t) + d for t in g.choice(np.r_[pelne.znane, konce], 6) for d in (-60, 0, 60)}

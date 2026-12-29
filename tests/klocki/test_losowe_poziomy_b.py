@@ -12,7 +12,7 @@ from test_price_action import zdarzenia
 
 from tester import czas
 from tester.klocki import REJESTR, plynnosc
-from tester.klocki.narzedzia import BUFOR, atr, ulamki, wczesniejsze
+from tester.klocki.narzedzia import BUFOR, NA_MIEJSCU, atr, ulamki, wczesniejsze
 from tester.przyszlosc import DOTYKI, _z_dotykiem, sprawdz, wersje
 from tester.strategia import Rynek, wczytaj
 from tester.swiece import Gotowe, zloz
@@ -41,6 +41,7 @@ INNE = [
     ("ote", {"odch": 0.27}),
     ("ote", {"poziom": 90, "swing": 3, "cel": "plynnosc", "min_rr": 1}),
 ]
+POLA = ("znane", "kier", "strefa_od", "strefa_do", "niewazne", "sl", "tp1", "limit")
 WSZYSTKIE = [*((k, p) for k, p, _ in STREFY), *INNE]
 
 
@@ -79,6 +80,24 @@ def szukane(monkeypatch):
 def odleglosci(s, znane, poziom, kier):
     i = np.searchsorted(s.znane, znane)
     return kier * (s.c[i] - poziom) / atr(s.h, s.l, s.c, 14)[i]
+
+
+# --- the levels that the random versions can play ---
+
+
+@pytest.mark.parametrize(("klocek", "p"), WSZYSTKIE, ids=nazwa)
+def test_na_miejscu_zostaja_strefy_po_dwudziestu_wczesniejszych(dane, klocek, p):
+    """The same events to the last bit, only without those from before any version could draw."""
+
+    def wiersze(z):
+        return set(zip(*(np.nan_to_num(getattr(z, x)).tolist() for x in POLA), strict=True))
+
+    a, b = wiersze(zwykle(klocek, dane, **p)), wiersze(losowe(klocek, dane, NA_MIEJSCU, **p))
+    assert len(b) > 3 and b <= a and (a == b if klocek == "ote" else len(a) > len(b))
+    # A zone waits for its touch, so the last one left out may be touched after the first one that stays.
+    for kier in (1, -1):
+        pierwszy = min(x for x, k, *_ in b if k == kier)
+        assert sum(k == kier and x > pierwszy for x, k, *_ in a - b) < 20
 
 
 # --- the draw of an earlier event ---
@@ -237,17 +256,17 @@ def _do_zwyklego_poziomu(z):
 # --- nothing from the future ---
 
 
-@pytest.mark.parametrize("interwal", ["M15", "H1"])
+@pytest.mark.parametrize(("interwal", "los"), [("M15", 3), ("H1", 3), ("M15", NA_MIEJSCU)])
 @pytest.mark.parametrize(("klocek", "p"), WSZYSTKIE, ids=nazwa)
-def test_nie_zna_przyszlosci(dane, klocek, p, interwal):
-    pelne, gotowe = losowe(klocek, dane, 3, interwal, **p), Gotowe(dane)
+def test_nie_zna_przyszlosci(dane, klocek, p, interwal, los):
+    pelne, gotowe = losowe(klocek, dane, los, interwal, **p), Gotowe(dane)
     g = np.random.default_rng(3)
     chwile = set(g.choice(dane.t[len(dane) // 3 :], 12).tolist())
     if len(pelne):
         chwile |= {int(x) + d for x in g.choice(pelne.znane, 6) for d in (-60, 0, 60)}
     for t in sorted(chwile):
         for m1 in (dane.do(t), gotowe.do(t)):
-            obciete = losowe(klocek, m1, 3, interwal, **p)
+            obciete = losowe(klocek, m1, los, interwal, **p)
             assert not (obciete.znane > t).any() and pelne.rowne_do(obciete, t), t
 
 

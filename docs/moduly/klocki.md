@@ -29,6 +29,7 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 
 ## Losowe poziomy
 `Klocek.losowy(s, m1, p, los)` daje te same zdarzenia z poziomem w przypadkowym miejscu (T99, `docs/moduly/badanie.md`).
+- Z numerem `NA_MIEJSCU` oddaje zwykłe zdarzenia co do bitu, bez tych, których losowanie nie potrafi przesunąć.
 - Używa tego samego kodu co zwykłe zdarzenia: unieważnienie, SL i TP liczą się od nowego poziomu, a nie przesuwają po fakcie.
 - Losuj przez `ulamki` (chwila i strona zdarzenia) albo `wczesniejsze` (zdarzenie znane ściśle wcześniej). Losowanie po kolei zależałoby od długości danych.
 - Luka, blok i breaker losują spośród wszystkich wcześniejszych stref, także niedotkniętych, bez tych, które odrzuca `min_sl`. Luka z wejściem na przebiciu przesuwa się, zanim cena ją przebije.

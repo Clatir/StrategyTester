@@ -11,7 +11,7 @@ from ..silnik.stale import CENA, R
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import BUFOR, EPS, odmien, ulamki
+from .narzedzia import BUFOR, EPS, NA_MIEJSCU, odmien, ulamki
 from .plynnosc import (
     BRZEGI,
     CEL,
@@ -137,6 +137,8 @@ def _cofniecia(t, h, l, spokojna, t_startu, start, od, do, kier, poziom):
 
 
 def ote(s: Swiece, m1: DaneM1, p: dict, los: int | None = None) -> Zdarzenia:
+    if los == NA_MIEJSCU:
+        los = None
     spokojna = spokojne(m1)
     x = czyste(s, m1, spokojna)
     b, j, e, k = przelamania_rynku(s, x, p, p["okno"])

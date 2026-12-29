@@ -9,6 +9,7 @@ from math import ceil
 import numpy as np
 
 from . import ocena
+from .klocki.narzedzia import NA_MIEJSCU
 from .licznik import Proba
 from .przebieg import policz_pare, skrot_danych
 from .przyszlosc import sprawdz, wersje
@@ -158,12 +159,13 @@ def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) ->
 def _losowe_poziomy(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
     """Trades of the versions with random levels, one version after another; `ile`: how many each of them has.
 
+    The first one is the strategy itself, but only with those of its levels that could have been drawn.
     The guard does not see them: they are made of the same blocks, and a test of every such block checks
     that its draws do not know the future either.
     """
     skrot = skrot_definicji(s.slownik())
     czesci: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
-    for los in range(ILE_POZIOMOW):
+    for los in (NA_MIEJSCU, *range(ILE_POZIOMOW)):
         if czesci and not s.z_poziomami:  # nothing to draw: every version is the same
             czesci.append(czesci[0])
             continue

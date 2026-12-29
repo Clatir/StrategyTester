@@ -14,6 +14,7 @@ from .narzedzia import (
     BUFOR,
     EPS,
     MIEJSCA,
+    NA_MIEJSCU,
     ZA_BLISKO,
     _wilder,
     atr,
@@ -307,6 +308,8 @@ def okragle(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 
 
 def losowe_okragle(s: Swiece, m1: DaneM1, p: dict, los: int) -> Zdarzenia:
+    if los == NA_MIEJSCU:
+        return okragle(s, m1, p)
     # One number for the whole history: levels that move from day to day would not be a grid. Never zero,
     # because then the strategy would be compared with itself.
     ulamek = float(ulamki(los, np.zeros(1, np.int64))[0])

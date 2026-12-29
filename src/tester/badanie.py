@@ -652,7 +652,7 @@ def _strategia(
         if z_poziomami := _z_poziomami(b, uzyte):
             wynik["poziomy"] = {
                 "klocki": z_poziomami,
-                **_poziomy(r, {v: dod[i, "poziomy", v] for v in uzyte}, u.okna, wybor),
+                **_poziomy({v: dod[i, "poziomy", v] for v in uzyte}, u.okna, wybor),
             }
         wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone, seria)
     wynik["ustawienia"] = ocena.ustawienia(wynik["warianty"], wynik["okna"])
@@ -681,44 +681,49 @@ def _losowe(r: np.ndarray, los: list[dict], zegar: bool) -> dict:
     }  # fmt: skip
 
 
-def _poziomy(r: np.ndarray, los: dict[int, dict[str, dict]], okna: Sequence[tuple[int, int]], wybor: list[int]) -> dict:  # fmt: skip
+def _poziomy(los: dict[int, dict[str, dict]], okna: Sequence[tuple[int, int]], wybor: list[int]) -> dict:
     """Mean of the strategy among its versions with random levels, each glued from the same windows.
 
-    `los`: per variant and pair, trades of all versions one after another.
+    `los`: per variant and pair, trades of all versions one after another, the strategy first.
     """
     koniec = {(v, p): np.r_[0, np.cumsum(y["ile"])] for v, pary in los.items() for p, y in pary.items()}
-    srednie, ile = [], []
-    for j in range(ILE_POZIOMOW):
+    wyniki = []
+    for j in range(1 + ILE_POZIOMOW):
         tabele: list[dict] = [{} for _ in range(max(wybor) + 1)]
         for v, pary in los.items():
             tabele[v] = tabela({
                 p: {"kolumny": {k: y[k][koniec[v, p][j] : koniec[v, p][j + 1]] for k in ("r", "wejscie_t", "wyjscie_t")}}
                 for p, y in pary.items()
             })  # fmt: skip
-        x = sklej(tabele, okna, wybor)["r"]
-        ile.append(len(x))
-        if len(x):
-            srednie.append(float(x.mean()))
-    s = np.array(srednie)
-    n = float(np.mean(ile))
+        wyniki.append(sklej(tabele, okna, wybor)["r"])
+    ta, *losowe = wyniki
+    n = float(np.mean([len(x) for x in losowe]))
+    losowe = [x for x in losowe if len(x)]
+    s = np.array([x.mean() for x in losowe])
+    srednia = float(ta.mean()) if len(ta) else None
     # Versions with a few trades differ by luck alone, and those without any would drop out of the count.
     dosc = (
-        min(n, len(r)) >= MIN_NA_POZIOMACH
-        and max(n, len(r)) <= 2 * min(n, len(r))
-        and len(s) >= 0.9 * len(ile)
+        min(n, len(ta)) >= MIN_NA_POZIOMACH
+        and max(n, len(ta)) <= 2 * min(n, len(ta))
+        and len(s) >= 0.9 * ILE_POZIOMOW
     )
     od, do = (float(q) for q in np.quantile(s, [0.05, 0.95])) if len(s) else (None, None)
     return {
         "ile": ILE_POZIOMOW, "n": n, "srednia": float(s.mean()) if len(s) else None,
-        "od": od, "do": do, "lepsza_od": _gorsze(s, float(r.mean())) if dosc else None,
+        "od": od, "do": do, "n_prawdziwych": len(ta), "srednia_prawdziwych": srednia,
+        "lepsza_od": _gorsze(s, np.array([len(x) for x in losowe]), srednia, len(ta)) if dosc and srednia is not None else None,
     }  # fmt: skip
 
 
-def _gorsze(s: np.ndarray, x: float) -> int:
-    """How many in 100 are below `x`. An equal one is half: a zone as wide as the move has nowhere to go.
+def _gorsze(s: np.ndarray, ile: np.ndarray, x: float, n: int) -> int:
+    """How many in 100 did worse than `x`, the mean of `n` trades. `s`: their means, `ile`: their trades.
 
-    Whole, so that the number on the screen never disagrees with the sentence made from it.
+    The more trades, the less a mean strays by luck, so each distance from the middle counts in its own
+    luck. An equal one is half: a zone as wide as the move has nowhere to go. The answer is whole, so that
+    the number on the screen never disagrees with the sentence made from it.
     """
+    srodek = s.mean()
+    s, x = (s - srodek) * np.sqrt(ile), (x - srodek) * np.sqrt(n)
     rowne = np.isclose(s, x, rtol=0, atol=1e-9)
     return int(((s < x) & ~rowne).mean() * 100 + rowne.mean() * 50 + 0.5)
 

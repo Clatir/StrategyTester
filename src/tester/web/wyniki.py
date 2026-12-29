@@ -256,7 +256,7 @@ _STRATEGIA = {
     "obsuniecie_mozliwe": _Moze({"mediana": _ALBO_NIC, "p95": _ALBO_NIC}),
     "pozniej": _Moze([{"minuty": int, "n": int, "srednia": _ALBO_NIC}]),
     "zmiennosc": _Moze([{"grupa": str, "n": int, "srednia": _ALBO_NIC, "od": _ALBO_NIC, "do": _ALBO_NIC}]),
-    "poziomy": _Moze({"klocki": [str], "ile": int, "n": _LICZBA, **dict.fromkeys(("srednia", "od", "do", "lepsza_od"), _ALBO_NIC)}),
+    "poziomy": _Moze({"klocki": [str], "ile": int, "n": _LICZBA, "n_prawdziwych": int, **dict.fromkeys(("srednia", "od", "do", "srednia_prawdziwych", "lepsza_od"), _ALBO_NIC)}),
     "ustawienia": _Moze({"ile": int, "bez_transakcji": int, "nad_zerem": int, "mediana": _ALBO_NIC, "nauka": _ALBO_NIC, "test": _ALBO_NIC}),
     "serie": _Moze({"straty": int, "naraz": _Moze(int), "na_miesiac": _LICZBA, "bez_szczytu_dni": _ALBO_NIC}),
     "odpornosc": _Moze({"polowy": _Moze([{"n": int, "srednia": _ALBO_NIC}]), "bez_roku": _Moze({"srednia": _ALBO_NIC})}),

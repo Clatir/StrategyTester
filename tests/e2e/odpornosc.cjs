@@ -292,7 +292,7 @@ async function przerwanyTest(strona, { adres }) {
 
 async function ekranWyniku(strona, { adres }, wynik) {
   // Made-up prices have no edge, so the verdict that shows this field is put into the answer.
-  let poziomy = { klocki: ['poziom', 'fibo'], ile: 100, n: 118.4, srednia: -0.05, od: -0.2, do: 0.1, lepsza_od: 78 };
+  let poziomy = { klocki: ['poziom', 'fibo'], ile: 100, n: 118.4, srednia: -0.05, od: -0.2, do: 0.1, n_prawdziwych: 97, srednia_prawdziwych: 0.04, lepsza_od: 78 };
   const koniec = await zaklocaj(strona, 'GET', `/api/wyniki/${wynik.split('/')[2]}`, async (droga) => {
     const w = await (await droga.fetch()).json();
     w.strategie[0].werdykt = 'Obiecująca';
@@ -300,10 +300,9 @@ async function ekranWyniku(strona, { adres }, wynik) {
     await droga.fulfill({ json: w });
   }, 9);
   const otworz = async () => { await strona.goto('about:blank'); await strona.goto(`${adres}/#${wynik}`); await strona.locator('#losowe-poziomy').waitFor(); };
-  const ta = (await (await strona.request.get(`${adres}/api/wyniki/${wynik.split('/')[2]}`)).json()).strategie[0].srednia;
   for (const [zmiana, zdanie] of [
     [{ lepsza_od: 96 }, /Prawie wszystkie wersje losowe wypadły gorzej\. .*nie dowodzi/], [{ lepsza_od: 2 }, /wypadły lepiej/],
-    [{ n: 0.11, srednia: 0.8, od: 0.8, do: 2, lepsza_od: null }, /miały średnio 0 transakcji, a strategia \d+\. Z tylu transakcji nie da się ich porównać/], [{ srednia: ta, od: ta, do: ta, lepsza_od: 50 }, /wyszły takie same jak strategia, więc porównanie nic nie mówi/], [{}, /Nie widać, żeby liczyło się akurat to miejsce/],
+    [{ n: 0.11, srednia: 0.8, od: 0.8, do: 2, lepsza_od: null }, /miały średnio 0 transakcji, a strategia 97\. Z tylu transakcji nie da się ich porównać/], [{ srednia: 0.04, od: 0.04, do: 0.04, lepsza_od: 50 }, /wyszły takie same jak strategia, więc porównanie nic nie mówi/], [{}, /Nie widać, żeby liczyło się akurat to miejsce/],
   ]) {
     const pelne = poziomy;
     poziomy = { ...pelne, ...zmiana };
@@ -312,7 +311,7 @@ async function ekranWyniku(strona, { adres }, wynik) {
     poziomy = pelne;
   }
   const opis = await strona.textContent('#losowe-poziomy');
-  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && /w każdej ok\. 118 transakcji/.test(opis) && /inny koszt w R/.test(opis) && !/undefined|NaN|null/.test(opis), 'losowe poziomy: nazwy klocków, przedział i odsetek');
+  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && /w każdej ok\. 118 transakcji/.test(opis) && /\+0,04\sRŚredni wynik strategii, 97 transakcji/.test(opis) && /liczy się tu 97 z \d+ transakcji/.test(opis) && /inny koszt w R/.test(opis) && !/undefined|NaN|null/.test(opis), 'losowe poziomy: nazwy klocków, przedział i odsetek');
   await strona.locator('#losowe-poziomy').scrollIntoViewIfNeeded();
   await zrzut(strona, 'losowe-poziomy');
   warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'przy strategii z przewagą obok obsunięcia stoi „Kiedy przestać”');

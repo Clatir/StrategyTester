@@ -103,7 +103,7 @@ def losowe_poziomy(s: Swiece, m1: DaneM1, p: dict, los: int) -> Zdarzenia:
     skad = wczesniejsze(los, s.znane[znany], k)
     # The first levels of each side have nothing to draw from, and later ones would be knowledge of the future.
     jest = skad >= 0
-    nowy = s.c[znany] - k * odleglosc[skad] * a[znany]
+    nowy = poziom + k * (odleglosc - odleglosc[skad]) * a[znany]
     return _strefy(s, w[jest], nowy[jest], pol[jest])
 
 

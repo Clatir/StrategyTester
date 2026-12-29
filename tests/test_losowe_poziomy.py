@@ -8,10 +8,11 @@ import pytest
 from pomoc import bladzenie
 
 from tester import pracownik
-from tester.badanie import Liczenie, Ustawienia, rozwin, zbadaj
+from tester.badanie import Liczenie, Ustawienia, _gorsze, rozwin, zbadaj
 from tester.czas import z_ny
 from tester.klocki import REJESTR
-from tester.klocki.narzedzia import ulamki
+from tester.klocki.narzedzia import NA_MIEJSCU, ulamki
+from tester.klocki.odwrocenie import okragle_wyjscia
 from tester.licznik import Licznik
 from tester.pracownik import ILE_POZIOMOW, Praca, Zadanie
 from tester.przebieg import Zakres
@@ -77,7 +78,16 @@ def test_te_same_poziomy_daja_ten_sam_wynik(monkeypatch):
     """A draw that changes nothing goes through the same windows, variants, costs and management."""
     k = REJESTR["poziom"]
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p)))
-    d = {**D, "zarzadzanie": {"na_zero": {"po": 1, "zapas": 1}}}
+    # An exit of its own, hours, days and management: each of them would change the trades if it were left out.
+    monkeypatch.setitem(
+        REJESTR,
+        "pin_bar",
+        replace(REJESTR["pin_bar"], wyjscia=lambda s, p: okragle_wyjscia(s, {"wyjscie": "16:00"})),
+    )
+    d = {
+        **D, "zarzadzanie": {"na_zero": {"po": 1, "zapas": 1}}, "godziny": [["00:00", "15:00"]],
+        "dni": ["pn", "wt", "cz", "pt"],
+    }  # fmt: skip
     x = zbadana(d, [{"sygnal.ustawienia.knot": 60}, {"kontekst.0.ustawienia.strefa": 0.5}])
     p = x["poziomy"]
     assert len({o["wariant"] for o in x["okna"]}) > 1, "okna z różnych wariantów"
@@ -98,7 +108,7 @@ def test_losuja_wszystkie_klocki_z_poziomem_i_zadne_inne(monkeypatch):
 
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=losowy))
     x = zbadana(D)
-    assert losy == 2 * list(range(ILE_POZIOMOW)), "raz na parę i losowanie, tylko wybrany wariant"
+    assert losy == 2 * [NA_MIEJSCU, *range(ILE_POZIOMOW)], "raz na parę i losowanie, tylko wybrany wariant"
     p = x["poziomy"]
     assert p["od"] < p["srednia"] < p["do"] and 0 <= p["lepsza_od"] <= 100
 
@@ -128,7 +138,7 @@ def test_za_malo_transakcji_w_losowych_wersjach_to_brak_wniosku(monkeypatch, ile
 
     def losowy(s, m1, p, los):
         z = k.zdarzenia(s, m1, p)
-        return z.wybierz(np.arange(len(z)) % 400 < ile)
+        return z.wybierz((np.arange(len(z)) % 400 < ile) | (los == NA_MIEJSCU))
 
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=losowy))
     x = zbadana(D)
@@ -136,12 +146,40 @@ def test_za_malo_transakcji_w_losowych_wersjach_to_brak_wniosku(monkeypatch, ile
     assert (p["lepsza_od"] is None) == (p["n"] < x["n"] / 2) == (ile < 400), (p, x["n"])
 
 
-def test_losowa_wersja_nie_jest_proba(monkeypatch, tmp_path):
+def test_strategia_liczy_sie_tylko_z_poziomow_ktore_moglyby_byc_losowe(monkeypatch):
+    """The first levels have nothing to draw from. Without this, whole early years would stand on one side only."""
+    k = REJESTR["poziom"]
+    polowa = z_ny("2019-06-30 17:00")
+
+    def losowy(s, m1, p, los):
+        z = k.zdarzenia(s, m1, p)
+        return z.wybierz(z.znane >= polowa)
+
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=losowy))
+    x = zbadana(D)
+    p = x["poziomy"]
+    assert 10 < p["n_prawdziwych"] == p["n"] < x["n"] / 2
+    assert p["srednia_prawdziwych"] == pytest.approx(p["srednia"]) != pytest.approx(x["srednia"])
+    assert p["lepsza_od"] == 50
+
+
+def test_wersje_z_wieksza_liczba_transakcji_nie_wygladaja_na_skrajne():
+    """Their means are less scattered, so an ordinary mean of fewer trades would often lie outside of them."""
+    g = np.random.default_rng(2)
+    ile = np.full(100, 400)
+    miejsca = [_gorsze(g.normal(0, 1 / 20, 100), ile, float(g.normal(0, 1 / 10)), 100) for _ in range(2000)]
+    assert np.mean(np.array(miejsca) >= 95) == pytest.approx(0.05, abs=0.02)
+    assert np.mean(np.array(miejsca) < 5) == pytest.approx(0.05, abs=0.02)
+
+
+@pytest.mark.parametrize("prawdziwe", [False, True])
+def test_losowa_wersja_nie_jest_proba(monkeypatch, tmp_path, prawdziwe):
+    """On real prices also the engine asks for the entry in the counter."""
     k = REJESTR["poziom"]
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p)))
     licznik = Licznik(tmp_path)
     b = [rozwin(D, [])]
-    w = zbadaj(b, U, Liczenie(U, zrodlo, licznik=licznik, dane="syntetyczne"))
+    w = zbadaj(b, U, Liczenie(U, lambda p: replace(zrodlo(p), prawdziwe=prawdziwe), licznik=licznik, dane="syntetyczne"))  # fmt: skip
     assert w["proby"] == licznik.proby() == 2, "strategia i wersja bez poziomu"
     assert [x["rodzaj"] for x in licznik.wpisy() if x["typ"] == "start"].count("losowe") >= 2
 
@@ -150,7 +188,10 @@ def test_gdy_losowe_poziomy_nie_daja_transakcji(monkeypatch):
     k = REJESTR["poziom"]
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p).wybierz(np.empty(0, int))))  # fmt: skip
     p = zbadana(D)["poziomy"]
-    assert p == {"klocki": ["poziom"], "ile": ILE_POZIOMOW, "n": 0.0, "srednia": None, "od": None, "do": None, "lepsza_od": None}  # fmt: skip
+    assert p == {
+        "klocki": ["poziom"], "ile": ILE_POZIOMOW, "n": 0.0, "srednia": None, "od": None, "do": None,
+        "n_prawdziwych": 0, "srednia_prawdziwych": None, "lepsza_od": None,
+    }  # fmt: skip
 
 
 # --- with the levels that the blocks really draw
@@ -186,6 +227,8 @@ def test_prawdziwe_klocki_z_losowym_poziomem(klocek, monkeypatch):
     for k, v in x.items():
         assert np.array_equal(v, surowe[k]), k
     zwykle = pracownik.policz(zrodlo, replace(z, prace=(replace(p, rodzaj="przebieg"),)))["wyniki"][0]
-    r = [zwykle["kolumny"]["r"], *np.split(x["r"], np.cumsum(x["ile"])[:-1])]
+    na_miejscu, *losowe = np.split(x["r"], np.cumsum(x["ile"])[:-1])
+    r = [zwykle["kolumny"]["r"], *losowe]
     assert min(map(len, r)) > 3, [len(y) for y in r]
     assert len({y.tobytes() for y in r}) == 4
+    assert 3 < len(na_miejscu) <= len(r[0]) and np.isin(na_miejscu, r[0]).all()

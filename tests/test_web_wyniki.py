@@ -137,7 +137,7 @@ def test_badanie_z_wiersza_polecen_tez_wchodzi_do_rodziny_i_zostaje_w_niej():
 # --- a result from another computer
 
 
-POZIOMY = {"klocki": ["poziom"], "ile": 100, "n": 118.4, "srednia": -0.05, "od": -0.2, "do": 0.1, "lepsza_od": 78.0}  # fmt: skip
+POZIOMY = {"klocki": ["poziom"], "ile": 100, "n": 118.4, "srednia": -0.05, "od": -0.2, "do": 0.1, "n_prawdziwych": 100, "srednia_prawdziwych": 0.02, "lepsza_od": 78}  # fmt: skip
 ZMIENNOSC = [
     {"grupa": "spokojne", "n": 80, "srednia": 0.1, "od": -0.1, "do": 0.3},
     {"grupa": "zwykłe", "n": 40, "srednia": 0.1, "od": -0.2, "do": 0.4},
@@ -227,7 +227,12 @@ def test_wczytany_wynik_z_notatnika_nie_dubluje_sie(k):
 
 
 def test_wynik_z_losowymi_poziomami(k):
-    for p in (POZIOMY, POZIOMY | dict.fromkeys(("srednia", "od", "do", "lepsza_od")) | {"n": 0.0}):
+    for p in (
+        POZIOMY,
+        POZIOMY
+        | dict.fromkeys(("srednia", "od", "do", "srednia_prawdziwych", "lepsza_od"))
+        | {"n": 0.0, "n_prawdziwych": 0},
+    ):
         w = maly_wynik((20, 0.01))
         w["strategie"][0]["poziomy"] = p
         o = k.post("/api/wyniki/plik", content=json.dumps(w))

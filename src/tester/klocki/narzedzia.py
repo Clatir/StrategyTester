@@ -12,6 +12,7 @@ MIEJSCA = 9  # averages are rounded here, so that equal values stay equal in com
 BUFOR = 0.1  # "behind" a level means this part of ATR(14) further
 ZA_BLISKO = "za bliski SL"  # events a block has dropped because of `min_sl`
 MIN_WCZESNIEJSZYCH = 20  # with fewer events to draw from, a random level would keep repeating the same few
+NA_MIEJSCU = -1  # instead of a draw: true levels, but only those that the draws can move
 
 
 def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:
@@ -44,7 +45,7 @@ def ulamki(los: int, *klucze: np.ndarray | int) -> np.ndarray:
 def wczesniejsze(los: int, znane: np.ndarray, kier: np.ndarray) -> np.ndarray:
     """For each event the index of a random one of the same direction known strictly before it.
 
-    -1 when there are fewer than `MIN_WCZESNIEJSZYCH` of them.
+    -1 when there are fewer than `MIN_WCZESNIEJSZYCH` of them. With `NA_MIEJSCU` each event is its own.
     """
     w = np.full(len(znane), -1)
     for k in np.unique(kier):
@@ -54,7 +55,7 @@ def wczesniejsze(los: int, znane: np.ndarray, kier: np.ndarray) -> np.ndarray:
         # A fraction just below 1 may be rounded to 1.
         j = np.minimum((ulamki(los, znane[nr], k) * ile).astype(np.int64), ile - 1)
         dosc = ile >= MIN_WCZESNIEJSZYCH
-        w[nr[dosc]] = nr[j[dosc]]
+        w[nr[dosc]] = nr[dosc] if los == NA_MIEJSCU else nr[j[dosc]]
     return w
 
 

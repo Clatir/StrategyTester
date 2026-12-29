@@ -50,7 +50,9 @@ Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane 
 `Praca("poziomy")` liczy `ILE_POZIOMOW` wersji strategii po `Strategia.z_losowymi(nr)` i skleja je z tych samych okien i wariantów co wynik (`badanie._poziomy`). Reguły losowania są w T99.
 - Klocek bierze w tym udział, gdy ma `Klocek.losowy`. Fibo mierzone od harmonicznej nie bierze, bo jego poziom zależy od innego klocka (`Warunek.ma_poziom`).
 - Losuj tylko przez `ulamki` od chwili i strony zdarzenia. Strażnik losowych wersji nie widzi, więc każdy taki klocek musi mieć test, że nie zna przyszłości.
-- W liczniku jest to jeden wpis „losowe” na wariant, nie próba.
+- Pierwsza z wersji (`NA_MIEJSCU`) to sama strategia, ale tylko z poziomami, które dało się wylosować. Z nią porównujemy, a nie z pełnym wynikiem. Ekran i raport piszą, ile transakcji przez to odpadło.
+- Wariant bez poziomu (5.1 ma takie) wchodzi do sklejania ze swoimi zwykłymi transakcjami.
+- W liczniku jest to jeden wpis „losowe” na wariant, nie próba. Liczba transakcji w tym wpisie to suma wszystkich wersji.
 
 ## Pułapki
 - Moneta z T42 rozstrzyga przed potwierdzeniami. Po nich wiedziałaby, która strona zostanie potwierdzona.

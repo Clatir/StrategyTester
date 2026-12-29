@@ -496,8 +496,7 @@ def losowe_miejsca(
     odleglosc = k * (s.c[i] - blisko) / x.a[i]
     j = wczesniejsze(los, s.znane[i], k)
     m = np.flatnonzero(j >= 0)
-    i, k, blisko = i[m], k[m], blisko[m]
-    return m, s.c[i] - k * odleglosc[j[m]] * x.a[i] - blisko
+    return m, k[m] * (odleglosc[m] - odleglosc[j[m]]) * x.a[i[m]]
 
 
 def powroty(
