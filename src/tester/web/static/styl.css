@@ -221,7 +221,7 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 /* Always in view, so „Zapisz” never has to be looked for. Only the text inside scrolls. */
 .opis-calosci { position: sticky; bottom: 0; background: var(--panel); border: 1px solid var(--linia-mocna); border-radius: 4px; padding: .6rem 1rem; z-index: 5; }
 .opis-calosci h2 { margin-bottom: .2rem; }
-.opis-tekst { max-height: 14vh; overflow-y: auto; margin-bottom: .4rem; }
+.opis-tekst { max-height: 20vh; overflow-y: auto; margin-bottom: .4rem; }
 .opis-tekst p { margin: 0 0 .25rem; }
 #usun { margin-left: auto; }
 .ostatnia-zmiana { margin-top: .4rem; }
@@ -259,6 +259,25 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .linia-filtra:empty { display: none; }
 .linia-filtra { background: var(--zaznaczenie); border-radius: 4px; padding: .35rem .6rem; }
 .pary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+
+/* account simulator */
+#konto-zasady { margin: .6rem 0; }
+#konto-zmien .rzad { margin-top: .4rem; }
+#konto-zdanie { font-size: 1.15rem; line-height: 1.45; max-width: 62rem; margin: .9rem 0; }
+#konto-zdanie:empty { margin: 0; }
+#konto-tabela { transition: opacity .15s; }
+#konto-tabela[aria-busy="true"] { opacity: .5; }
+#konto-tabela tbody th { font-weight: 400; min-width: 6.5rem; }
+#konto-tabela thead th { vertical-align: bottom; }
+#konto-tabela .lamany { min-width: 5.5rem; }
+/* the row under the pointer has the same colour, and here the colour says which row is the owner's */
+#konto-tabela tbody tr:hover { background: none; }
+#konto-tabela tbody .twoje, #konto-tabela tbody .twoje:hover { background: var(--zaznaczenie); }
+#konto-tabela .twoje > * { font-weight: 600; }
+#konto-tabela .twoje .cichy { font-weight: 400; }
+#konto-uwagi { max-width: 62rem; margin-top: .7rem; }
+#konto-jak ul { max-width: 62rem; margin: .4rem 0; padding-left: 1.2rem; }
+#konto-jak li { margin: .25rem 0; }
 
 /* comparison */
 #tabela-porownania th, #tabela-porownania td { padding-left: .4rem; padding-right: .4rem; }
@@ -311,7 +330,10 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .wlasna-liczba { margin: 0; }
 .os { border-top: 1px solid var(--linia); padding: .3rem 0; }
 .os-gora { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
-.wartosci { padding: .2rem 0 .3rem 1.45rem; max-height: 14rem; overflow-y: auto; }
+.wartosci { padding: .2rem .25rem .3rem 1.45rem; }
+.wartosci .formacje { max-height: 14rem; overflow-y: auto; }
+.wartosci .pole { max-width: 26rem; margin-top: .3rem; }
+.wartosci .pomoc { max-width: none; }
 .ile-szukania strong { font-size: 1.2rem; }
 /* the place of the answer is kept, so that the button does not run away from under the pointer */
 .przed-startem { min-height: 6.1rem; }
@@ -387,7 +409,7 @@ dialog.szerokie { width: 96vw; max-width: 110rem; max-height: 96vh; }
   /* a low window: the heading says nothing that the text under it does not */
   .opis-calosci h2 { display: none; }
   .opis-calosci { padding: .45rem .9rem; }
-  .opis-tekst { max-height: 4.2rem; }
+  .opis-tekst { max-height: 6.9rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }

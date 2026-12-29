@@ -81,7 +81,7 @@ def test_definicja_przechodzi_przez_plik_bez_zmian():
     s = strategia()
     assert wczytaj(json.loads(json.dumps(s.slownik()))) == s
     # Written only when they are not the usual ones, so older strategies keep their fingerprints.
-    assert {p.name for p in fields(s)} - set(s.slownik()) == {"trzymanie", "dni"}
+    assert {p.name for p in fields(s)} - set(s.slownik()) == {"trzymanie", "dni", "zarzadzanie"}
     d = strategia("9.5-ict-na-kilka-dni")
     assert d.slownik()["trzymanie"] == {"dni": 20, "weekend": True}
     assert wczytaj(json.loads(json.dumps(d.slownik()))) == d
@@ -134,7 +134,16 @@ def test_skompilowany_kod_bierze_stale_tylko_ze_sledzonych_plikow():
                 plik = next((q for q in wersja.FOLDER.rglob(f"{zrodlo}.py")), None) if zrodlo else None
                 ok = plik and (plik.name == "stale.py" or "njit" in plik.read_text(encoding="utf-8"))
                 # Names of settings and lists that no compiled function reads.
-                inne = {"INTERWALY", "REJESTR", "DO_PIATKU", "OKNA_ZMIAN", "DNI_COT", "DNI_STOPY", "DOLAR"}
+                inne = {
+                    "INTERWALY",
+                    "REJESTR",
+                    "DO_PIATKU",
+                    "BEZ_ZARZADZANIA",
+                    "OKNA_ZMIAN",
+                    "DNI_COT",
+                    "DNI_STOPY",
+                    "DOLAR",
+                }
                 uzyte = {n.name for n in w.names if n.name.isupper()} - inne
                 assert ok or not uzyte, (p.name, uzyte)
 

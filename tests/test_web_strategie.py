@@ -170,6 +170,14 @@ def test_nazwy_plikow_gotowych_strategii_sa_rozne():
         ({"warianty": [{"dni": ["wt"]}, {"dni": ["wt"]}]}, "definicja.warianty.1"),
         ({"dni": ["so"]}, "definicja.dni"),
         ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty.0"),
+        ({"zarzadzanie": {"nic": 1}}, "definicja.zarzadzanie"),
+        ({"zarzadzanie": {"czesc": {"po": 0, "procent": 50}}}, "definicja.zarzadzanie"),
+        (
+            {"zarzadzanie": {"na_zero": {"po": 2}}, "tp": {"typ": "r", "razy": 2}},
+            "definicja.zarzadzanie",
+        ),
+        ({"warianty": [{"dni": ["wt"]}, {"zarzadzanie": {"czesc": 1}}]}, "definicja.warianty.1"),
+        ({"warianty": [{"zarzadzanie.czesc.po": 2}]}, "definicja.warianty"),
     ],
 )
 def test_blad_strategii_wskazuje_pole(k, zmiana, pole):
@@ -179,8 +187,9 @@ def test_blad_strategii_wskazuje_pole(k, zmiana, pole):
 
 
 @pytest.mark.parametrize(
-    "co", ["kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "nazwa", "warianty"]
-)
+    "co",
+    ["kontekst", "sygnal", "potwierdzenie", "waznosc", "godziny", "sl", "tp", "nazwa", "warianty", "zarzadzanie"],
+)  # fmt: skip
 @pytest.mark.parametrize(
     "x", [5, "x", [1], [None], [{}], {"a": {}}, {"klocek": ["x"]}, [{"klocek": "trend", "ustawienia": 3}]]
 )
@@ -188,6 +197,22 @@ def test_dowolna_tresc_pliku_konczy_sie_zdaniem_a_nie_bledem_programu(k, co, x):
     o = k.post("/api/strategie", json={"definicja": {**PROSTA, "nazwa": f"Dowolna {co}", co: x}})
     assert o.status_code in (200, 422), o.text
     assert "Błąd programu" not in o.text
+
+
+def test_zarzadzanie_pozycja_wraca_z_pliku_w_pelnej_postaci(k):
+    podane = {"na_zero": {"po": 1}, "kroczacy": {"typ": "swing"}}
+    warianty = [{"zarzadzanie": None}, {"zarzadzanie": {"czesc": {"po": 1, "procent": 50}}}]
+    id_ = _dodaj(k, zarzadzanie=podane, warianty=warianty)
+    s = _lista(k)[id_]
+    assert s["definicja"]["zarzadzanie"] == {"na_zero": {"po": 1, "zapas": 0}, "kroczacy": {"typ": "swing"}}
+    assert s["definicja"]["warianty"] == warianty
+    assert s["warianty"][1:] == ["bez zarządzania pozycją", "zarządzanie: 50% po 1 R"]
+    assert "przesuwam SL dokładnie na cenę wejścia" in s["opis"]
+    k.post("/api/strategie", json={"id": id_, "definicja": s["definicja"]})
+    assert not _lista(k)[id_]["ma_poprzednia"], "zapis bez zmian nie tworzy wersji"
+    for i, puste in enumerate((None, {})):
+        id_ = _dodaj(k, nazwa=f"pusta {i}", zarzadzanie=puste)
+        assert "zarzadzanie" not in _lista(k)[id_]["definicja"]
 
 
 def test_kazdy_parametr_ma_opis_gdy_klocek_go_ma(k):

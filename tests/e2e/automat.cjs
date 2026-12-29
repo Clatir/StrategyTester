@@ -20,13 +20,13 @@ const SZABLONY = [
   ['klocki', 'Dodaj albo podmień klocek', 'jeden kontekst albo jedno potwierdzenie'],
 ].map(([id, nazwa, opis]) => ({ id, nazwa, opis, wlasny: false }));
 const OSIE = [
-  { klucz: 'sygnal.okres', nazwa: 'Donchian: okres', grupa: 'ustawienia', wartosci: ['10', '15', '30', '40'], domyslnie: true },
+  { klucz: 'sygnal.okres', nazwa: 'Donchian: okres', grupa: 'ustawienia', wartosci: ['10', '15', '30', '40'], domyslnie: true, pole: { min: 2, maks: 500, krok: 1, jednostka: 'świec' } },
   { klucz: 'sygnal.godzina', nazwa: 'Zakres: początek', grupa: 'ustawienia', wartosci: ['18:00', '19:00'], domyslnie: false },
-  { klucz: 'sl', nazwa: 'SL', grupa: 'wyjscia', wartosci: ['1 × ATR', '1,5 × ATR', '2 × ATR', '3 × ATR'], domyslnie: true },
+  { klucz: 'sl', nazwa: 'SL', grupa: 'wyjscia', wartosci: ['1 × ATR', '1,5 × ATR', '2 × ATR', '3 × ATR'], domyslnie: true, pole: { min: 0.1, maks: 20, krok: 0.1, jednostka: '× ATR' } },
   { klucz: 'tp', nazwa: 'TP', grupa: 'wyjscia', wartosci: ['1 R', '1,5 R', '2 R', '3 R'], domyslnie: true },
   { klucz: 'dni', nazwa: 'Dni wejścia', grupa: 'pora', wartosci: ['bez poniedziałku', 'bez piątku', 'wtorek–czwartek'] },
 ];
-const DOMYSLNE = { strategie: 'wszystkie', szablon: 'wszystko', osie: null, limit: { konfiguracje: 2000, minuty: null }, pary: null, pary_osobno: false, ziarno: 0, finalistow: 3 };
+const DOMYSLNE = { strategie: 'wszystkie', szablon: 'wszystko', osie: null, wlasne: {}, limit: { konfiguracje: 2000, minuty: null }, pary: null, pary_osobno: false, ziarno: 0, finalistow: 3 };
 const NAGLOWKI = {
   dobry: 'Znaleziono: ocenę „Obiecująca” ma 1 z 3 finalistów. Wynik utrzymał się w latach 2015–2017, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf.',
   zly: 'Nic nie przeszło sprawdzianu. Najlepsze z 500 konfiguracji zarabiały w latach 2012–2014, ale nie wykazały przewagi w latach 2015–2017. Tak kończy się większość przeszukiwań.',
@@ -114,7 +114,7 @@ async function podstaw(strona) {
     const [id, co, reszta] = new URL(z.url()).pathname.split('/').slice(3).map(decodeURIComponent);
     const cialo = z.postDataJSON() ?? {};
     const metoda = z.method();
-    if (!id && metoda === 'GET') return odpowiedz(droga, { szablony: a.szablony, domyslne: DOMYSLNE, limity: { konfiguracje: [500, 2000], maks: 5000 }, pozycje: a.pozycje.filter((p) => !p.ukryte) });
+    if (!id && metoda === 'GET') return odpowiedz(droga, { szablony: a.szablony, domyslne: DOMYSLNE, limity: { konfiguracje: [500, 2000], maks: 5000 }, pozycje: a.pozycje.map((p) => ({ ...p, ukryty: Boolean(p.ukryte) })) });
     if (!id) {
       const nazwa = cialo.strategie === 'wszystkie' ? 'Wszystkie strategie' : cialo.strategie.length > 1 ? `${cialo.strategie.length} strategie` : 'Donchian w trendzie';
       return odpowiedz(droga, { id: a.dodaj(cialo, nazwa) });
@@ -212,6 +212,16 @@ async function kolejka(strona, { adres }, a) {
   await w.locator('button', { hasText: 'Ukryj' }).click();
   await w.waitFor({ state: 'detached' });
   warunek(await strona.locator('#pusta-kolejka').isVisible(), 'ukryte znika, a pusta kolejka mówi, co się w niej pojawi');
+  await strona.reload();
+  await strona.locator('#pokaz-ukryte-szukania').waitFor();
+  warunek(await w.count() === 0 && (await strona.locator('label', { has: strona.locator('#pokaz-ukryte-szukania') }).innerText()).includes('Pokaż ukryte (1)'), 'po ponownym otwarciu ukryte nadal da się znaleźć');
+  await strona.check('#pokaz-ukryte-szukania');
+  warunek(await w.locator('button', { hasText: 'Wznów' }).isVisible() && await w.locator('button', { hasText: 'Ukryj' }).count() === 0, 'ukryte pokazuje się na swoim miejscu, z przyciskiem „Przywróć”');
+  await w.locator('button', { hasText: 'Przywróć' }).click();
+  await w.locator('button', { hasText: 'Ukryj' }).waitFor();
+  warunek(!await strona.locator('#pokaz-ukryte-szukania').isVisible(), 'przywrócone wraca na listę, a pole znika, gdy nie ma czego pokazać');
+  await w.locator('button', { hasText: 'Ukryj' }).click();
+  await w.waitFor({ state: 'detached' });
   await strona.goto(`${adres}/#/strategie/${S}`);
 }
 
@@ -587,6 +597,269 @@ async function cudzeWartosci(strona, { adres, api }, a) {
   a.praca = null;
 }
 
+async function wlasneWartosci(strona, { adres, api }, a) {
+  await pustaKarta(strona);
+  await zapamietaj(api, { automat: null, automat_jedna: null });
+  await strona.goto(`${adres}/#/automat`);
+  const czytaj = (t) => strona.evaluate(async (x) => (await import('/js/liczby.js')).liczbyZTekstu(x), t);
+  for (const [tekst, liczby] of [
+    ['10 20 30', [10, 20, 30]], ['30, 10,20 ; 10', null], ['30, 10, 20; 10', [10, 20, 30]], ['1,5 2.5', [1.5, 2.5]], ['', []], ['10-50 co 10', [10, 20, 30, 40, 50]],
+    ['1 – 2 co 0,25', [1, 1.25, 1.5, 1.75, 2]], ['0,1-0,5 co 0,1', [0.1, 0.2, 0.3, 0.4, 0.5]], ['5; 10-30 co 10; 100', [5, 10, 20, 30, 100]], ['10 do 25 co 10', [10, 20]],
+    ['1-100 co 1', Array.from({ length: 100 }, (_, i) => i + 1)], ['1-101 co 1', null], ['50-10 co 10', null], ['10-50 co 0', null], ['10-50', null], ['abc', null],
+  ]) {
+    const w = await czytaj(tekst);
+    if (tekst === '30, 10,20 ; 10') warunek(JSON.stringify(w.liczby) === '[10,10.2,30]' && !w.zle, 'przecinek w środku liczby to ułamek');
+    else warunek(liczby ? !w.zle && JSON.stringify(w.liczby) === JSON.stringify(liczby) : Boolean(w.zle) && !w.liczby.length, `własne liczby: „${tekst}”`);
+  }
+
+  // the program counts steps from the smallest value: a swing goes 3, 5, 7
+  const pasuje = (x, p) => x >= p.min && x <= p.maks && Math.abs((x - p.min) / p.krok - Math.round((x - p.min) / p.krok)) < 1e-6;
+  const pola = (await api('klocki')).klocki.flatMap((k) => k.parametry.filter((p) => !p.opcje.length && typeof p.domyslna === 'number').map((p) => ({ ...p, skad: `${k.id}.${p.klucz}` })));
+  const zle = [];
+  for (const p of [{ min: 0.1, maks: 20, krok: 0.05, skad: 'SL' }, { min: 0, maks: 1, krok: 0.5, skad: 'próba' }, ...pola]) {
+    const t = await strona.evaluate(async (x) => (await import('/js/liczby.js')).przyklad(x), p);
+    const w = await czytaj(t.replace(/^np\. /, ''));
+    if (w.zle || w.liczby.length < 2 || !w.liczby.every((x) => pasuje(x, p))) zle.push(`${p.skad}: ${t}`);
+  }
+  warunek(pola.length > 150 && !zle.length, `przykład w polu da się wpisać, sprawdzone ${pola.length} ustawień klocków${zle.length ? `; źle: ${zle.join(', ')}` : ''}`);
+
+  const ostatni = () => a.podglady.at(-1);
+  const az = async (f, co) => { for (let i = 0; i < 100 && !f(ostatni()); i++) await strona.waitForTimeout(50); warunek(f(ostatni()), co); };
+  const os = (nazwa) => strona.locator('.os').filter({ has: strona.locator(`[data-os="${nazwa}"]`) });
+  const pole = (nazwa) => strona.locator(`[data-droga="wlasne.${nazwa}"]`);
+  const otworz = async (co) => {
+    const n = a.podglady.length;
+    await strona.goto(`${adres}/#/strategie/${S}`);
+    await strona.goto(`${adres}/#/automat${co}`);
+    while (a.podglady.length === n) await strona.waitForTimeout(50);
+    await strona.locator('#podglad-szukania strong').waitFor();
+    await strona.locator('#wiecej').evaluate((d) => { d.open = true; });
+  };
+  await otworz(`/nowe/${S}`);
+  await strona.getByRole('button', { name: 'Wartości: SL' }).click();
+  await strona.getByRole('button', { name: 'Wartości: Donchian: okres' }).click();
+  warunek(await pole('sl').isVisible() && await pole('dni').count() === 0, 'pole na własne liczby jest tylko tam, gdzie wartość jest liczbą');
+  warunek((await os('sl').innerText()).includes('Od 0,1 do 20, co 0,1 (× ATR)'), 'pod polem stoi, jakie liczby są dobre');
+  await pole('sl').fill('2,5 5-7 co 1');
+  await az((z) => JSON.stringify(z.wlasne) === '{"sl":[2.5,5,6,7]}' && z.osie === null, 'własne liczby dochodzą do tych z listy');
+  warunek((await os('sl').locator('.os-gora').innerText()).includes('i jeszcze 3'), 'i widać je przy nazwie');
+  await obraz(strona, 'automat-wlasne-wartosci');
+  await os('sl').locator('.wartosci input[type=checkbox]').nth(0).uncheck();
+  await az((z) => JSON.stringify(z.osie?.sl) === '[1,2,3]' && z.wlasne.sl.length === 4, 'odznaczenie wartości z listy zostawia własne');
+
+  await pole('sygnal.okres').fill('10 dwa');
+  warunek(await strona.locator('#uruchom-szukanie').isDisabled() && (await strona.innerText('#powod-szukania')).includes('własne wartości: Donchian: okres'), 'niezrozumiały wpis blokuje start, także bez wychodzenia z pola');
+  const ile = a.zlecenia.length;
+  await strona.keyboard.press('Control+Enter');
+  await pole('sygnal.okres').blur();
+  warunek(a.zlecenia.length === ile && (await os('sygnal.okres').innerText()).includes('Nie rozumiem „dwa”'), 'po wyjściu z pola jest zdanie, co jest źle');
+  a.bladPodgladu = (z) => (z.wlasne['sygnal.okres']?.includes(1000) ? { blad: 'Donchian: okres: wpisz liczby od 2 do 500, co 1.', pole: 'wlasne.sygnal.okres' } : null);
+  await pole('sygnal.okres').fill('1000');
+  await os('sygnal.okres').getByText('wpisz liczby od 2 do 500').waitFor();
+  warunek(await strona.locator('#uruchom-szukanie').isDisabled(), 'błąd od programu staje przy tym samym polu');
+  await pole('sygnal.okres').fill('25');
+  await az((z) => JSON.stringify(z.wlasne['sygnal.okres']) === '[25]', 'poprawiony wpis idzie do programu');
+  a.bladPodgladu = null;
+  await strona.locator('[data-os="sygnal.okres"]').click();
+  await az((z) => !('sygnal.okres' in z.wlasne) && !('sygnal.okres' in z.osie), 'odznaczenie całej pozycji usuwa też własne liczby');
+  warunek(await pole('sygnal.okres').inputValue() === '', 'i czyści pole');
+
+  await otworz(`/nowe/${S}`);
+  await strona.getByRole('button', { name: 'Wartości: SL' }).click();
+  warunek(await pole('sl').inputValue() === '2,5 5 6 7' && ostatni().wlasne.sl.length === 4 && !await strona.innerText('#dodano'), 'po powrocie na ekran własne liczby są na miejscu');
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  const { id } = a.pozycje.at(-1);
+  a.skoncz(id, { zlecenie: a.zlecenia.at(-1) });
+  const powtorz = async (nr) => {
+    await strona.goto(`${adres}/#/automat/${nr}`);
+    const n = a.podglady.length;
+    await strona.click('#powtorz-szukanie');
+    while (a.podglady.length === n) await strona.waitForTimeout(50);
+    await strona.locator('#podglad-szukania strong').waitFor();
+  };
+  await otworz(`/nowe/${S2}`);
+  warunek(JSON.stringify(ostatni().wlasne) === '{}' && (await strona.innerText('#dodano')).includes('wróciły domyślne'), 'własne liczby jednej strategii nie przechodzą na drugą');
+  await powtorz(id);
+  warunek(JSON.stringify(ostatni().wlasne) === '{"sl":[2.5,5,6,7]}' && JSON.stringify(ostatni().osie.sl) === '[1,2,3]' && !await strona.innerText('#dodano'), '„Powtórz” przywraca własne liczby');
+
+  // only own numbers, the list untouched: the program writes such an order down without the numbers of values
+  await otworz(`/nowe/${S}`);
+  await strona.click('#osie-domyslne');
+  await az((z) => z.osie === null && JSON.stringify(z.wlasne) === '{}', '„Przywróć domyślne wartości” usuwa też własne liczby');
+  await strona.getByRole('button', { name: 'Wartości: SL' }).click();
+  await pole('sl').fill('8');
+  await az((z) => z.osie === null && JSON.stringify(z.wlasne) === '{"sl":[8]}', 'sama własna liczba');
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  const drugie = a.pozycje.at(-1).id;
+  a.skoncz(drugie, { zlecenie: a.zlecenia.at(-1) });
+  await powtorz(drugie);
+  warunek(JSON.stringify(ostatni().wlasne) === '{"sl":[8]}' && !await strona.innerText('#dodano'), '„Powtórz” działa też wtedy, gdy lista została domyślna');
+
+  // the user's template brings its numbers, and they leave with it
+  a.szablony.push({ id: 'moj-3', nazwa: 'Szeroki SL', opis: 'Twój szablon', wlasny: true, zlecenie: { szablon: 'wyjscia', wlasne: { sl: [9, 10] } } });
+  await otworz(`/nowe/${S}`);
+  await strona.check('#szablon-moj-3');
+  await az((z) => z.szablon === 'moj-3' && JSON.stringify(z.wlasne) === '{"sl":[9,10]}', 'szablon przynosi własne liczby');
+  await strona.check('#szablon-wyjscia');
+  await az((z) => z.szablon === 'wyjscia' && JSON.stringify(z.wlasne) === '{}', 'inny szablon je zabiera');
+
+  // nothing from the list of this axis, only the user's own numbers
+  a.osie = (z) => (z.szablon === 'moj-3' ? OSIE.filter((o) => ['sl', 'tp'].includes(o.klucz)).map((o) => (o.klucz === 'sl' ? { ...o, wartosci: [] } : o)) : OSIE);
+  await strona.check('#szablon-moj-3');
+  await os('sl').getByText('SL · 9 × ATR, 10 × ATR').waitFor({ state: 'attached' });
+  await strona.locator('#wiecej').evaluate((d) => { d.open = true; });
+  warunek(await strona.isChecked('[data-os="sl"]') && !await strona.innerText('#dodano'), 'pozycję z samymi własnymi liczbami widać, z jednostką');
+  await strona.uncheck('[data-os="sl"]');
+  await az((z) => JSON.stringify(z.wlasne) === '{}', 'da się ją odznaczyć');
+  await strona.check('[data-os="sl"]');
+  await az((z) => JSON.stringify(z.wlasne) === '{"sl":[9,10]}', 'a zaznaczona wraca z liczbami z szablonu');
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  const trzecie = a.pozycje.at(-1).id;
+  a.skoncz(trzecie, { zlecenie: { ...a.zlecenia.at(-1), szablon: 'wyjscia', osie: { tp: [0, 1, 2, 3] } } });
+  await powtorz(trzecie);
+  warunek(JSON.stringify(ostatni().wlasne) === '{"sl":[9,10]}' && !await strona.innerText('#dodano'), '„Powtórz” nie gubi ich, choć szablon zapisał je bez wartości z listy');
+  a.osie = () => OSIE;
+  a.szablony = [...SZABLONY];
+  a.pozycje = a.pozycje.filter((p) => p.stan !== 'gotowe');
+  a.praca = null;
+}
+
+/** A page without the stand-ins, for steps where it matters what the program itself says there is to choose from. */
+async function bezAtrap(zAtrapami, { adres, api }) {
+  const strona = await nowaStrona(zAtrapami.context().browser());
+  await zapamietaj(api, { automat: null, automat_jedna: null });
+  const os = (klucz) => strona.locator('.os').filter({ has: strona.locator(`[data-os="${klucz}"]`) });
+  const pole = (klucz) => strona.locator(`[data-droga="wlasne.${klucz}"]`);
+  const ile = strona.locator('#podglad-szukania .ile-szukania');
+  const wartosci = (nazwa) => strona.getByRole('button', { name: `Wartości: ${nazwa}`, exact: true });
+  /** What the program was asked after this step, and what it answered. */
+  const poPodgladzie = async (krok) => {
+    const odpowiedz = strona.waitForResponse((o) => o.url().endsWith('/api/szukanie/podglad'), { timeout: TEST_MS });
+    await krok();
+    const o = await odpowiedz;
+    if (o.ok()) await ile.waitFor();
+    await strona.locator('#wiecej').evaluate((d) => { d.open = true; });
+    return { wlasne: JSON.stringify(o.request().postDataJSON().wlasne), mozliwych: (await o.json()).mozliwych };
+  };
+  const otworz = (co) => poPodgladzie(async () => { await strona.goto(`${adres}/#/strategie/${S}`); await strona.goto(`${adres}/#/automat${co}`); });
+  const zamknij = async () => { await pustaKarta(strona); await zapamietaj(api, { automat: null, automat_jedna: null }); await strona.context().close(); };
+  return { strona, os, pole, wartosci, poPodgladzie, otworz, zamknij };
+}
+
+/** Nothing from the list of an axis, only the user's own numbers: the template does what the screen did. */
+async function szablonZWlasnymi(zAtrapami, serwer) {
+  const { strona, os, pole, wartosci, poPodgladzie, otworz, zamknij } = await bezAtrap(zAtrapami, serwer);
+  await otworz(`/nowe/${S}`);
+  await poPodgladzie(() => strona.check('#szablon-wyjscia'));
+  await poPodgladzie(() => strona.uncheck('[data-os="sl"]'));
+  await wartosci('Stop loss').click();
+  const { mozliwych } = await poPodgladzie(() => pole('sl').fill('1,25 1,75'));
+  const taSama = async (o, co) => {
+    const widac = await os('sl').locator('.os-gora label').innerText({ timeout: 2000 }).catch(() => 'nie ma pozycji Stop loss');
+    warunek(widac.includes('Stop loss · 1,25 × ATR(14), 1,75 × ATR(14)') && o.mozliwych === mozliwych && o.wlasne === '{"sl":[1.25,1.75]}' && !await strona.innerText('#dodano'), `${co}: ${widac}, ${o.mozliwych} z ${mozliwych}`);
+  };
+  await strona.fill('#nazwa-szablonu', 'Moje SL');
+  await taSama(await poPodgladzie(() => strona.click('#zapisz-szablon')), 'po zapisaniu szablonu ekran i zlecenie są takie same');
+  await poPodgladzie(() => strona.check('#szablon-ustawienia'));
+  await taSama(await poPodgladzie(() => strona.check('#szablon-moje-sl')), 'szablon wybrany z listy też');
+  await zrzut(strona, 'automat-szablon-same-wlasne', true);
+  await wartosci('Stop loss').click();
+  await poPodgladzie(() => pole('sl').fill(''));
+  const { wlasne } = await poPodgladzie(() => strona.keyboard.type('3'));
+  warunek(await pole('sl').inputValue() === '3' && wlasne === '{"sl":[3]}', 'wyczyszczone pole zostaje na ekranie i pod palcami');
+
+  await otworz('');
+  await strona.click('#zmien-strategie');
+  await strona.check('#strategie-wybrane');
+  for (const x of [S, S2]) await poPodgladzie(() => strona.check(`[id="strategia-${x}"]`));
+  await poPodgladzie(() => strona.check('#szablon-moje-sl'));
+  await strona.locator('#podglad-szukania .uwaga', { hasText: 'Własne liczby z szablonu, użyte tam, gdzie pasują: Stop loss 1,25 × ATR(14), 1,75 × ATR(14).' }).waitFor();
+  warunek(true, 'przy wielu strategiach zdanie mówi, co dokłada szablon');
+  await zrzut(strona, 'automat-szablon-wiele-strategii', true);
+  await zamknij();
+  await serwer.api('szukanie/szablony/moje-sl', undefined, 'DELETE');
+}
+
+/** One wrong number is a mistake to correct, not a reason to forget the rest. */
+async function zlaLiczbaPoPowrocie(zAtrapami, serwer) {
+  const { strona, os, pole, wartosci, poPodgladzie, otworz, zamknij } = await bezAtrap(zAtrapami, serwer);
+  await otworz(`/nowe/${S}`);
+  await poPodgladzie(() => strona.check('#szablon-wyjscia'));
+  await poPodgladzie(() => strona.uncheck('[data-os="zarzadzanie"]'));
+  await wartosci('Stop loss').click();
+  await wartosci('Take profit').click();
+  await poPodgladzie(() => pole('sl').fill('1,25 1,75 2,25'));
+  const sprawdz = async (co) => {
+    await os('tp').getByText('wpisz liczby od 0,1 do 20, co 0,05').waitFor({ timeout: 5000 });
+    warunek(await pole('tp').inputValue() === '1,07' && await pole('sl').inputValue() === '1,25 1,75 2,25' && !await strona.isChecked('[data-os="zarzadzanie"]') && !await strona.innerText('#dodano'), `zła liczba zostaje przy swoim polu, a reszta na miejscu: ${co}`);
+    warunek(await strona.locator('#uruchom-szukanie').isDisabled(), 'start czeka na poprawienie');
+  };
+  await poPodgladzie(() => pole('tp').fill('1,07'));
+  await sprawdz('zaraz po wpisaniu');
+  await poPodgladzie(async () => { await strona.click('a[data-ekran="strategie"]'); await gotowe(strona, '**/#/strategie**'); await strona.goBack(); });
+  await sprawdz('po powrocie na ekran');
+  await poPodgladzie(() => strona.reload());
+  await sprawdz('po odświeżeniu strony');
+  await zrzut(strona, 'automat-zla-liczba-po-powrocie', true);
+  await poPodgladzie(() => pole('tp').fill('1,1'));
+  warunek(!await os('tp').locator('.blad-pola').count() && await strona.locator('#uruchom-szukanie').isEnabled(), 'poprawiona liczba od razu pozwala ruszyć');
+  await poPodgladzie(() => pole('tp').fill('1,07'));
+  await otworz(`/nowe/${S2}`);
+  await strona.locator('#dodano', { hasText: 'nie pasują do tej strategii, więc wróciły domyślne' }).waitFor();
+  warunek(await pole('tp').inputValue() === '' && await strona.isChecked('[data-os="zarzadzanie"]'), 'ale liczby jednej strategii dalej nie przechodzą na drugą');
+  // everything turned off is a mistake that can be corrected only when the list is there
+  for (const x = strona.locator('[data-os]:checked').first(); await x.count();) await x.uncheck();
+  await otworz(`/nowe/${S2}`);
+  await strona.getByText('Wybierz co najmniej jedną wartość do sprawdzenia.').first().waitFor();
+  await poPodgladzie(() => strona.check('[data-os="tp"]', { timeout: 5000 }));
+  warunek(await strona.locator('#uruchom-szukanie').isEnabled(), 'po odznaczeniu wszystkiego i powrocie jest z czego wybrać');
+  await zamknij();
+}
+
+/** The list stands in the order of the program, whatever was hidden, shown or finished in between. */
+async function kolejnosc(strona, { adres }, a) {
+  const stare = a.pozycje;
+  a.pozycje = [];
+  for (const nazwa of ['Pierwsze', 'Drugie', 'Trzecie', 'Czwarte', 'Piąte', 'Szóste']) {
+    const id = a.dodaj({ ...DOMYSLNE }, nazwa);
+    if (a.pozycje.length <= 3) a.skoncz(id); else a.pozycje.at(-1).stan = 'wstrzymane';
+  }
+  a.praca = null;
+  for (const i of [0, 1, 3]) a.pozycje[i].ukryte = true;
+  await strona.goto(`${adres}/#/strategie/${S}`);
+  await strona.goto(`${adres}/#/automat`);
+  const nazwy = (lista) => strona.locator(`#${lista} [data-szukanie] strong`).allInnerTexts().then((x) => x.join(', '));
+  const jest = async (gotowe_, czekaja, co) => warunek(await nazwy('gotowe-szukania') === gotowe_ && await nazwy('kolejka') === czekaja, `${co}: ${await nazwy('gotowe-szukania')}; ${await nazwy('kolejka')}`);
+  await jest('Trzecie', 'Piąte, Szóste', 'bez ukrytych');
+  await strona.evaluate(() => {
+    window.przestawione = [];
+    new MutationObserver((x) => window.przestawione.push(...x.flatMap((y) => [...y.addedNodes]).map((y) => y.querySelector('strong').textContent))).observe(document.getElementById('gotowe-szukania'), { childList: true });
+  });
+  await strona.check('#pokaz-ukryte-szukania');
+  await jest('Trzecie, Drugie, Pierwsze', 'Czwarte, Piąte, Szóste', '„Pokaż ukryte” wstawia każde na jego miejsce');
+  warunek(await strona.evaluate(() => window.przestawione.sort().join()) === 'Drugie,Pierwsze', 'i nie rusza tych, które już stały na liście');
+  await wiersz(strona, 'Drugie').locator('button', { hasText: 'Przywróć' }).press('Enter');
+  await wiersz(strona, 'Drugie').locator('button', { hasText: 'Ukryj' }).waitFor();
+  warunek(await strona.evaluate(() => document.activeElement.closest('[data-szukanie]')?.querySelector('strong').textContent) === 'Drugie', 'po „Przywróć” fokus zostaje przy tym samym przeszukiwaniu');
+  await strona.uncheck('#pokaz-ukryte-szukania');
+  await jest('Trzecie, Drugie', 'Piąte, Szóste', 'przywrócone zostaje na swoim miejscu');
+  await wiersz(strona, 'Piąte').locator('button', { hasText: 'Ukryj' }).focus();
+  for (const i of [5, 4]) { // resumed by hand in the other order, so the older one ends later
+    a.skoncz(a.pozycje[i].id);
+    a.praca = null;
+    await strona.locator('#gotowe-szukania', { hasText: a.pozycje[i].nazwa }).waitFor();
+  }
+  await jest('Szóste, Piąte, Trzecie, Drugie', '', 'skończone później nie wchodzi nad nowsze');
+  warunek(await strona.evaluate(() => document.activeElement.closest('[data-szukanie]')?.querySelector('strong').textContent) === 'Piąte', 'a fokus idzie za nim');
+  await strona.reload();
+  await wiersz(strona, 'Szóste').waitFor();
+  await jest('Szóste, Piąte, Trzecie, Drugie', '', 'po odświeżeniu kolejność jest ta sama');
+  a.pozycje = stare;
+}
+
 /** What was chosen last and what is no longer there is said, not quietly replaced by something bigger. */
 async function pustyWybor(strona, { adres, api }, a) {
   await pustaKarta(strona);
@@ -722,7 +995,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const a = ATRAPY ? await podstaw(strona) : null;
   await zapamietaj(serwer.api, { automat: null, automat_jedna: null });
   const wybrany = argument('--przypadek');
-  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), waskoIciemno];
+  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, wlasneWartosci, kolejnosc, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), szablonZWlasnymi, zlaLiczbaPoPowrocie, waskoIciemno];
   if (a) { a.wyniki.gotowy = zrobWynik({ id: 'gotowy' }); wspolny.szukanie = '/automat/gotowy'; }
   for (const f of kroki) {
     if (wybrany && wybrany !== f.name) continue;

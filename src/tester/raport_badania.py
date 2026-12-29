@@ -13,6 +13,7 @@ from . import ocena
 from . import statystyka as st
 from .czas import tekst_ny
 from .klocki import REJESTR
+from .klocki.narzedzia import odmien
 
 OCENY_KLOCKOW = (
     "poprawia wynik",
@@ -70,6 +71,13 @@ def _dzien(t: int) -> str:
 
 def _przedzial(p: dict) -> str:
     return "–" if p["od"] is None else f"{r(p['od'])} do {r(p['do'])}"
+
+
+def _ile(x: dict) -> str:
+    n = f"{x['n']} {odmien(x['n'], 'transakcja', 'transakcje', 'transakcji')}"
+    if x["od"] is None:
+        return f"{n}, za mało na przedział" if x["n"] else n
+    return f"{n}, przedział {_przedzial(x)}"
 
 
 def _tabela(
@@ -278,8 +286,17 @@ def _strategia(s: dict) -> str:
     if s.get("pozniej"):
         zdania.append(
             "Wejście później: "
-            + ", ".join(f"o {x['minuty']} minut {r(x['srednia'])}" for x in s["pozniej"])
+            + ", ".join(
+                f"o {x['minuty']} {odmien(x['minuty'], 'minutę', 'minuty', 'minut')} {r(x['srednia'])}"
+                for x in s["pozniej"]
+            )
             + "."
+        )
+    if s.get("zmiennosc"):
+        zdania.append(
+            "Spokojne i nerwowe dni, według zmienności pary znanej przy wejściu na tle poprzednich 250 dni: "
+            + ", ".join(f"{x['grupa']} {r(x['srednia'])} ({_ile(x)})" for x in s["zmiennosc"])
+            + ". To tylko opis. Jedna z trzech grup często wypada dobrze przez przypadek, a wybór samych „dobrych” dni po obejrzeniu wyniku byłby kolejną próbą."
         )
     if (x := s.get("ustawienia")) and x["ile"] > 1:
         zdania.append(

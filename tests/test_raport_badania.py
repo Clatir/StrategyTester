@@ -168,6 +168,26 @@ def test_raport_mowi_co_znacza_polowy_i_swap():
     assert "Swap jest tu zawsze kosztem, choć u brokera zależy od różnicy stóp i bywa dopłatą." in h
 
 
+def test_raport_podaje_pozniejsze_wejscie_i_podzial_wedlug_zmiennosci():
+    w = maly_wynik((20, 0.4))
+    assert "nerwowe" not in raport_badania.html(w)  # a result from before
+    w["strategie"][0] |= {
+        "pozniej": [{"minuty": m, "n": 9, "srednia": 0.1} for m in (1, 5, 22)],
+        "zmiennosc": [
+            {"grupa": "spokojne", "n": 80, "srednia": 0.2, "od": -0.1, "do": 0.5},
+            {"grupa": "zwykłe", "n": 1, "srednia": -1.0, "od": None, "do": None},
+            {"grupa": "nerwowe", "n": 0, "srednia": None, "od": None, "do": None},
+        ],
+    }
+    h = raport_badania.html(w)
+    assert "o 1 minutę +0,10R, o 5 minut +0,10R, o 22 minuty +0,10R." in h
+    assert (
+        "spokojne +0,20R (80 transakcji, przedział −0,10R do +0,50R), zwykłe −1,00R (1 transakcja, za mało na przedział), nerwowe – (0 transakcji)."
+        in h
+    )
+    assert "To tylko opis" in h
+
+
 def test_strata_bez_spreadu_nie_przeczy_wynikowi_bez_kosztow():
     w = maly_wynik((20, 0.4))
     w["strategie"][0]["koszty"] |= {"prog_spreadu": {"razy": 0.0, "wiecej": False}, "bez": 0.02}

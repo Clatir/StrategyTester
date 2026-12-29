@@ -10,7 +10,9 @@ import numpy as np
 
 from . import statystyka as st
 from .czas import dzien_tygodnia, lokalny, minuta_doby, numer_doby_fx, numer_tygodnia_fx
+from .klocki.narzedzia import MIEJSCA, atr
 from .silnik.realizacja import POWODY
+from .swiece import Swiece
 
 PROG_TRANSAKCJI = 100
 PROG_SEJFU = 30  # fewer trades in the vault confirm nothing
@@ -124,6 +126,61 @@ def podzial(t: dict[str, np.ndarray]) -> dict[str, list[dict]]:
         ]
         for nazwa, x in grupy.items()
     }  # fmt: skip
+
+
+# States of a pair, by number, and what they are measured with. Like every figure below, only a description.
+ZMIENNOSC = ("spokojne", "zwykłe", "nerwowe", "bez historii")
+OKRES_ATR, HISTORIA, MIN_HISTORII = 14, 250, 100  # day candles
+# An interval from fewer trades, or from fewer weeks, would look more certain than it is. Whole weeks are drawn,
+# so two of them give an interval that holds the true mean half of the time instead of 95%.
+MIN_PRZEDZIALU, MIN_TYGODNI = 30, 10
+
+
+def trzecie_czesci(x: np.ndarray) -> np.ndarray:
+    """Per value: in which third of the `HISTORIA` values before it, as a number in `ZMIENNOSC`.
+
+    The thresholds come from the past of the pair, never from the trades: thirds of the trades themselves
+    would depend on days that were still ahead. Equal values count as half lower, so a pair that does not
+    change stays in the middle.
+    """
+    if not len(x):
+        return np.empty(0, np.int64)
+    okna = np.lib.stride_tricks.sliding_window_view(np.r_[np.full(HISTORIA, np.nan), x], HISTORIA + 1)
+    przed, teraz = okna[:, :-1], okna[:, -1:]
+    ile = (~np.isnan(przed)).sum(axis=1)
+    # In whole numbers, because a third has no exact fraction.
+    polowki = 2 * (przed < teraz).sum(axis=1) + (przed == teraz).sum(axis=1)
+    stan = 1 - (3 * polowki < 2 * ile).astype(np.int64) + (3 * polowki > 4 * ile)
+    return np.where((ile < MIN_HISTORII) | np.isnan(x), ZMIENNOSC.index("bez historii"), stan)
+
+
+def zmiennosc_dni(d: Swiece) -> tuple[np.ndarray, np.ndarray]:
+    """Close times of day candles, and the state after none, one, two... of them have closed."""
+    stany = trzecie_czesci(atr(d.h, d.l, d.c, OKRES_ATR).round(MIEJSCA))
+    return d.znane, np.r_[ZMIENNOSC.index("bez historii"), stany]
+
+
+def w_chwili(dni: tuple[np.ndarray, np.ndarray], t: np.ndarray) -> np.ndarray:
+    """The state as known at `t`: from the last candle closed by then."""
+    znane, stany = dni
+    return stany[np.searchsorted(znane, t, side="right")]
+
+
+def wedlug_zmiennosci(
+    r: np.ndarray, tydzien: np.ndarray, stan: np.ndarray, tyg: tuple[int, int], *, ziarno: int = 0, seria: float = 1
+) -> list[dict]:  # fmt: skip
+    """Results in calm, usual and lively days. Trades without enough history are apart, when there are any."""
+    w = []
+    for i, nazwa in enumerate(ZMIENNOSC):
+        m = stan == i
+        n = int(m.sum())
+        if not n and nazwa == "bez historii":
+            continue
+        x = st.Niepewnosc(float(r[m].mean()) if n else None, None, None, 1.0)
+        if n >= MIN_PRZEDZIALU and len(np.unique(tydzien[m])) >= MIN_TYGODNI:
+            x = st.bootstrap(r[m], tydzien[m], *tyg, ziarno=ziarno, seria=seria)
+        w.append({"grupa": nazwa, "n": n, "srednia": x.srednia, "od": x.od, "do": x.do})
+    return w
 
 
 def serie(t: dict[str, np.ndarray], od: int, do: int) -> dict:

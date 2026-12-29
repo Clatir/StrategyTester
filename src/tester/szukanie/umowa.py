@@ -9,7 +9,7 @@ import numpy as np
 from .. import czas
 from ..bledy import BladUzytkownika
 
-WERSJA_SZUKANIA = 1  # changes when the same order would give another result
+WERSJA_SZUKANIA = 2  # changes when the same order would give another result
 TRANSZA, PACZKA, MAKS = 400, 25, 5000  # configurations: between two saves, in one task, in one search
 NAJKROCEJ = 4 * 365 * 86400
 
@@ -22,6 +22,8 @@ class Os:
     nazwa: str
     grupa: str  # "ustawienia", "interwaly", "wyjscia", "pora" or "klocki"
     wartosci: tuple[dict, ...]  # {"zmiany": {path: value}, "opis": str}; never the present value
+    # Limits for numbers of the user's own: {"min", "maks", "krok", "jednostka"}. None: only the list above.
+    pole: dict | None = None
 
 
 @dataclass(frozen=True)

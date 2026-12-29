@@ -33,7 +33,7 @@ from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, po_polsku, wczytaj
 from ..wersja import wersja_kodu, wersja_metody
-from . import bledy, dane, nowosci, pamiec, strategie, system, szukanie_api, testy, wykres, wyniki
+from . import bledy, dane, konto, nowosci, pamiec, strategie, system, szukanie_api, testy, wykres, wyniki
 from .aktualizacja import Aktualizacja
 from .praca import Praca, Zajete
 
@@ -154,8 +154,8 @@ def utworz(
             # The screens, the second start and the installer still have to know the mode and the running work.
             licznik = {"proby": None, "przebiegi": None, "blad_licznika": bledy.po_ludzku(e)}
         return {
-            "wersja": __version__, "kod": wersja_kodu(), "probny": probny, "praca": praca.stan(), **licznik,
-            "aktualizacja": nowa.stan(),
+            "wersja": __version__, "kod": wersja_kodu(), "metoda": wersja_metody(), "probny": probny,
+            "praca": praca.stan(), **licznik, "aktualizacja": nowa.stan(),
         }  # fmt: skip
 
     @app.post("/api/praca/przerwij")
@@ -326,13 +326,13 @@ def utworz(
 
     @app.post("/api/test/podglad")
     def podglad(z: Cialo) -> dict:
-        return testy.podglad(z, probny=probny)
+        return testy.podglad(z, probny=probny, procesy=praca.procesy)
 
     @app.post("/api/test")
     def zacznij_test(z: Cialo) -> dict:
         zlecony = testy.przygotuj(z, probny=probny)
         opis = ", ".join(b.nazwa for b in zlecony.badane)
-        praca.zacznij("test", f"Test: {opis}", lambda p: testy.wykonaj(zlecony, p, probny=probny))
+        praca.zacznij("test", f"Test: {opis}", lambda p: testy.wykonaj_i_zmierz(zlecony, p, probny=probny))
         return praca.stan()
 
     # --- results
@@ -400,6 +400,11 @@ def utworz(
             raise wyniki.NieMaWyniku("Nie ma takiej transakcji.")
         w = wyniki.wczytaj(id_)
         return wykres.wykres(w, s, s["transakcje"][i], interwal, przed, po, probny=probny)
+
+    @app.post("/api/wyniki/{id_}/{nr}/konto")
+    def symulator_konta(id_: str, nr: int, z: Cialo) -> dict:
+        s = _strategia(id_, nr)
+        return konto.symuluj(wyniki.wczytaj(id_), s, konto.zasady(z))
 
     @app.post("/api/wyniki/{id_}/sejf")
     def sejf(id_: str) -> dict:

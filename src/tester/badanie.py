@@ -40,6 +40,7 @@ from .strategia import (  # fmt: skip
     klocki,
     nazwy_dni,
     opis_granic,
+    opis_zarzadzania,
     opisz,
     tylko_godzina,
     uloz_dni,
@@ -52,6 +53,8 @@ PRZERWA = 7 * 86400  # between learning and test; longer than the longest possib
 SPREADY = (0.0, 0.5, 2.0, 3.0)
 STRES = 1.5
 OPOZNIENIA = (5, 15, 60)  # minutes: does it still work when a person needs time to react?
+# Apart, because the frozen protocols have the list above in their fingerprints.
+WSZYSTKIE_OPOZNIENIA = (1, *OPOZNIENIA)
 MAKS_WARIANTOW = 20
 STRAZNIK = "strażnik przyszłości"  # name of this stage in reports of progress
 GB_NA_PROCES, GB_Z_OBOK = 1.5, 3.0  # memory of one process, without and with candles of other pairs
@@ -112,6 +115,8 @@ def opis_zmian(d: dict, zmiany: dict, podstawa: dict) -> str:
             czesci[
                 f"trzymanie najdłużej {v['dni']} {odmien(v['dni'], 'dzień', 'dni', 'dni')}, {koniec}" if v else "trzymanie do piątku"
             ] = []  # fmt: skip
+        elif sciezka == "zarzadzanie":
+            czesci[opis_zarzadzania(v)] = []
         elif sciezka == "waznosc.swiece":
             czesci[f"ważność {v} {odmien(v, 'świeca', 'świece', 'świec')} {d['waznosc']['interwal']}"] = []
         elif sciezka in ("sl", "tp"):
@@ -158,7 +163,7 @@ def rozwin(podstawa: dict, zmiany: Iterable[dict] | None = None) -> Badana:
             x = d
             for k in droga:
                 x = x[int(k)] if isinstance(x, list) else x[k]
-            znane = set(x) if droga else {*x, "dni", "trzymanie"}
+            znane = set(x) if droga else {*x, "dni", "trzymanie", "zarzadzanie"}
             if droga[-1:] == ["ustawienia"]:  # like the days, some are left out while they have their default
                 w = d[droga[0]][int(droga[1])] if len(droga) == 3 else d[droga[0]]
                 znane |= {p.klucz for p in REJESTR[w["klocek"]].parametry}
@@ -551,7 +556,7 @@ def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tu
     yield ("zero", v), "koszty", Praca("przebieg", d, Koszty.zero(u.koszty.wykres), False)
     for k in SPREADY:
         yield ("spread", v, k), "koszty", Praca("przebieg", d, u.koszty.ze_spreadem_razy(k), False)
-    for m in OPOZNIENIA:
+    for m in WSZYSTKIE_OPOZNIENIA:
         yield ("pozniej", v, m), "opoznienie", Praca("przebieg", d, u.koszty, False, opoznienie=m)
     for rola, nr in klocki(d):
         bez = bez_klocka(d, rola, nr)
@@ -612,8 +617,10 @@ def _strategia(
         "podzial": ocena.podzial(x) if len(r) else {},
         "odpornosc": ocena.odpornosc(x),
         "serie": ocena.serie(x, u.okna[0][0], u.okna[-1][1]),
-        "transakcje": _transakcje(x, {v: dod[i, "losowe", v] for v in uzyte}),
-        "wklad": [], "pozniej": [],
+        "transakcje": _transakcje(
+            x, {v: dod[i, "losowe", v] for v in uzyte}, any("zarzadzanie" in w for w in b.warianty)
+        ),
+        "wklad": [], "pozniej": [], "zmiennosc": [],
         # What the same rule of choice would trade after the last window: the version for the vault.
         "koncowy": wybierz(tabele, [(u.zakres.do, 0)], 0)[0], "seria": seria,
     }  # fmt: skip
@@ -623,9 +630,12 @@ def _strategia(
             "bez": _srednia(sklejone(lambda v: ("zero", v))), "spready": sorted(spready.items()),
             "prog_spreadu": ocena.prog_spreadu(spready),
         }  # fmt: skip
-        for m in OPOZNIENIA:
+        for m in WSZYSTKIE_OPOZNIENIA:
             y = sklejone(partial(_klucz, "pozniej", m))
             wynik["pozniej"].append({"minuty": m, "n": len(y["r"]), "srednia": _srednia(y)})
+        if len(r):
+            stan = _stan(x, [dod[i, "losowe", v] for v in uzyte])
+            wynik["zmiennosc"] = ocena.wedlug_zmiennosci(r, t, stan, tyg, ziarno=u.ziarno, seria=seria)
         wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone, seria)
     wynik["ustawienia"] = ocena.ustawienia(wynik["warianty"], wynik["okna"])
     return wynik
@@ -713,6 +723,15 @@ def _seriami(r: np.ndarray, t: np.ndarray, tyg: tuple[int, int], ziarno: int) ->
     return {**_liczby(st.bootstrap_seriami(r, t, *tyg, ziarno=ziarno)), "dlugosc": dlugosc}
 
 
+def _stan(x: dict, losowe: list[dict[str, dict]]) -> np.ndarray:
+    """Per trade: the state of its pair at the entry, see `ocena.ZMIENNOSC`."""
+    stany = {
+        (p, t): s for w in losowe for p, y in w.items()
+        for t, s in zip(y["wejscie_t"].tolist(), y["zmiennosc"].tolist(), strict=True)
+    }  # fmt: skip
+    return np.array([stany[k] for k in zip(x["para"].tolist(), x["wejscie_t"].tolist(), strict=True)])
+
+
 def _okno(t: dict, x: dict, od: int, do: int, przerwa: int) -> dict:
     nauka = t["r"][t["wejscie_t"] < od - przerwa]
     test = x["r"][(x["wejscie_t"] >= od) & (x["wejscie_t"] < do)]
@@ -732,7 +751,9 @@ def _dodaj(slowniki: list[dict[str, int]]) -> dict[str, int]:
     return {k: sum(int(s.get(k, 0)) for s in slowniki) for k in dict.fromkeys(k for s in slowniki for k in s)}
 
 
-def _transakcje(x: dict, losowe: dict[int, dict]) -> list[dict]:
+def _transakcje(x: dict, losowe: dict[int, dict], zarzadzanie: bool) -> list[dict]:
+    """`zarzadzanie`: some variant manages its positions, so all trades say what became of theirs."""
+    pominiete = {"zlecenie", "powod", "sl_gorzej", *(() if zarzadzanie else ("czesc_t", "czesc", "limitem"))}
     warunki: dict[tuple, list] = {
         (v, p, int(t)): w
         for v, pary in losowe.items() for p, y in pary.items() for t, w in zip(y["wejscie_t"], y["warunki"], strict=True)
@@ -741,7 +762,7 @@ def _transakcje(x: dict, losowe: dict[int, dict]) -> list[dict]:
     for a in range(len(x["r"])):
         w = {}
         for k, v in x.items():
-            if k in ("zlecenie", "powod", "sl_gorzej"):
+            if k in pominiete:
                 continue
             y = v[a].item() if hasattr(v[a], "item") else v[a]
             w[k] = None if isinstance(y, float) and not np.isfinite(y) else y

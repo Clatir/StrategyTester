@@ -45,7 +45,11 @@ def _osobno(d: dict, rola: str) -> Iterator[tuple[str, dict]]:
 
 def _laczenie(d: dict) -> set[tuple]:
     """Ways in which the pieces are put together. The code that does it is the same for all strategies."""
-    return {(x, d[x]["typ"]) for x in ("sl", "tp")} | {(x, len(d[x])) for x in ("kontekst", "potwierdzenie")}
+    kroczacy = d.get("zarzadzanie", {}).get("kroczacy", {})
+    return {
+        *((x, d[x]["typ"]) for x in ("sl", "tp")), *((x, len(d[x])) for x in ("kontekst", "potwierdzenie")),
+        ("kroczacy", kroczacy.get("typ") == "swing"),  # its levels come from candles, the rest only from the price
+    }  # fmt: skip
 
 
 def do_kontroli(

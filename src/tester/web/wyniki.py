@@ -236,10 +236,12 @@ class _Moze:
 
 _LICZBA = (int, float)
 _ALBO_NIC = (int, float, type(None))
+_CZESC = ("czesc_t", "czesc", "limitem")  # only in strategies that manage the open position
 _TRANSAKCJA = {
     "para": str, "kier": int, "sygnal_t": int, "wejscie_t": int, "wejscie": _LICZBA, "sl": _LICZBA, "tp1": _ALBO_NIC, "tp2": _ALBO_NIC,
     "wyjscie1_t": int, "wyjscie_t": int, "wyjscie": _LICZBA, "powod": str, "r": _LICZBA, "koszt_spread": _LICZBA, "koszt_poslizg": _LICZBA,
     "koszt_swap": _LICZBA, "wariant": int,
+    "czesc_t": _Moze(int), "czesc": _Moze(_ALBO_NIC), "limitem": _Moze(int),
     "warunki": [{"rola": str, "klocek": str, "interwal": str, "znane": int, "punkty": [list]}],
 }  # fmt: skip
 _STRATEGIA = {
@@ -253,6 +255,7 @@ _STRATEGIA = {
     "transakcje": [_TRANSAKCJA],
     "obsuniecie_mozliwe": _Moze({"mediana": _ALBO_NIC, "p95": _ALBO_NIC}),
     "pozniej": _Moze([{"minuty": int, "n": int, "srednia": _ALBO_NIC}]),
+    "zmiennosc": _Moze([{"grupa": str, "n": int, "srednia": _ALBO_NIC, "od": _ALBO_NIC, "do": _ALBO_NIC}]),
     "ustawienia": _Moze({"ile": int, "bez_transakcji": int, "nad_zerem": int, "mediana": _ALBO_NIC, "nauka": _ALBO_NIC, "test": _ALBO_NIC}),
     "serie": _Moze({"straty": int, "naraz": _Moze(int), "na_miesiac": _LICZBA, "bez_szczytu_dni": _ALBO_NIC}),
     "odpornosc": _Moze({"polowy": _Moze([{"n": int, "srednia": _ALBO_NIC}]), "bez_roku": _Moze({"srednia": _ALBO_NIC})}),
@@ -287,6 +290,19 @@ def _brakuje(x: object, wzor: object, gdzie: str = "") -> str | None:
 
 
 _BRAK = object()
+ROK_2100 = 4102444800
+NAJDLUZEJ = 366 * 86400  # far more than any strategy may hold a position
+
+
+def _czasy_pasuja(t: dict, od: int, do: int) -> bool:
+    """Tables of days are as long as the times say, so one absurd time would take all the memory."""
+    a, b = t["wejscie_t"], t["wyjscie_t"]
+    po_drodze = (t["wyjscie1_t"], t.get("czesc_t", 0))  # 0: did not happen
+    return (
+        od <= a < do
+        and 0 <= t["sygnal_t"] <= a <= b <= a + NAJDLUZEJ
+        and all(x == 0 or a <= x <= b for x in po_drodze)
+    )
 
 
 def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
@@ -303,16 +319,33 @@ def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
     assert isinstance(w, dict)
     if not w["strategie"] or not w["okna"] or not all(len(o) == 2 for o in w["okna"]):
         raise ZlyWynik(f"{nie} Nie ma w nim żadnej strategii albo okna testu.")
+    granice = [x for o in w["okna"] for x in o]
+    if (
+        not all(type(x) is int and 0 <= x <= ROK_2100 for x in granice)
+        or granice != sorted(granice)
+        or any(a == b for a, b in w["okna"])
+    ):
+        raise ZlyWynik(f"{nie} Okna testu mają złe daty.")
     for s in w["strategie"]:
         if len(s["transakcje"]) != s["n"]:
             raise ZlyWynik(f"{nie} Lista transakcji strategii „{s['nazwa']}” jest ucięta.")
+        # The screens take the columns from the first trade, and the chart needs them to follow the stop.
+        kolumny = {tuple(k in t for k in _CZESC) for t in s["transakcje"]}
+        if len(kolumny) > 1 or (
+            any(v["definicja"].get("zarzadzanie") for v in s["warianty"]) and kolumny - {(True,) * 3}
+        ):
+            raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” nie w każdej transakcji podaje zamknięte części.")
         for t in s["transakcje"]:
             if (
                 t["para"] not in SPREADY
                 or t["powod"] not in POWODY
+                or not _czasy_pasuja(t, granice[0], granice[-1])
                 or not any(x["rola"] == "sygnal" for x in t["warunki"])
             ):
                 raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” ma transakcję, której ten program nie zna.")
+        warianty = {s["koncowy"], *(x["wariant"] for x in (*s["okna"], *s["transakcje"]))}
+        if not warianty <= set(range(len(s["warianty"]))):
+            raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” mówi o wariancie, którego w nim nie ma.")
         try:
             strategia.wczytaj(s["definicja"])
         except ValueError as e:

@@ -28,13 +28,16 @@ async function kolory(strona) {
 }
 
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
-  const { adres } = serwer;
+  const { adres, api } = serwer;
   const strona = await nowaStrona(przegladarka);
   const wynik = wspolny.wynik || await policz(serwer, '5.4-przeciecie-srednich');
+  const wzor = (await api('strategie')).find((s) => s.id === '5.4-przeciecie-srednich').definicja;
+  const zarzadzanie = { czesc: { po: 1, procent: 50 }, na_zero: { po: 1, zapas: 1 }, kroczacy: { typ: 'r', razy: 1.5 } };
+  const pozycja = await api('strategie', { id: null, definicja: { ...wzor, nazwa: 'Cała pozycja pod opieką', zarzadzanie, warianty: [{ zarzadzanie: null }, { zarzadzanie: { kroczacy: { typ: 'swing' } } }] } });
   let szukanie = wspolny.szukanie;
   if (automat.ATRAPY) { (await automat.podstaw(strona)).wyniki.gotowy = automat.zrobWynik({ id: 'gotowy' }); szukanie = '/automat/gotowy'; }
   const ekrany = [
-    ['strategie', '#/strategie/5.4-przeciecie-srednich', '#nazwa'], ['test', '#/test', '#start'], ['wynik', `#${wynik}`, '.wirtualna tbody td button'],
+    ['strategie', '#/strategie/5.4-przeciecie-srednich', '#nazwa'], ['pozycja', `#/strategie/${pozycja.id}`, '#war-1-0-kroczacy'], ['test', '#/test', '#start'], ['wynik', `#${wynik}`, '.wirtualna tbody td button'],
     ['wyniki', '#/wynik', '#lista-wynikow'], ['porownanie', '#/porownanie', 'input[id^="por-2"]'], ['dane', '#/dane', '#dane-probne'],
     ['automat', '#/automat', '#podglad-szukania strong'], ...(szukanie ? [['automat-wynik', `#${szukanie}`, '#tabela-konfiguracji [data-poz]']] : []),
   ];
@@ -49,14 +52,14 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
         await strona.locator('#tabela-porownania').waitFor();
       }
       await strona.waitForTimeout(300);
-      await zrzut(strona, `${nazwa}-${widok}`, nazwa === 'wynik' || nazwa === 'porownanie' || nazwa.startsWith('automat'));
+      await zrzut(strona, `${nazwa}-${widok}`, ['wynik', 'porownanie', 'pozycja'].includes(nazwa) || nazwa.startsWith('automat'));
       const [s, k] = await strona.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
       warunek(s <= k, `brak poziomego przewijania strony: ${nazwa}, ${widok} (${s} z ${k})`);
       if (nazwa === 'porownanie' && width >= 1024) {
         const [ts, tk] = await strona.locator('#tabela-porownania').evaluate((t) => [t.parentElement.scrollWidth, t.parentElement.clientWidth]);
         warunek(ts <= tk, `wszystkie główne kolumny Porównania widać bez przewijania: ${widok} (${ts} z ${tk})`);
       }
-      if (nazwa === 'strategie' && width > 900) {
+      if (['strategie', 'pozycja'].includes(nazwa) && width > 900) {
         const [p, okno] = await strona.evaluate(() => [document.querySelector('.opis-calosci').offsetHeight, window.innerHeight]);
         warunek(p < okno / 3, `panel pod edytorem zajmuje mniej niż jedną trzecią okna: ${widok} (${p} z ${okno})`);
         warunek(await strona.locator('#zapisz').isVisible(), `„Zapisz” jest widoczne bez przewijania: ${widok}`);

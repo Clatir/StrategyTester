@@ -446,4 +446,9 @@ Wybór strategii 7.x opiera się na pracach i publicznych testach, z których cz
 - Kalibracja puszcza przez całą metodę siedem prostych strategii na sztucznych cenach. Nie ma wśród nich potwierdzeń ani strategii z przewagą zależną od godziny. Dodana przewaga to 15-dniowe trendy o sile 0,5 dziennej zmienności. Trendy o sile 0,35 metoda znajdowała w ok. 60% zestawów, więc „Brak przewagi” nie wyklucza przewagi małej.
 
 ## Aneksy
-Brak.
+**Aneks 1 (29.12.2026, wersja 1.4.0): silnik zna zarządzanie pozycją.** Reguły badania, strategie, okna, koszty i statystyka zostają bez zmian. Żadna strategia z badania nie ma zarządzania.
+- Dowód, że bez zarządzania nic się nie zmieniło: silnik 1.3.0 i 1.4.0 dostały te same 1500 losowych światów (`swiat` z `tests/test_drugi_silnik.py`, oba tryby konfliktu, 82 898 transakcji) i dały wszystkie kolumny wyniku takie same co do bitu. Skróty dwóch części: `95c94359247cd7bef91fd156` i `4c406e24afa119aead98ad76`.
+- Dlatego kalibracji nie powtarzamy: liczy strategie bez zarządzania, więc dałaby te same liczby (T95).
+- Kod ma inny odcisk. Test powtórzony w 1.4.0 jest nową próbą, a rundy 1–3 odtwarza się na ich własnych commitach.
+- Obok werdyktu, bez wpływu na niego, doszły dwie liczby: wejście minutę później i średni R w spokojne, zwykłe i nerwowe dni (T98).
+- Strategii z zarządzaniem to badanie nie oceniało. Są do własnych testów, z tym samym licznikiem prób i werdyktem.

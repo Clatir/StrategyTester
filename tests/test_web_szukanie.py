@@ -24,6 +24,7 @@ from tester.przebieg import Przerwane
 from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import Sejf, sejf_programu, skrot_definicji
 from tester.strategia import wczytaj
+from tester.szukanie import zakresy
 from tester.szukanie.umowa import Konfiguracja, Os, Przesiew
 from tester.web import start, strategie, szukania, testy, wyniki
 from tester.web.praca import Praca
@@ -168,7 +169,7 @@ def szukanie(tmp_path, monkeypatch):
         for i, n in (("wszystko", "Po trochu wszystkiego"), ("ustawienia", "Dostrój"), ("pora", "Pora"))
     }
     atrapy = {
-        "zakresy": SimpleNamespace(SZABLONY=szablony, osie=_osie, reczne=lambda d, s, *, dostepne: x.reczne),
+        "zakresy": SimpleNamespace(SZABLONY=szablony, osie=_osie, reczne=lambda d, s, *, dostepne: x.reczne, wlasne=zakresy.wlasne),
         "siatka": SimpleNamespace(uloz=_uloz, ile_mozliwych=lambda osie, *, pary: 41 * pary),
         "prowadz": SimpleNamespace(przesiej=x.przesiej),
         "wybor": SimpleNamespace(
@@ -276,6 +277,7 @@ def test_podglad_mowi_wszystko_i_niczego_nie_wpisuje(k, szukanie):
         "grupa": "wyjscia",
         "wartosci": ["TP 2 R", "TP 3 R"],
         "domyslnie": True,
+        "pole": None,
     }
     granica = czas.z_ny("2015-01-01 00:00")
     # Positions may be held for 20 days, so the break between the two parts is longer than a week.
@@ -425,6 +427,104 @@ def test_wlasny_szablon_pamieta_wartosci_slowami(k, szukanie):
     assert [s for s in k.get("/api/szukanie").json()["szablony"] if s["wlasny"]] == []
 
 
+def test_wlasne_wartosci_w_zleceniu_i_w_szablonie(k, szukanie):
+    a, b, os_ = dodaj_strategie(k), dodaj_strategie(k, DRUGA), "sygnal.ustawienia.wolna"
+    z = {"strategie": [a], "szablon": "ustawienia", "pary": ["EURUSD"], "wlasne": {os_: [25, 60, 33]}}
+
+    def plan(**x):
+        o = k.post("/api/szukanie/podglad", json={**z, **x})
+        assert o.status_code == 200, o.text
+        return o.json()["konfiguracji"]
+
+    assert plan() == 1 + 2 + 2, "25 jest też na liście programu"
+    assert plan(osie={os_: [0]}) == 1 + 1 + 3 and plan(osie={}) == 1 + 3
+    w = zamow(k, **{x: v for x, v in z.items() if x != "strategie"}, osie={})
+    az_stan(k, w, "gotowe")
+    assert [x.definicja["sygnal"]["ustawienia"]["wolna"] for x in szukanie.wolania[-1].plan] == [
+        20,
+        25,
+        60,
+        33,
+    ]
+    zapisane = k.get(f"/api/szukanie/{w}").json()["zlecenie"]
+    assert (zapisane["osie"], zapisane["wlasne"]) == ({}, z["wlasne"]) and plan(**zapisane) == 4
+
+    for zle, czego, pole in (
+        ({os_: [1.5]}, "co 1", f"wlasne.{os_}"), ({os_: ["9"]}, "co 1", f"wlasne.{os_}"), ({os_: 5}, "zapis", "wlasne"), ([], "zapis", "wlasne"),
+        ({"tp": [3]}, "nie zmienia", "wlasne"), ({os_: list(range(2, 200))}, "najwyżej 100", "wlasne"),
+    ):  # fmt: skip
+        o = k.post("/api/szukanie/podglad", json={**z, "wlasne": zle})
+        assert o.status_code == 422 and czego in o.json()["blad"] and o.json()["pole"] == pole, o.text
+    assert k.post("/api/szukanie/podglad", json={**z, "wlasne": {}, "osie": {}}).status_code == 422
+
+    id_ = k.post("/api/szukanie/szablony", json={"nazwa": "Moje liczby", "zlecenie": z}).json()["id"]
+    s = k.get("/api/szukanie").json()["szablony"][-1]
+    assert s["zlecenie"]["wlasne"] == z["wlasne"] and "własne wartości" in s["opis"]
+    # Two strategies at once: the numbers go where there is such an axis, and never stop the order.
+    z = {"strategie": [a, b], "szablon": id_, "wlasne": {**z["wlasne"], "tp": [3]}}
+    assert plan() == 2 * (1 + 2 + 2), "25 jest na obu listach programu"
+
+
+def test_wlasne_liczby_widac_zawsze_gdy_sa_liczone(k, szukanie):
+    """Nothing chosen from the list of an axis, only the user's own numbers: from the screen, the template and again."""
+    a, b, os_ = dodaj_strategie(k), dodaj_strategie(k, DRUGA), "sygnal.ustawienia.wolna"
+
+    def podglad(**x):
+        o = k.post("/api/szukanie/podglad", json={"pary": ["EURUSD"], **x})
+        assert o.status_code == 200, o.text
+        w = o.json()
+        return {o["klucz"]: o["wartosci"] for o in w["osie"]}, w["konfiguracji"], w["ostrzezenia"]
+
+    def zapisz(nazwa, **x):
+        return k.post("/api/szukanie/szablony", json={"nazwa": nazwa, "zlecenie": x}).json()["id"]
+
+    moje = {"tp": [1.25, 1.75]}
+    ekran = {"strategie": [a], "szablon": "wszystko", "osie": {"trzymanie": [0]}, "wlasne": moje}
+    assert podglad(**ekran)[1] == 1 + 1 + 2
+    z = {"strategie": [a], "szablon": zapisz("Moje TP", **ekran)}
+    assert podglad(**z, wlasne=moje) == ({"tp": [], "trzymanie": ["20 dni"]}, 1 + 1 + 2, [])
+    assert podglad(**z)[:2] == ({"tp": [], "trzymanie": ["20 dni"]}, 1 + 1), (
+        "puste na chwilę pole nie znika spod palców"
+    )
+    zlecenia = []
+    for x in (ekran, {**z, "wlasne": moje}):
+        id_ = zamow(k, id=a, **{pole: v for pole, v in x.items() if pole != "strategie"})
+        az_stan(k, id_, "gotowe")
+        zlecenia.append(k.get(f"/api/szukanie/{id_}").json()["zlecenie"])
+    assert zlecenia[0] == zlecenia[1], "z szablonu powstaje to samo zlecenie co z ekranu"
+
+    same = {"strategie": [a], "szablon": zapisz("Tylko TP", **{**ekran, "osie": {}})}
+    assert podglad(**same, wlasne=moje)[:2] == ({"tp": []}, 1 + 2)
+    bez = {"strategie": [a], "szablon": zapisz("Bez TP", **{**ekran, "wlasne": {}})}
+    assert podglad(**bez, wlasne=moje)[:2] == ({"tp": [], "trzymanie": ["20 dni"]}, 1 + 1 + 2)
+    # The value kept in words, 15, is not on the list of the other strategy, but 60 fits there.
+    liczby = {"szablon": "ustawienia", "osie": {os_: [0]}, "wlasne": {os_: [60]}}
+    z = {"szablon": zapisz("Wolna", strategie=[a], **liczby), "wlasne": {os_: [60]}}
+    assert podglad(strategie=[a], **z)[:2] == ({os_: ["15"]}, 1 + 1 + 1)
+    assert podglad(strategie=[b], **z)[:2] == ({os_: []}, 1 + 1)
+
+    # There are no fields for many strategies at once, so a sentence says what the template adds.
+    osie, ile, uwagi = podglad(strategie=[a, b], szablon=same["szablon"], wlasne=moje)
+    assert (osie, ile) == ({}, 2 * (1 + 2)) and uwagi == [
+        "Własne liczby z szablonu, użyte tam, gdzie pasują: Take profit 1,25 × ryzyko, 1,75 × ryzyko."
+    ]
+    assert podglad(strategie=[a, b], szablon="wszystko")[2] == []
+
+
+def test_blad_wartosci_mowi_tez_co_jest_do_wyboru(k, szukanie):
+    """Without the axes the screen could not draw the field with the wrong number."""
+    z = {"strategie": [dodaj_strategie(k)], "szablon": "wszystko", "pary": ["EURUSD"]}
+    osie = k.post("/api/szukanie/podglad", json=z).json()["osie"]
+    for zle, pole in (
+        ({"wlasne": {"tp": [1.07]}}, "wlasne.tp"),
+        ({"wlasne": {"tp": [1.07]}, "osie": {"trzymanie": [0]}}, "wlasne.tp"),
+        ({"osie": {}}, "osie"),
+        ({"osie": {}, "wlasne": {"tp": []}}, "osie"),
+    ):
+        o = k.post("/api/szukanie/podglad", json={**z, **zle})
+        assert (o.status_code, o.json()["pole"], o.json()["osie"]) == (422, pole, osie) and o.json()["blad"]
+
+
 def test_uszkodzone_szablony_nie_sa_nadpisane(k, szukanie):
     plik = sciezki.wyniki() / "szukania" / "szablony.json"
     for tresc, czego in (("{", "uszkodzony"), ('{"format": 2, "szablony": []}', "nowsza wersja programu")):
@@ -535,8 +635,10 @@ def test_usunac_mozna_tylko_nierozpoczete_a_reszte_ukryc(k, szukanie):
     o = k.delete(f"/api/szukanie/{a}")
     assert o.status_code == 422 and "ukryć" in o.json()["blad"] and folder(a).exists()
     assert k.post(f"/api/szukanie/{a}/ukryj").json() == {"ok": True}
-    assert k.get("/api/szukanie").json()["pozycje"] == [] and k.get(f"/api/szukanie/{a}").status_code == 200
+    assert [x["ukryty"] for x in k.get("/api/szukanie").json()["pozycje"]] == [True]
+    assert k.get(f"/api/szukanie/{a}").status_code == 200
     k.post(f"/api/szukanie/{a}/ukryj", json={"ukryty": False})
+    assert [x["ukryty"] for x in k.get("/api/szukanie").json()["pozycje"]] == [False]
     assert pozycja(k, a)["stan"] == "wstrzymane" and k.get("/api/stan").json()["proby"] == 4
     for adres in ("x", "..%2F..%2Fx", "20200101-000000-abcd"):
         assert k.get(f"/api/szukanie/{adres}").status_code == 404

@@ -18,7 +18,6 @@ import logging
 import re
 import secrets
 import shutil
-import statistics
 import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -43,8 +42,8 @@ from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..szukanie.umowa import MAKS, TRANSZA, WERSJA_SZUKANIA, Konfiguracja, Lata, Os, podziel_lata
 from ..wersja import skrot_zasad
+from . import czas_testu, strategie, testy, wyniki
 from . import dane as ekran_danych
-from . import strategie, testy, wyniki
 from .bledy import po_ludzku
 from .praca import Praca, Zajete
 
@@ -57,6 +56,7 @@ MAKS_FINALISTOW = 5
 KOLEJKA = ("trwa", "czeka")
 # After a pause made by hand the next search waits so long, or a test could never get its turn.
 ODDECH_S = 60.0
+MAKS_WLASNYCH = 100
 CO_ILE_S = 0.5
 ZAPIS_CO_S = 5.0  # progress goes to the disk no more often than this
 # Seconds of one core, until this computer has a finished search of its own to compare with.
@@ -68,6 +68,14 @@ ROK = 365.25 * 86400
 
 class ZleSzukanie(BladUzytkownika):
     pass
+
+
+class ZleWartosci(ZleSzukanie):
+    """Says also what there is to choose from: without it the screen could not draw the field that is wrong."""
+
+    def __init__(self, tekst: str, pole: str | None, osie: list[dict]) -> None:
+        super().__init__(tekst, pole)
+        self.osie = osie
 
 
 class NieMaSzukania(wyniki.NieMaWyniku):
@@ -158,7 +166,12 @@ def szablony() -> tuple[list[dict], list[dict]]:
     for s in wlasne:
         z = s["zlecenie"]
         co = gotowe[z["szablon"]].nazwa if z["szablon"] in gotowe else "z innej wersji programu"
-        opis = f"Twój szablon: {co}{', wybrane wartości' if s['wartosci'] else ''}."
+        moje = [
+            t
+            for t, jest in (("wybrane wartości", s["wartosci"]), ("własne wartości", z.get("wlasne")))
+            if jest
+        ]
+        opis = f"Twój szablon: {', '.join((co, *moje))}."
         w.append({"id": s["id"], "nazwa": s["nazwa"], "opis": opis, "wlasny": True, "zlecenie": z})
     return w, []
 
@@ -234,7 +247,7 @@ class Zlozone:
 def domyslne(probny: bool) -> dict:
     m, k = testy.zakres_mozliwy(probny), Koszty()
     return {
-        "strategie": WSZYSTKIE, "szablon": next(iter(_gotowe_szablony())), "osie": None,
+        "strategie": WSZYSTKIE, "szablon": next(iter(_gotowe_szablony())), "osie": None, "wlasne": {},
         "limit": {"konfiguracje": PROGI[-1], "minuty": None}, "pary": None, "pary_osobno": False,
         "od": m["od"], "do": m["do"], "koszty": _zapis_kosztow(k), "ziarno": 0, "finalistow": 3,
     }  # fmt: skip
@@ -244,8 +257,9 @@ def _zapis_kosztow(k: Koszty) -> dict:
     return {"spread": dict(k.spread), "poslizg": k.poslizg, "swap": k.swap}
 
 
-def _uzupelnij(z: dict, probny: bool) -> tuple[dict, str, dict[str, list[str]] | None]:
-    """The whole order, the program's own template behind it, and the values the user's template keeps.
+def _uzupelnij(z: dict, probny: bool) -> tuple[dict, str, dict[str, list[str]] | None, set[str]]:
+    """The whole order, the program's own template behind it, the values the user's template keeps, and the
+    axes with the user's own numbers.
 
     The rest of the user's template is for the screen to fill in: what counts is what the user sees there.
     """
@@ -254,12 +268,18 @@ def _uzupelnij(z: dict, probny: bool) -> tuple[dict, str, dict[str, list[str]] |
     if not isinstance(podane["limit"], dict):
         raise ZleSzukanie("Liczba konfiguracji: zły zapis.", "limit.konfiguracje")
     podane["limit"] = {**zwykle["limit"], **podane["limit"]}
-    gotowy, wartosci = podane["szablon"], None
+    if not isinstance(podane["wlasne"], dict) or not all(
+        isinstance(v, list) for v in podane["wlasne"].values()
+    ):
+        raise ZleSzukanie("Własne wartości: zły zapis.", "wlasne")
+    gotowy, wartosci, moje = podane["szablon"], None, set(podane["wlasne"])
     if s := next((x for x in _wlasne_albo_nic() if x["id"] == gotowy), None):
         gotowy, wartosci = s["zlecenie"]["szablon"], s["wartosci"]
+        # Its axes stay on the screen also while the user has the field empty.
+        moje |= set(s["zlecenie"].get("wlasne", ()))
     if not isinstance(gotowy, str) or gotowy not in _gotowe_szablony():
         raise ZleSzukanie("Nie ma takiego szablonu. Wybierz inny.", "szablon")
-    return podane, gotowy, wartosci
+    return podane, gotowy, wartosci, moje
 
 
 def _wlasne_albo_nic() -> list[dict]:
@@ -338,14 +358,19 @@ def _osie(definicja: str, szablon: str, dostepne: frozenset[str]) -> tuple[tuple
     return tuple(zakresy.osie(d, s, dostepne=dostepne)), tuple(zakresy.reczne(d, s, dostepne=dostepne))
 
 
-def _z_szablonu(osie: tuple[Os, ...], wartosci: dict[str, list[str]] | None) -> tuple[Os, ...]:
-    """Kept in words: under the same number another strategy has another value."""
+def _z_szablonu(
+    osie: tuple[Os, ...], wartosci: dict[str, list[str]] | None, moje: set[str]
+) -> tuple[Os, ...]:
+    """Kept in words: under the same number another strategy has another value.
+
+    An axis from `moje` stays also with nothing from the list, or numbers would count that nobody can see."""
     if wartosci is None:
         return osie
-    return _niepuste(
+    w = (
         replace(o, wartosci=tuple(x for x in o.wartosci if x["opis"] in wartosci.get(o.klucz, ())))
         for o in osie
     )
+    return tuple(o for o in w if o.wartosci or o.klucz in moje)
 
 
 def _niepuste(osie: Iterable[Os]) -> tuple[Os, ...]:
@@ -357,11 +382,7 @@ def _wybrane(
 ) -> tuple[tuple[Os, ...], ...]:
     """`wybor`: per axis the numbers of values on the list that the preview has given."""
     if wybor is None:
-        if not any(domyslne):
-            raise ZleSzukanie(
-                "Ten szablon nie ma czego zmieniać w wybranych strategiach. Wybierz inny.", "szablon"
-            )
-        return domyslne
+        return tuple(_niepuste(o) for o in domyslne)
     ile = {o.klucz: len(o.wartosci) for o in osie[0]}
     if len(osie) > 1:
         raise ZleSzukanie("Wartości wybiera się tylko wtedy, gdy przeszukujesz jedną strategię.", "osie")
@@ -370,13 +391,66 @@ def _wybrane(
         for k, v in wybor.items()
     ):
         raise ZleSzukanie("Lista wartości jest już inna. Odśwież stronę i wybierz jeszcze raz.", "osie")
-    w = _niepuste(
+    w = (
         replace(o, wartosci=tuple(x for i, x in enumerate(o.wartosci) if i in wybor.get(o.klucz, ())))
         for o in osie[0]
     )
-    if not w:
-        raise ZleSzukanie("Wybierz co najmniej jedną wartość do sprawdzenia.", "osie")
-    return (w,)
+    return (_niepuste(w),)
+
+
+def _z_wlasnymi(
+    definicje: Sequence[dict], osie: Sequence[tuple[Os, ...]], wybrane: Sequence[tuple[Os, ...]], podane: dict[str, list]
+) -> tuple[tuple[Os, ...], ...]:  # fmt: skip
+    """Adds the numbers typed by the user to the chosen values. With many strategies, which happens only from
+    the user's own template, they go where there is such an axis and where they fit."""
+    from ..szukanie import zakresy
+
+    if any(len(v) > MAKS_WLASNYCH for v in podane.values()):
+        raise ZleSzukanie(f"Na jednej liście może być najwyżej {MAKS_WLASNYCH} własnych wartości.", "wlasne")
+    jedna = len(definicje) == 1
+    if jedna and (obce := set(podane) - {o.klucz for o in osie[0]}):
+        raise ZleSzukanie(
+            f"Ten szablon nie zmienia już: {', '.join(sorted(obce))}. Wpisz wartości jeszcze raz.", "wlasne"
+        )
+    w = []
+    for d, pelne, jego in zip(definicje, osie, wybrane, strict=True):
+        sa = {o.klucz: o for o in jego}
+        for o in pelne:
+            if not podane.get(o.klucz):
+                continue
+            try:
+                nowe = zakresy.wlasne(d, o, podane[o.klucz])
+            except BladUzytkownika:
+                if jedna:
+                    raise
+                continue
+            byly = sa[o.klucz].wartosci if o.klucz in sa else ()
+            znane = [x["zmiany"] for x in byly]
+            sa[o.klucz] = replace(
+                o, wartosci=(*byly, *(x for x in nowe.wartosci if x["zmiany"] not in znane))
+            )
+        w.append(tuple(sa[o.klucz] for o in pelne if o.klucz in sa))
+    return tuple(w)
+
+
+def _na_ekran(osie: Sequence[tuple[Os, ...]], reczne: Sequence[str]) -> list[dict]:
+    """What the user may choose from; with many strategies nothing."""
+    return [
+        {"klucz": o.klucz, "nazwa": o.nazwa, "grupa": o.grupa, "wartosci": [w["opis"] for w in o.wartosci],
+         "domyslnie": o.klucz not in reczne, "pole": o.pole}
+        for o in osie[0]
+    ] if len(osie) == 1 else []  # fmt: skip
+
+
+def _liczby_z_szablonu(osie: Sequence[tuple[Os, ...]]) -> list[str]:
+    """With many strategies there are no fields to show the user's own numbers in, so a sentence names them."""
+    moje: dict[str, dict[str, None]] = {}
+    for o in (o for oo in osie for o in oo):
+        if liczby := [x["opis"] for x in o.wartosci if "liczba" in x]:
+            # The rest of the name is about the block, and every strategy may have another one there.
+            moje.setdefault(o.nazwa.split(" ▸ ")[-1], {}).update(dict.fromkeys(liczby))
+    opisy = "; ".join(f"{nazwa} {_wymien(list(liczby))}" for nazwa, liczby in moje.items())
+    return [f"Własne liczby z szablonu, użyte tam, gdzie pasują: {opisy}."] if moje else []
 
 
 def _przerwa(definicje: Sequence[dict], osie: Sequence[tuple[Os, ...]], u) -> int:  # type: ignore[no-untyped-def]
@@ -404,7 +478,7 @@ def zloz(z: object, *, probny: bool) -> Zlozone:
 
     if not isinstance(z, dict):
         raise ZleSzukanie("Zlecenie: zły zapis.")
-    podane, szablon, slowa = _uzupelnij(z, probny)
+    podane, szablon, slowa, moje = _uzupelnij(z, probny)
     limit = podane["limit"]
     ile = _calkowita(limit["konfiguracje"], "Liczba konfiguracji", "limit.konfiguracje", 1, MAKS)
     if limit["minuty"] is not None:
@@ -420,17 +494,26 @@ def zloz(z: object, *, probny: bool) -> Zlozone:
     pary, osobno, jedna = u.zakres.pary, bool(podane["pary_osobno"]), len(podstawy) == 1
     obie = [_osie(json.dumps(d), szablon, dostepne) for d in definicje]
     zwykle, pelne = tuple(o for o, _ in obie), tuple((*o, *r) for o, r in obie)
-    osie = tuple(_z_szablonu(o, slowa) for o in pelne)
-    wybrane = _wybrane(osie, zwykle if slowa is None else osie, podane["osie"])
+    osie = tuple(_z_szablonu(o, slowa, moje) for o in pelne)
+    reczne = tuple(o.klucz for o in obie[0][1]) if jedna and slowa is None else ()
+    z_listy = _wybrane(osie, zwykle if slowa is None else osie, podane["osie"])
+    try:
+        wybrane = _z_wlasnymi(definicje, pelne, z_listy, podane["wlasne"])
+        if not any(wybrane):
+            if podane["osie"] is not None:
+                raise ZleSzukanie("Wybierz co najmniej jedną wartość do sprawdzenia.", "osie")
+            raise ZleSzukanie(
+                "Ten szablon nie ma czego zmieniać w wybranych strategiach. Wybierz inny.", "szablon"
+            )
+    except BladUzytkownika as e:
+        raise ZleWartosci(str(e), e.pole, _na_ekran(osie, reczne)) from e
     lata = podziel_lata(u.zakres.od, u.zakres.do, _przerwa(definicje, wybrane, u))
     numery: dict[str, list[int]] | None = None
-    reczne: tuple[str, ...] = ()
     if jedna:  # without the user's template the same values can still be named by their numbers
-        reczne = tuple(o.klucz for o in obie[0][1]) if slowa is None else ()
-        slowa = None if wybrane == zwykle else {o.klucz: [x["opis"] for x in o.wartosci] for o in wybrane[0]}
+        slowa = None if z_listy == zwykle else {o.klucz: [x["opis"] for x in o.wartosci] for o in z_listy[0]}
         pelna = {o.klucz: o.wartosci for o in pelne[0]}
         if slowa is not None:
-            numery = {o.klucz: [pelna[o.klucz].index(w) for w in o.wartosci] for o in wybrane[0]}
+            numery = {o.klucz: [pelna[o.klucz].index(w) for w in o.wartosci] for o in z_listy[0]}
     ulozone = siatka.uloz(definicje, wybrane, pary, pary_osobno=osobno, limit=ile, ziarno=ziarno)
     mozliwych = siatka.ile_mozliwych(wybrane, pary=1 + len(pary) if osobno and len(pary) > 1 else 1)
     return Zlozone(
@@ -443,7 +526,10 @@ def zloz(z: object, *, probny: bool) -> Zlozone:
         reczne=reczne, wartosci=slowa,
         # The product of the axes also counts what is not valid. A plan below the limit has all there is.
         plan=ulozone, mozliwych=mozliwych if len(ulozone) == ile else len(ulozone), lata=lata,
-        ostrzezenia=_ostrzezenia(podstawy, bez_danych, zwykle, dostepne, pary, lata, probny),
+        ostrzezenia=(
+            *_ostrzezenia(podstawy, bez_danych, zwykle, dostepne, pary, lata, probny),
+            *([] if jedna else _liczby_z_szablonu(wybrane)),
+        ),
     )  # fmt: skip
 
 
@@ -590,6 +676,7 @@ class Kolejka:
             "id": id_, "nazwa": z["nazwa"], "stan": stan, "etap": s["etap"], "policzone": s["policzone"],
             "wszystkich": z["wszystkich"], "zostalo_s": self.praca.stan().get("zostalo_s") if trwa else None,
             "komunikat": s["komunikat"], "naglowek": s["naglowek"], "kiedy": int(z["kiedy"]),
+            "ukryty": _plik(id_, "ukryte").exists(),
         }  # fmt: skip
 
     def pozycja(self, id_: str) -> dict:
@@ -618,7 +705,7 @@ class Kolejka:
         return {
             "szablony": moje_szablony, "domyslne": domyslne(self.probny),
             "limity": {"konfiguracje": list(PROGI), "maks": MAKS},
-            "pozycje": [self._pozycja(i, z) for i, z in lista if not _plik(i, "ukryte").exists()],
+            "pozycje": [self._pozycja(i, z) for i, z in lista],
             "nieczytelne": zle + zle_szablony,
         }  # fmt: skip
 
@@ -631,11 +718,7 @@ class Kolejka:
             "sekund": round(sum(_szacunek(x, self._procesy())) * self._poprawka()),
             "lata": {"przesiew": list(x.lata.przesiew), "sprawdzian": list(x.lata.sprawdzian)},
             "ostrzezenia": list(x.ostrzezenia),
-            "osie": [
-                {"klucz": o.klucz, "nazwa": o.nazwa, "grupa": o.grupa, "wartosci": [w["opis"] for w in o.wartosci],
-                 "domyslnie": o.klucz not in x.reczne}
-                for o in x.osie[0]
-            ] if len(x.osie) == 1 else [],
+            "osie": _na_ekran(x.osie, x.reczne),
         }  # fmt: skip
 
     def _procesy(self) -> int:
@@ -651,7 +734,7 @@ class Kolejka:
             and s["policzone"] == z["wszystkich"]
             and z["szacunek"]
         ]
-        return min(10.0, max(0.1, statistics.median(w[-5:]))) if w else 1.0
+        return czas_testu.poprawka(w) or 1.0
 
     def dodaj(self, z: object) -> str:
         x = zloz(z, probny=self.probny)

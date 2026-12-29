@@ -1,5 +1,16 @@
 # Zmiany
 
+## 1.4.0 (2026-12-29)
+- **Zarządzanie pozycją** w strategii i w wariancie: SL na cenę wejścia po wybranym zysku, zamknięcie części pozycji, SL podążający za ceną albo za kolejnymi swingami. Przesunięty SL działa od następnej minuty, bo kolejności ruchów w środku minuty nikt nie zna. Losowe wejścia mają to samo zarządzanie, więc porównanie zostaje uczciwe.
+- Lista transakcji i wykres pokazują zamkniętą część i każde przesunięcie SL.
+- **Symulator konta** przy wyniku: jak często ta strategia doszłaby do celu, zanim złamie limit straty dziennej albo całkowitej. Obok zawsze stoi to samo dla gry bez żadnej przewagi. Do wyboru są cztery zestawy zasad albo własne.
+- **Automat** sprawdza też zarządzanie pozycją, a przy jednej strategii możesz wpisać własne wartości ustawień.
+- **Ekran „Test” podaje przed startem, ile potrwa test.** Po dłuższych testach program poprawia ten szacunek do szybkości Twojego komputera.
+- „Skąd pochodzi wynik” podaje też, co byłoby przy wejściu minutę później oraz w spokojne, zwykłe i nerwowe dni.
+- W Automacie ukryte przeszukiwania da się pokazać i przywrócić.
+- Równe granice SL albo TP opis nazywa wprost: „dokładnie 50 pipsów”.
+- Wyniki strategii bez zarządzania są takie same jak w 1.3.0. Kod jest inny, więc powtórzony test to nowa próba, a przed otwarciem sejfu trzeba go powtórzyć.
+
 ## 1.3.0 (2026-12-29)
 - **Automat**, nowy ekran: program sam układa konfiguracje strategii, sprawdza je wszystkie na wcześniejszych latach, a najlepsze testuje na późniejszych. Dwa kliknięcia wystarczą na jedną strategię albo na wszystkie na całą noc. Przeszukiwania można ustawić w kolejce, wstrzymać i wznowić, także po zamknięciu programu.
 - Każda konfiguracja trafia do licznika prób. Wynik mówi, jak często tak dobra konfiguracja trafia się przez przypadek, i pokazuje też słabe.

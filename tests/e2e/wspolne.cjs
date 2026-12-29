@@ -11,11 +11,13 @@ const argument = (nazwa) => { const i = process.argv.indexOf(nazwa); return i > 
 const ZRZUTY = path.resolve(argument('--zrzuty') || path.join(os.tmpdir(), 'tester-zrzuty'));
 const TEST_MS = 420000; // a loaded machine counts slowly
 const bledy = [];
+let ostatni = 'start'; // where an error of the page came from: it has no place in the test of its own
 const serwery = new Set();
 
 function warunek(prawda, co) {
   if (!prawda) throw new Error(`Niespełniony warunek: ${co}`);
   console.log(`ok  ${co}`);
+  ostatni = co;
 }
 
 const wolnyPort = () => new Promise((tak, nie) => {
@@ -81,13 +83,16 @@ async function nowaStrona(przegladarka, opcje = {}) {
   const strona = await kontekst.newPage();
   let cicho = false;
   // a refusal (4xx) is an answer that the page shows; the browser writes it down as an error all the same
-  strona.on('console', (m) => { if (m.type() === 'error' && !cicho && !/status of 4\d\d/.test(m.text())) bledy.push(`konsola: ${m.text()} (${m.location().url})`); });
+  strona.on('console', (m) => { if (m.type() === 'error' && !cicho && !/status of 4\d\d/.test(m.text())) bledy.push(`konsola: ${m.text()} (${m.location().url}), po „${ostatni}”`); });
   strona.on('pageerror', (e) => { if (!cicho) bledy.push(`błąd strony: ${e.stack}`); });
   strona.on('response', (o) => { if ((o.status() >= 500 || (o.status() === 404 && !o.url().includes('/api/'))) && !cicho) bledy.push(`${o.status()} ${o.url()}`); });
   strona.on('dialog', (d) => { bledy.push(`okno przeglądarki: ${d.message()}`); d.dismiss(); });
   const dokad = strona.goto.bind(strona);
   strona.goto = async (adres) => { await dokad(adres); if (adres.startsWith('http')) await gotowe(strona); };
   strona.cisza = (tak) => { cicho = tak; };
+  // the page asks for the state of the program all the time, and closing cuts such a question short
+  const zamknij = kontekst.close.bind(kontekst);
+  kontekst.close = (...x) => { cicho = true; return zamknij(...x); };
   return strona;
 }
 

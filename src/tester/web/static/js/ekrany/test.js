@@ -1,6 +1,6 @@
 import { pobierz, wyslij } from '../api.js';
 import { el, pole, wybor, wymien, raz, bladPola, wWidoku } from '../dom.js';
-import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strategii, wariantow } from '../format.js';
+import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strategii, wariantow, dlugo } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { panelPostepu, wstawPanel } from '../postep.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
@@ -114,6 +114,8 @@ export async function pokaz(miejsce, [wskazana], ctx) {
     start.textContent = o.juz_liczony ? 'Policz jeszcze raz' : 'Uruchom test';
     wymien(podsumowanie,
       el('p', {}, el('strong', {}, ile)),
+      el('p', { id: 'ile-potrwa' }, `Szacowany czas: ${dlugo(o.sekund)}`.replace(/\.?$/, '.'),
+        o.pierwszy_szacunek ? el('span', { class: 'cichy' }, ' To pierwszy szacunek na tym komputerze i może się mocno różnić. Po pierwszym dłuższym teście będzie dokładniejszy.') : null),
       o.juz_liczony ? el('p', {}, 'Ten sam test ma już wynik. ', el('a', { href: `#/wynik/${o.juz_liczony}/0`, id: 'gotowy-wynik' }, 'Otwórz go')) : null,
       el('p', { class: 'maly cichy' }, `${strategii(o.strategie ?? wybrane().length)}, ${liczba(pary().length)} ${odmien(pary().length, 'para', 'pary', 'par')}. Próby to także wersje kontrolne, na przykład bez jednego z klocków.${dokladnie ? '' : ' Ile dokładnie, zależy od tego, które warianty okażą się najlepsze.'}`));
   }

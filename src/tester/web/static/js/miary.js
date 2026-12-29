@@ -14,6 +14,9 @@ const wDol = (x) => { const d = Math.floor(x * 10 + 1e-9) / 10; return procent(d
 const bezZnaku = (x, m) => `${liczba(x, m)}\u00a0R`;
 const dni = (n) => `${liczba(n)} ${odmien(n, 'dzień', 'dni', 'dni')}`;
 
+/** The entry price with a margin above the slippage: such a trade ends with a small plus, though nothing was won. */
+const plusNaZerze = (s, w) => (s.okna || []).some((o) => o.n && s.warianty?.[o.wariant]?.definicja?.zarzadzanie?.na_zero?.zapas > (w?.koszty?.poslizg ?? 0));
+
 /** `pokaz(s)`: value as text, `ile(s)`: number to sort by, `opis(s, w)`: what it means. */
 export const MIARY = {
   transakcji: {
@@ -43,7 +46,7 @@ export const MIARY = {
   // never shown without the mean: on its own it says nothing about profit
   trafnosc: {
     nazwa: 'Trafność', ile: (s) => s.trafne, pokaz: (s) => (s.n ? `${procent(s.trafne * 100)} przy średnio ${r(s.srednia, 2, 0)}` : BRAK),
-    opis: () => 'Jaka część transakcji skończyła się plusem. Bez średniego wyniku niewiele mówi.',
+    opis: (s, w) => `Jaka część transakcji skończyła się plusem. Bez średniego wyniku niewiele mówi.${plusNaZerze(s, w) ? ' Transakcje zamknięte na cenie wejścia z zapasem też liczą się tu jako plus.' : ''}`,
   },
   losowe: {
     nazwa: 'Lepsza od losowych', ile: losowe, pokaz: (s) => (losowe(s) === null ? BRAK : `od ${wDol(losowe(s))}`),

@@ -8,6 +8,7 @@ from math import ceil
 
 import numpy as np
 
+from . import ocena
 from .licznik import Proba
 from .przebieg import policz_pare, skrot_danych
 from .przyszlosc import sprawdz, wersje
@@ -85,11 +86,15 @@ def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
     """Results of all computations of the task, in the same order."""
     m1 = _dane(zrodlo, z.para, z.do)
     rynek, tasma, dane = Rynek(m1), Tasma.z(m1), skrot_danych(m1)
+    # Once per pair, and only next to the random entries: those are counted for the chosen variants alone.
+    dni = ocena.zmiennosc_dni(rynek.swiece("D")) if any(p.rodzaj == "losowe" for p in z.prace) else None
     wyniki = []
     for p in z.prace:
         s = wczytaj(p.definicja, ablacja=True)
         if p.rodzaj != "przebieg":
             wyniki.append(_nasladuj(s, p, z, rynek, tasma))
+            if dni and p.rodzaj == "losowe":
+                wyniki[-1]["zmiennosc"] = ocena.w_chwili(dni, wyniki[-1]["wejscie_t"])
             continue
         w = policz_pare(
             s, m1, p.koszty, proba=p.proba, przepustka=z.przepustka, rynek=rynek, tasma=tasma, od=z.od,
@@ -109,7 +114,10 @@ def tygodni_razem(t: Trzymanie) -> int:
 
 def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
     plan = zbuduj(s, rynek).od(z.od)
-    wspolne: dict = dict(przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba)
+    wspolne: dict = dict(
+        przepustka=z.przepustka, skrot=skrot_definicji(s.slownik()), proba=p.proba,
+        zarzadzanie=s.silnikowe, za_swingiem=plan.za_swingiem,
+    )  # fmt: skip
     x = symuluj(
         tasma,
         plan.zlecenia,
