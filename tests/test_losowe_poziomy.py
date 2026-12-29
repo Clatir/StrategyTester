@@ -1,9 +1,19 @@
 """Random levels in place of the levels a block has found: the same moments, another price."""
 
+from dataclasses import replace
+from itertools import pairwise
+
 import numpy as np
 import pytest
+from pomoc import bladzenie
 
+from tester.badanie import Liczenie, Ustawienia, rozwin, zbadaj
+from tester.czas import z_ny
+from tester.klocki import REJESTR
 from tester.klocki.narzedzia import ulamki
+from tester.licznik import Licznik
+from tester.pracownik import ILE_POZIOMOW
+from tester.przebieg import Zakres
 from tester.strategia import _moneta
 
 
@@ -29,3 +39,79 @@ def test_moneta_zostaje_ta_sama():
     assert _moneta(1_600_000_000 + 3600 * np.arange(16)).tolist() == [
         -1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, 1, 1, 1, 1, 1,
     ]  # fmt: skip
+
+
+# --- in the study
+
+OD, DO = z_ny("2018-01-07 17:00"), z_ny("2020-01-05 17:00")
+POLOWY = [z_ny(f"{d} 17:00") for d in ("2018-07-01", "2018-12-30", "2019-06-30")]
+U = Ustawienia(
+    Zakres(("AUDUSD", "EURUSD"), OD, DO), tuple(pairwise([*POLOWY, DO])), ile_losowych=50, straznik=False
+)
+D = {
+    "nazwa": "Pin bar na poziomie", "uzasadnienie": "Test programu.",
+    "kontekst": [{"klocek": "poziom", "interwal": "H4", "ustawienia": {"strefa": 1}}],
+    "sygnal": {"klocek": "pin_bar", "interwal": "H1", "ustawienia": {}}, "potwierdzenie": [],
+    "waznosc": {"swiece": 4, "interwal": "H1"},
+}  # fmt: skip
+
+
+def zrodlo(para):
+    return bladzenie(OD, (DO - OD) / 86400, 1 + ord(para[0]), para, krok=0.0002, w_minucie=4)
+
+
+def zbadana(d, zmiany=(), **k) -> dict:
+    licz = Liczenie(replace(U, **k), zrodlo, licznik=None, dane="syntetyczne")
+    return zbadaj([rozwin(d, list(zmiany))], replace(U, **k), licz)["strategie"][0]
+
+
+def test_te_same_poziomy_daja_ten_sam_wynik(monkeypatch):
+    """A draw that changes nothing goes through the same windows, variants, costs and management."""
+    k = REJESTR["poziom"]
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p)))
+    d = {**D, "zarzadzanie": {"na_zero": {"po": 1, "zapas": 1}}}
+    x = zbadana(d, [{"sygnal.ustawienia.knot": 60}, {"kontekst.0.ustawienia.strefa": 0.5}])
+    p = x["poziomy"]
+    assert len({o["wariant"] for o in x["okna"]}) > 1, "okna z różnych wariantów"
+    assert x["n"] > 50 and p["n"] == x["n"] and p["klocki"] == ["poziom"] and p["ile"] == ILE_POZIOMOW
+    assert p["srednia"] == pytest.approx(x["srednia"]) and p["lepsza_od"] == 0
+    assert (p["od"], p["do"]) == pytest.approx((x["srednia"], x["srednia"]))
+
+
+def test_losuja_wszystkie_klocki_z_poziomem_i_zadne_inne(monkeypatch):
+    k = REJESTR["poziom"]
+    losy = []
+
+    def losowy(s, m1, p, los):
+        losy.append(los)
+        w = k.zdarzenia(s, m1, p)
+        return replace(w, strefa_od=w.strefa_od + los * 1e-5, strefa_do=w.strefa_do + los * 1e-5)
+
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=losowy))
+    x = zbadana(D)
+    assert losy == 2 * list(range(ILE_POZIOMOW)), "raz na parę i losowanie, tylko wybrany wariant"
+    p = x["poziomy"]
+    assert p["od"] < p["srednia"] < p["do"] and 0 <= p["lepsza_od"] <= 100
+
+
+def test_bez_klocka_z_poziomem_albo_bez_dodatkowych_liczen_nie_ma_porownania():
+    trend = {**D, "kontekst": [{"klocek": "trend", "interwal": "H4", "ustawienia": {"szybka": 10, "wolna": 30}}]}  # fmt: skip
+    assert "poziomy" not in zbadana(trend)
+    assert "poziomy" not in zbadana(D, wklad=False)
+
+
+def test_losowa_wersja_nie_jest_proba(monkeypatch, tmp_path):
+    k = REJESTR["poziom"]
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p)))
+    licznik = Licznik(tmp_path)
+    b = [rozwin(D, [])]
+    w = zbadaj(b, U, Liczenie(U, zrodlo, licznik=licznik, dane="syntetyczne"))
+    assert w["proby"] == licznik.proby() == 2, "strategia i wersja bez poziomu"
+    assert [x["rodzaj"] for x in licznik.wpisy() if x["typ"] == "start"].count("losowe") >= 2
+
+
+def test_gdy_losowe_poziomy_nie_daja_transakcji(monkeypatch):
+    k = REJESTR["poziom"]
+    monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p).wybierz(np.empty(0, int))))  # fmt: skip
+    p = zbadana(D)["poziomy"]
+    assert p == {"klocki": ["poziom"], "ile": ILE_POZIOMOW, "n": 0.0, "srednia": None, "od": None, "do": None, "lepsza_od": None}  # fmt: skip

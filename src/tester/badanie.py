@@ -27,7 +27,7 @@ from .klocki import REJESTR
 from .klocki.narzedzia import odmien
 from .licznik import Licznik, kod_zasad
 from .pliki import czytaj_bajty, zapisz_bajty
-from .pracownik import Kontrola, Praca, Zadanie, Zrodlo, policz, skontroluj, tygodni_razem
+from .pracownik import ILE_POZIOMOW, Kontrola, Praca, Zadanie, Zrodlo, policz, skontroluj, tygodni_razem
 from .przebieg import Przerwane, Zakres
 from .rownolegle import na_ile_czesci, naraz
 from .sejf import Przepustka, skrot_definicji
@@ -558,6 +558,8 @@ def _dodatkowe(d: dict, wynik: dict, v: int, u: Ustawienia) -> Iterable[tuple[tu
         yield ("spread", v, k), "koszty", Praca("przebieg", d, u.koszty.ze_spreadem_razy(k), False)
     for m in WSZYSTKIE_OPOZNIENIA:
         yield ("pozniej", v, m), "opoznienie", Praca("przebieg", d, u.koszty, False, opoznienie=m)
+    if wczytaj(d).z_poziomami:
+        yield ("poziomy", v), "losowe", Praca("poziomy", d, u.koszty, False)
     for rola, nr in klocki(d):
         bez = bez_klocka(d, rola, nr)
         if bez is not None:
@@ -636,6 +638,11 @@ def _strategia(
         if len(r):
             stan = _stan(x, [dod[i, "losowe", v] for v in uzyte])
             wynik["zmiennosc"] = ocena.wedlug_zmiennosci(r, t, stan, tyg, ziarno=u.ziarno, seria=seria)
+        if z_poziomami := wczytaj(b.warianty[0]).z_poziomami:
+            wynik["poziomy"] = {
+                "klocki": list(dict.fromkeys(w.klocek.id for w in z_poziomami)),
+                **_poziomy(r, {v: dod[i, "poziomy", v] for v in uzyte}, u.okna, wybor),
+            }
         wynik["wklad"] = _wklad(b, i, u, x, t, tyg, wybor, dod, sklejone, seria)
     wynik["ustawienia"] = ocena.ustawienia(wynik["warianty"], wynik["okna"])
     return wynik
@@ -660,6 +667,32 @@ def _losowe(r: np.ndarray, los: list[dict], zegar: bool) -> dict:
     return {
         "lepsza_od": float(gorsze.mean() * 100), "srednia": float(x.mean()),
         "kwantyle": [float(q) for q in np.quantile(x, [0.05, 0.5, 0.95])],
+    }  # fmt: skip
+
+
+def _poziomy(r: np.ndarray, los: dict[int, dict[str, dict]], okna: Sequence[tuple[int, int]], wybor: list[int]) -> dict:  # fmt: skip
+    """Mean of the strategy among its versions with random levels, each glued from the same windows.
+
+    `los`: per variant and pair, trades of all versions one after another.
+    """
+    koniec = {(v, p): np.r_[0, np.cumsum(y["ile"])] for v, pary in los.items() for p, y in pary.items()}
+    srednie, ile = [], []
+    for j in range(ILE_POZIOMOW):
+        tabele: list[dict] = [{} for _ in range(max(wybor) + 1)]
+        for v, pary in los.items():
+            tabele[v] = tabela({
+                p: {"kolumny": {k: y[k][koniec[v, p][j] : koniec[v, p][j + 1]] for k in ("r", "wejscie_t", "wyjscie_t")}}
+                for p, y in pary.items()
+            })  # fmt: skip
+        x = sklej(tabele, okna, wybor)["r"]
+        ile.append(len(x))
+        if len(x):
+            srednie.append(float(x.mean()))
+    s = np.array(srednie)
+    od, do = (float(q) for q in np.quantile(s, [0.05, 0.95])) if len(s) else (None, None)
+    return {
+        "ile": ILE_POZIOMOW, "n": float(np.mean(ile)), "srednia": float(s.mean()) if len(s) else None,
+        "od": od, "do": do, "lepsza_od": float((s < r.mean()).mean() * 100) if len(s) and len(r) else None,
     }  # fmt: skip
 
 

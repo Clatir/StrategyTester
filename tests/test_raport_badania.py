@@ -188,6 +188,20 @@ def test_raport_podaje_pozniejsze_wejscie_i_podzial_wedlug_zmiennosci():
     assert "To tylko opis" in h
 
 
+def test_raport_podaje_losowe_poziomy():
+    w = maly_wynik((20, 0.4))
+    assert "Losowe poziomy" not in raport_badania.html(w)
+    p = {"klocki": ["poziom"], "ile": 100, "n": 118.4, "srednia": -0.05, "od": -0.2, "do": 0.1, "lepsza_od": 78.0}  # fmt: skip
+    w["strategie"][0] |= {"poziomy": p, "srednia": 0.02}
+    h = raport_badania.html(w)
+    assert (
+        "(„Cena na wsparciu lub oporze”), 100 wersji: średnio −0,05R, w 90 na 100 od −0,20R do +0,10R." in h
+    )
+    assert "Prawdziwe poziomy dały +0,02R, więcej niż 78% wersji losowych." in h
+    p |= {"lepsza_od": None}
+    assert "nie ma transakcji do porównania" in raport_badania.html(w)
+
+
 def test_strata_bez_spreadu_nie_przeczy_wynikowi_bez_kosztow():
     w = maly_wynik((20, 0.4))
     w["strategie"][0]["koszty"] |= {"prog_spreadu": {"razy": 0.0, "wiecej": False}, "bez": 0.02}

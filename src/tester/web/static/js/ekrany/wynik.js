@@ -232,6 +232,25 @@ function wklad(s, nazwy) {
   ];
 }
 
+/** The strategy against itself with levels put where the chart gives no reason for them. */
+function losowePoziomy(s, nazwy) {
+  const p = s.poziomy;
+  if (!p || !s.n) return null;
+  const naglowek = el('h3', { class: 'z-gory' }, 'Czy akurat te poziomy coś dają');
+  const klocki = p.klocki.map((k) => `„${nazwy.get(k) || k}”`).join(', ');
+  if (!Number.isFinite(p.lepsza_od)) return el('div', { id: 'losowe-poziomy' }, naglowek, el('p', {}, `Z poziomami w przypadkowych miejscach (${klocki}) nie było transakcji, więc nie ma porównania.`));
+  const wniosek = p.lepsza_od >= 95 ? 'Prawie wszystkie wersje losowe wypadły gorzej. Miejsce poziomu może mieć znaczenie, ale jedno porównanie tego nie dowodzi.'
+    : p.lepsza_od < 5 ? 'Prawie wszystkie wersje losowe wypadły lepiej. Te poziomy raczej szkodzą, niż pomagają.'
+      : 'Poziomy w przypadkowych miejscach dają podobny wynik. Nie widać, żeby liczyło się akurat to miejsce.';
+  return el('div', { id: 'losowe-poziomy' }, naglowek,
+    el('p', {}, wniosek),
+    el('dl', { class: 'miary bez-linii' },
+      miara('Twoje poziomy', r(s.srednia, 2, 0), `Średni wynik strategii, ${transakcji(s.n)}.`, 'mniejsza'),
+      miara('Losowe poziomy', r(p.srednia, 2, 0), `Średnio z ${liczba(p.ile)} wersji. W 90 na 100 wersji ${przedzial(p.od, p.do)}.`, 'mniejsza'),
+      miara('Gorsze wersje losowe', `${liczba(p.lepsza_od)}%`, 'Tyle wersji losowych miało niższy średni wynik niż Twoja strategia.', 'mniejsza')),
+    el('p', { class: 'maly cichy' }, `W wersjach losowych zmienia się tylko miejsce poziomu (${klocki}): chwila, strona i szerokość zostają, reszta strategii też. To tylko opis, werdyktu nie zmienia.`));
+}
+
 /** `lista`: the list of trades once it is here; then a bar shows the trades it stands for. */
 function podzial(s, lista) {
   if (!s.n) return { tresc: el('p', { class: 'cichy' }, 'Nie było transakcji, więc nie ma czego dzielić.'), odNowa() {} };
@@ -548,7 +567,7 @@ async function jeden(miejsce, id, nr, ctx) {
       sekcja('krzywa', 'Krzywa wyniku i obsunięcie', krzywaMiejsce),
       sekcja('konto', 'Symulator konta', konto.wezel),
       odp ? sekcja('odpornosc', 'Skąd pochodzi wynik', odp) : null,
-      sekcja('klocki', 'Co daje każdy klocek', el('p', { class: 'maly cichy' }, 'Różnica to średni wynik z klockiem minus średni wynik bez niego. Gdy przedział przecina zero, nie widać, żeby klocek coś zmieniał.'), wklad(s, nazwy)),
+      sekcja('klocki', 'Co daje każdy klocek', el('p', { class: 'maly cichy' }, 'Różnica to średni wynik z klockiem minus średni wynik bez niego. Gdy przedział przecina zero, nie widać, żeby klocek coś zmieniał.'), wklad(s, nazwy), losowePoziomy(s, nazwy)),
       sekcja('podzial', 'Wynik w podziale', filtrLinia, podzialMiejsce),
       sekcja('koszty', 'Koszty', koszty(s)),
       sekcja('okna', 'Okna testu i warianty', okna(s)),

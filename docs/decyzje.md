@@ -233,7 +233,7 @@ Format: numer, data, wybór | opcje | powód | jak cofnąć.
 
 **T98** (29.12.2026) „Skąd pochodzi wynik” podaje też wejście minutę później oraz średni R w dni spokojne, zwykłe i nerwowe. O spokoju decyduje ATR(14) z ostatniej świecy D znanej przy wejściu, na tle poprzednich 250 dni tej samej pary. Werdyktu to nie zmienia. | podział transakcji strategii na trzy równe części; losowe poziomy dla Fibo i wsparć w tym samym wydaniu | Próg wzięty z transakcji strategii zależałby od wyniku i od przyszłości. Losowe poziomy zmieniają metodę porównania, więc potrzebują osobnego projektu przed liczeniem.
 
-**T99** (29.12.2026) „Skąd pochodzi wynik” porównuje strategię z nią samą na losowych poziomach, gdy klocek mówi „cena jest na tym poziomie”: wsparcie i opór, Fibo, OTE, okrągłe poziomy, luka, blok zleceń, breaker. Zdarzenia zostają w tych samych chwilach, po tej samej stronie i z tą samą szerokością strefy. Zmienia się tylko cena poziomu:
+**T99** (29.12.2026) „Co daje każdy klocek” porównuje strategię z nią samą na losowych poziomach, gdy klocek mówi „cena jest na tym poziomie”: wsparcie i opór, Fibo, OTE, okrągłe poziomy, luka, blok zleceń, breaker. Zdarzenia zostają w tych samych chwilach, po tej samej stronie i z tą samą szerokością strefy. Zmienia się tylko cena poziomu:
 - wsparcie, luka, blok i breaker dostają odległość od ceny (w ATR) wylosowaną spośród wcześniejszych zdarzeń tego samego klocka i strony na tej parze;
 - Fibo i OTE dostają strefę tej samej szerokości w innym miejscu tego samego ruchu;
 - okrągłe poziomy przesuwają całą siatkę o losową część jej kroku.
