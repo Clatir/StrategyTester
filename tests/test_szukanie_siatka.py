@@ -251,9 +251,30 @@ def test_godziny_sygnalu_z_zegara_zmienia_sie_tylko_na_zyczenie():
     assert reczne <= {o.klucz for o in wszystkie(d, dostepne=WSZYSTKIE)}
     assert not reczne & klucze(d) and "sygnal.ustawienia.sl_atr" in klucze(d) and "dni" in klucze(d)
     assert not {"godziny", "dni"} & klucze(gotowa("7.17"))
-    assert "sygnal.ustawienia.od" not in klucze(gotowa("6.2")) and "godziny" in klucze(gotowa("6.2"))
+    bez_godzin = {**gotowa("6.2"), "godziny": []}
+    assert "sygnal.ustawienia.od" not in klucze(bez_godzin) and "godziny" in klucze(bez_godzin)
     w = osie(d, SZABLONY["wyjscia"], dostepne=WSZYSTKIE, wybor={"sygnal.ustawienia.wejscie_g": [1]})
     assert [(o.klucz, [x["zmiany"][o.klucz] for x in o.wartosci]) for o in w] == [("sygnal.ustawienia.wejscie_g", [7])]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "wlasne", [{"godziny": [["09:30", "11:00"]]}, {"dni": ["wt", "cz"]}, {"godziny": [["20:00", "02:00"]], "dni": ["pt"]}]
+)  # fmt: skip
+def test_godziny_i_dni_wpisane_w_strategii_zostaja_bez_zyczenia_zmiany(wlasne):
+    """The search tried other hours than the ones that the user had typed, without being asked to."""
+    d = definicja(**wlasne)
+    pelna = wczytaj(d).slownik()
+    moje = [*plan([d], limit=400), *(k for k in plan([gotowa("6.1"), d], limit=400) if k.podstawa == 1)]
+    assert len(moje) > 400
+    for k in moje:
+        assert all(k.definicja.get(x) == pelna.get(x) for x in wlasne), k.opis
+    assert {"godziny", "dni"} - set(wlasne) == {"godziny", "dni"} & klucze(d), (
+        "czego nie wpisano, tego można szukać"
+    )
+    s = SZABLONY["wszystko"]
+    assert set(wlasne) <= {o.klucz for o in zakresy.reczne(d, s, dostepne=WSZYSTKIE)}, "da się włączyć"
+    assert klucze(d, "pora") == {"godziny", "dni"}, "ten szablon wybiera się właśnie po to"
+    assert not zakresy.reczne(d, SZABLONY["pora"], dostepne=WSZYSTKIE)
 
 
 def test_ustawienia_samego_wyjscia_nie_zmieniaja_sie_w_potwierdzeniu():

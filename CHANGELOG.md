@@ -1,5 +1,10 @@
 # Zmiany
 
+## 1.7.0 (2026-12-29)
+- **Automat trzyma się godzin i dni wpisanych w strategii.** Dotąd szablon „Po trochu wszystkiego” sprawdzał też inne. Teraz przy takiej strategii lista wartości mówi „zostają godziny ze strategii”, a zaznaczenie pola włącza szukanie innych. Strategiom bez własnych godzin i dni Automat nadal je dobiera. Szablon „Dopasuj godziny i dni” działa jak dotąd, bo po to jest.
+- Własny szablon i wybór wartości zapamiętany wcześniej z zaznaczonymi godzinami dalej je sprawdza. Wystarczy je odznaczyć.
+- Metoda liczenia się nie zmieniła. Wyniki, werdykty i zlecenia już dodane do kolejki zostają takie same.
+
 ## 1.6.2 (2026-12-29)
 - Gdy w teście grał wariant z innymi godzinami, dniami, granicami SL i TP albo zarządzaniem, panel „Założenia” pokazywał tylko zasady wersji podstawowej. Teraz podaje zasady wersji, które naprawdę grały, i w ilu oknach testu.
 - Wykres transakcji zaznacza porę wejścia tej wersji, która zawarła transakcję. Zaznaczona jest też świeca, w której pora się zaczyna: przy zakresie od 02:15 wejście o 02:15 leżało na świecy godzinowej poza zaznaczeniem.

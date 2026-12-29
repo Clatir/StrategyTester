@@ -43,6 +43,7 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - Jedna oś to jeden klucz w `zmiany`. Klucze `sl.granice`, `tp.granice`, `kontekst.0.klocek`, `kontekst.dodaj` i `potwierdzenie.dodaj` rozumie tylko `zakresy.zmien`, a `badanie.rozwin` nie.
 - Najwyżej jeden nowy albo podmieniony klocek na konfigurację. Dodane potwierdzenie wydłuża ważność sygnału do co najmniej 3 świec, bo inaczej nie zdążyłoby przyjść.
 - Osie zegara (godziny, minuty) i wyjścia bez skutku przy danym TP są wyłączone domyślnie. Podgląd podaje je z `domyslnie: false` (`zakresy.reczne`), a włącza je tylko użytkownik.
+- Godziny i dni wpisane w strategii też są wtedy wyłączone domyślnie, w każdym szablonie oprócz „pora” (T102). Przy wielu strategiach osi nie da się włączyć, więc zostają. Zlecenia w kolejce mają gotowy `plan.json`, dlatego zmiana domyślnych osi nie podnosi `WERSJA_SZUKANIA`.
 - `mozliwych` to górna granica: część połączeń odrzuca `wczytaj`.
 
 **Przesiew (`prowadz`, `pracownik`)**

@@ -783,6 +783,25 @@ async function szablonZWlasnymi(zAtrapami, serwer) {
   await serwer.api('szukanie/szablony/moje-sl', undefined, 'DELETE');
 }
 
+/** The hours typed in the strategy stay until the user asks for others. */
+async function godzinyStrategii(zAtrapami, serwer) {
+  const { strona, os, poPodgladzie, zamknij } = await bezAtrap(zAtrapami, serwer);
+  const podpis = (klucz) => os(klucz).locator('.os-gora label').innerText();
+  await poPodgladzie(() => strona.goto(`${serwer.adres}/#/automat/nowe/5.3-rsi-na-wsparciu`));
+  await poPodgladzie(() => strona.check('#szablon-wszystko'));
+  warunek(!await strona.isChecked('[data-os="godziny"]') && await strona.isChecked('[data-os="dni"]') && /zostają godziny ze strategii/.test(await podpis('godziny')), `Automat zostawia godziny strategii i mówi o tym: ${await podpis('godziny')}`);
+  await os('godziny').scrollIntoViewIfNeeded();
+  await zrzut(strona, 'automat-godziny-strategii');
+  const bez = await strona.textContent('#podglad-szukania .ile-szukania');
+  const { mozliwych } = await poPodgladzie(() => strona.check('[data-os="godziny"]'));
+  warunek(!/zostają/.test(await podpis('godziny')), 'zaznaczone godziny program sprawdza');
+  const po = await poPodgladzie(() => strona.uncheck('[data-os="godziny"]'));
+  warunek(po.mozliwych < mozliwych && /zostają godziny ze strategii/.test(await podpis('godziny')) && bez === await strona.textContent('#podglad-szukania .ile-szukania'), 'odznaczone wracają do godzin strategii');
+  await poPodgladzie(() => strona.check('#szablon-pora'));
+  warunek(await strona.isChecked('[data-os="godziny"]') && await strona.isChecked('[data-os="dni"]'), 'szablon „Dopasuj godziny i dni” szuka innych, bo po to jest');
+  await zamknij();
+}
+
 /** One wrong number is a mistake to correct, not a reason to forget the rest. */
 async function zlaLiczbaPoPowrocie(zAtrapami, serwer) {
   const { strona, os, pole, wartosci, poPodgladzie, otworz, zamknij } = await bezAtrap(zAtrapami, serwer);
@@ -995,7 +1014,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const a = ATRAPY ? await podstaw(strona) : null;
   await zapamietaj(serwer.api, { automat: null, automat_jedna: null });
   const wybrany = argument('--przypadek');
-  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, wlasneWartosci, kolejnosc, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), szablonZWlasnymi, zlaLiczbaPoPowrocie, waskoIciemno];
+  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, wlasneWartosci, godzinyStrategii, kolejnosc, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), szablonZWlasnymi, zlaLiczbaPoPowrocie, waskoIciemno];
   if (a) { a.wyniki.gotowy = zrobWynik({ id: 'gotowy' }); wspolny.szukanie = '/automat/gotowy'; }
   for (const f of kroki) {
     if (wybrany && wybrany !== f.name) continue;
