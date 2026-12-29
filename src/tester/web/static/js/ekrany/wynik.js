@@ -5,8 +5,9 @@ import { krzywe, slupki, przedzialObraz, osPrzedzialu, zakresOsi, liniaSpreadow 
 import { MIARY, WERDYKTY, znak, opisDanych, miara, zMiary } from '../miary.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne, ramkaBledu } from '../bledy.js';
+import { poraWejscia } from '../pora.js';
 import { pasuje } from '../szukaj.js';
-import { listaTransakcji, PODZIALY } from './transakcje.js';
+import { listaTransakcji, nazwaGrupy, PODZIALY } from './transakcje.js';
 import { otworzWEdytorze } from './strategie.js';
 import { powtorz } from './test.js';
 import { symulator, dobreRyzyko } from './konto.js';
@@ -273,23 +274,22 @@ function podzial(s, lista) {
         el('tbody', {}, grupy.filter((g) => g.n).map((g) => el('tr', {}, el('td', {}, g.etykieta), el('td', { class: 'l' }, liczba(g.n)), el('td', { class: 'l' }, r(g.srednia, 2, 0)), el('td', { class: 'l' }, r(g.suma, 1))))),
         el('tfoot', {}, el('tr', {}, el('th', { scope: 'row' }, 'Razem'), el('td', { class: 'l' }, liczba(s.n)), el('td', { class: 'l' }, r(s.srednia, 2, 0)), el('td', { class: 'l' }, r(s.suma, 1))))))));
   };
+  const pora = poraWejscia(s);
   const etykieta = (k, g) => {
-    if (k === 'godzina') return { etykieta: `${String(g).padStart(2, '0')}:00`, krotka: String(g) };
+    if (k === 'godzina') return { etykieta: nazwaGrupy(k, g, pora), krotka: String(g) };
     // the brackets and units stay in the full name; under a narrow bar there is room for the core only
-    const t = String(g);
+    const t = nazwaGrupy(k, g, pora);
     if (k === 'dzien') return { etykieta: t, krotka: t.slice(0, t.startsWith('ś') || t.startsWith('c') ? 3 : 2) };
     return { etykieta: t, krotka: k === 'sesja' ? t.replace(/ \(.*/, '').replace('popołudnie NY', 'popoł. NY') : k === 'sl_spready' ? t.replace(' spreadów', '').replace('ponad ', '> ') : t };
   };
   const grupy = Object.fromEntries(Object.entries(s.podzial).filter(([, g]) => Array.isArray(g) && g.length).map(([k, g]) => [k, g.map((x) => ({ ...x, ...etykieta(k, x.grupa) }))]));
-  if (grupy.godzina) {
-    grupy.godzina = Array.from({ length: 24 }, (_, h) => ({ grupa: h, n: 0, ...etykieta('godzina', h), ...grupy.godzina.find((x) => x.grupa === h) }));
-  }
   const kolejne = [...Object.keys(PODZIALY), ...Object.keys(grupy).filter((k) => !(k in PODZIALY))].filter((k) => grupy[k] && k !== 'godzina');
   return {
     tresc: [
       el('p', { class: 'maly cichy' }, `Słupek to średni wynik na transakcję: w górę od zera zysk, w dół strata. Pod słupkiem liczba transakcji. Małe grupy mówią bardzo mało.${lista ? ' Kliknij słupek, a lista transakcji pokaże tylko tę grupę.' : ''}`),
       el('div', { class: 'trzy' }, kolejne.map((k) => blok(k, grupy[k]))),
       grupy.godzina ? blok('godzina', grupy.godzina) : null,
+      grupy.godzina ? el('p', { class: 'maly cichy' }, 'Wykres pomija godziny, w których nie było wejścia. Pozycja może zamknąć się później.') : null,
     ],
     odNowa() { for (const w of wykresy) w.odNowa(); },
   };
@@ -600,12 +600,12 @@ async function jeden(miejsce, id, nr, ctx) {
       el('p', { class: 'maly cichy' }, 'Oś pozioma to czas zamknięcia transakcji. Pod spodem, ile brakowało do poprzedniego szczytu.'));
     let podzielone = null;
     const opisFiltra = (f) => {
-      const co = Object.entries(f).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => (k === 'wynik' ? v : `${(PODZIALY[k] || k).toLowerCase()}: ${k === 'godzina' ? `${String(v).padStart(2, '0')}:00` : v}`));
+      const co = Object.entries(f).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => (k === 'wynik' ? v : `${(PODZIALY[k] || k).replace(/^.(?=[a-ząćęłńóśźż])/, (x) => x.toLowerCase())}: ${nazwaGrupy(k, v, poraWejscia(s))}`));
       wymien(filtrLinia, co.length ? [el('span', {}, `Lista transakcji pokazuje teraz tylko: ${co.join(', ')}.`),
         el('button', { type: 'button', class: 'maly', id: 'do-listy', onclick: () => { const x = document.getElementById('transakcje'); x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); } }, 'Pokaż listę'),
         el('button', { type: 'button', class: 'maly', id: 'wszystkie-transakcje', onclick: () => { lista.wyczysc(); ogloś('Lista pokazuje znowu wszystkie transakcje.'); } }, 'Pokaż wszystkie transakcje')] : null);
     };
-    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, godziny: s.definicja.godziny, dni: s.definicja.dni, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
+    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, pora: poraWejscia(s), godziny: s.definicja.godziny, dni: s.definicja.dni, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
     wymien(transakcjeMiejsce, lista.wezel);
     if (!lista.filtr) return;
     podzielone = podzial(s, lista);

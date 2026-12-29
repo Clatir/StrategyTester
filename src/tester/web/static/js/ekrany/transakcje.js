@@ -1,7 +1,8 @@
 import { pobierz } from '../api.js';
 import { el, pole, wymien, dialog, laduje, raz, ogloś } from '../dom.js';
-import { liczba, r, cena, czasNY, rozbijNY, transakcji } from '../format.js';
+import { liczba, r, cena, czasNY, rozbijNY, transakcji, kierunek } from '../format.js';
 import { wspomnij, zapamietaj } from '../pamiec.js';
+import { nazwaGodziny, nazwaSesji } from '../pora.js';
 import { ramkaBledu } from '../bledy.js';
 import { wykresTransakcji, jakoPng, KROKI } from '../swiece.js';
 
@@ -9,7 +10,6 @@ const WIERSZ = 30;
 const INTERWALY = Object.keys(KROKI);
 const NAJWIECEJ = 2000; // candles before the entry that the program sends at once
 const NAJMNIEJ = 30; // fewer than this before the entry say nothing about where the price came from
-const kierunek = (k) => (k > 0 ? 'long' : 'short');
 const pipDla = (p) => (p.endsWith('JPY') ? 0.01 : 0.0001);
 const DNI = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
 
@@ -30,6 +30,9 @@ const KOLUMNY = [
 export const PODZIALY = {
   rok: 'Rok', para: 'Para', kierunek: 'Kierunek', dzien: 'Dzień tygodnia', sesja: 'Sesja (NY)', godzina: 'Godzina wejścia (NY)', powod: 'Powód wyjścia', sl_spready: 'SL w spreadach',
 };
+
+/** How the screen calls a group. `pora`: from `poraWejscia`. */
+export const nazwaGrupy = (k, v, pora) => (k === 'godzina' ? nazwaGodziny(v, pora) : k === 'sesja' ? nazwaSesji(v, pora) : String(v));
 
 // „Londyn (3–8)” and „5–10 spreadów” say themselves what they hold, so the borders live in one place.
 function zPrzedzialow(grupy, dobierz) {
@@ -73,7 +76,7 @@ const BEZ_FILTRA = () => ({ wynik: '' });
  * The list of trades. `naFiltr(filtr)` is called after each change; `ustaw(podzial, grupa)` of the returned
  * object shows only the trades of one group.
  */
-export function listaTransakcji(t, { adres, klucz, podzial, godziny, dni, naFiltr }) {
+export function listaTransakcji(t, { adres, klucz, podzial, pora, godziny, dni, naFiltr }) {
   const n = t.r?.length || 0;
   if (!n) return { wezel: el('p', { class: 'pusto', id: 'bez-transakcji' }, 'Strategia nie zawarła żadnej transakcji w tym zakresie. Sprawdź w „Okna testu i warianty”, na którym etapie odpadły sygnały, albo poluzuj warunki i przetestuj ponownie.') };
   const grupy = przypisz(t, podzial);
@@ -289,7 +292,6 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, dni, naFilt
   // --- filters
 
   const wybory = new Map();
-  const nazwaGrupy = (k, v) => (k === 'godzina' ? `${String(v).padStart(2, '0')}:00` : String(v));
   function ustawFiltr(nowy) {
     filtr = nowy;
     zapamietaj('filtr_transakcji', aktywne().length ? { klucz, filtr } : null);
@@ -305,7 +307,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, godziny, dni, naFilt
     return pole(nazwa, s);
   };
   const pola = [
-    ...Object.entries(PODZIALY).filter(([k]) => grupy[k]).map(([k, nazwa]) => filtrPole(k, nazwa, podzial[k].map((g) => [g.grupa, nazwaGrupy(k, g.grupa)]), k === 'kierunek' ? 'oba' : k === 'para' || k === 'godzina' || k === 'sesja' ? 'wszystkie' : 'każdy')),
+    ...Object.entries(PODZIALY).filter(([k]) => grupy[k]).map(([k, nazwa]) => filtrPole(k, nazwa, podzial[k].map((g) => [g.grupa, nazwaGrupy(k, g.grupa, pora)]), k === 'kierunek' ? 'oba' : k === 'para' || k === 'godzina' || k === 'sesja' ? 'wszystkie' : 'każdy')),
     filtrPole('wynik', 'Wynik', [['zysk', 'zysk'], ['strata', 'strata']], 'każdy'),
   ];
   const wezel = el('div', {},

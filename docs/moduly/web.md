@@ -21,6 +21,8 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Po „Zamknij” proces kończy się od razu, także gdy EODHD milczy, i dopiero wtedy oddaje blokadę. Inaczej stary program pisałby obok nowego.
 - Pusta odpowiedź EODHD jest zapisywana tylko przed pierwszą świecą pary. W innym miejscu to błąd, bo zostałaby dziurą na zawsze.
 - Wynik wczytany z pliku ma `z_pliku` i nie otwiera sejfu.
+- Wynik nie wymienia godziny, w której strategia nie mogła wejść. Nazwy sesji i godzin przycina `static/js/pora.js`, a w raporcie `raport_badania._sesja`, do godzin wersji, które grały w oknach testu. Grupa w wyniku (`Azja (17–3)`) zostaje, bo jest kluczem filtra i starszych wyników.
+- Folder wyniku i przeszukiwania zajmuje `wyniki.nowe_id`. Nazwa ma sekundę i cztery losowe znaki, więc bez zajęcia folderu dwa zapisy z jednej sekundy mogłyby się nadpisać. Zdarzyło się to raz na CI.
 - `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany, a suma jest liczona drugi raz tuż przed uruchomieniem. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
 - Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
 - `wydanie/instalator.nsi` rozpakowuje nową wersję do `_nowa`, a stara działa do końca. Zanim odda miejsce, instalator liczy pliki nowej i sprawdza, czy się uruchamia (`--version`). Potem cztery zmiany nazwy, każda z drogą powrotu. Drugi instalator naraz odmawia. Flagi od programu: `/AKTUALIZACJA` (wróć, jeśli użytkownik otworzył program w trakcie) i `/URUCHOM` (wróć zawsze). `/D=` musi być ostatnie i bez cudzysłowów.
@@ -58,6 +60,15 @@ Sekcja „Czy to różne strategie?” na ekranie „Porównanie”, od dwóch s
 - Słowo zależy od liczby po zaokrągleniu do setnych: od 0,7 „prawie to samo”, od 0,3 „podobne”, od −0,3 w dół „odwrotne”. Przy 0,3 dwie strategie wahają się jak 1,5 niezależnej, przy 0,7 jak 1,2.
 - Liczba niezależnych strategii to n² / suma macierzy korelacji, bo tyle niezależnych zakładów daje takie samo wahanie. To miara wahania, a nie liczenie odmian: cztery kopie i jedna inna dają 1,5. Dlatego „prawie jak jedna” jest tylko wtedy, gdy wszystkie pary to „prawie to samo”, a inna strategia jest wymieniona z nazwy. Ujemne liczą się jako 0. Przez to przypadek trochę ją zaniża: z 12 naprawdę niezależnych po 11 latach zostaje ok. 10, a po dwóch ok. 8. Strategia bez liczby z którąś z pozostałych wypada z tego rachunku, a ekran mówi która.
 - Wspólne wejście to ta sama para, kierunek i doba od 17:00 NY. Procent jest z wszystkich wejść obu strategii.
+
+## Zestaw strategii (`razem.py`)
+Sekcja „Gdyby grać je razem” pod podobieństwem, w tej samej odpowiedzi serwera (`razem`). Nie jest próbą i nie zmienia werdyktu.
+- Każda strategia ma równą część ryzyka (R dzielone przez ich liczbę), więc zestaw ryzykuje tyle, ile jedna strategia za całość. Bez tego obsunięcie rośnie z samą liczbą strategii i niczego nie mówi.
+- Suma zestawu to średnia sum, a nie zysk z łączenia. Mówi o tym opis pod liczbą.
+- Liczą się transakcje, które weszły we wspólnym okresie testów. Saldo zmienia się w chwili zamknięcia, a z zamkniętych w tej samej minucie strata idzie pierwsza, jak w symulatorze konta. Straty na otwartych pozycjach nie widać, i mówi o tym zdanie pod wynikiem.
+- Obok średniego obsunięcia pojedynczej strategii stoi najpłytsze: zestaw bywa lepszy od średniej, a gorszy od najspokojniejszej z nich.
+- Pozycja zamknięta w minucie nowego wejścia już się nie liczy do otwartych naraz. Pozycja otwarta i zamknięta w tej samej minucie się liczy.
+- Zamiast liczb jest powód: `okres` (brak wspólnego okresu), `krotko` (poniżej 30 tygodni) albo `puste` (strategia bez transakcji w tym okresie). Zdanie nazywa strategie, bez których zestaw da się policzyć albo okres będzie dłuższy (`zawezaja`).
 
 ## Testy ekranów
 `node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.

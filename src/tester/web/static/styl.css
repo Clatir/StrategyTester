@@ -116,6 +116,7 @@ label.wybor span { min-width: 0; overflow-wrap: anywhere; }
 .pole { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
 .pole > label, .etykieta { color: var(--cichy); font-size: .9rem; }
 .z-jednostka { display: flex; align-items: center; gap: .35rem; }
+.z-jednostka > select { min-width: 0; }
 .rzad { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; }
 /* texts under the fields come and go; aligned to the top, the fields stay where they are */
 .rzad.od-gory { align-items: flex-start; }
@@ -294,6 +295,9 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 #podobienstwo ul { margin: .4rem 0; padding-left: 1.2rem; }
 #podobienstwo li { margin: .25rem 0; }
 #wszystkie-pary { margin-top: .6rem; }
+#razem { margin: 1.4rem 0; }
+#razem > p { max-width: 62rem; }
+#razem .wykres { margin-top: 1.2rem; }
 #tabela-podobienstwa th, #tabela-podobienstwa td { padding-left: .4rem; padding-right: .4rem; }
 #tabela-podobienstwa thead th { vertical-align: bottom; }
 #tabela-podobienstwa tbody th { font-weight: 400; min-width: 9rem; overflow-wrap: anywhere; }

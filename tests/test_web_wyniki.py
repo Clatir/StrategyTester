@@ -30,6 +30,15 @@ def _folder(id_):
     return sciezki.wyniki() / "program" / id_
 
 
+def test_dwa_wyniki_z_tej_samej_sekundy_nie_nadpisuja_sie(k, monkeypatch):
+    """With the same random ending the second result took the folder of the first one."""
+    koncowki, losowa = iter(["abcd", "abcd", "abcd", "0123"]), wyniki.secrets.token_hex
+    monkeypatch.setattr(wyniki.zegar, "teraz", lambda: 1_700_000_000.0)
+    monkeypatch.setattr(wyniki.secrets, "token_hex", lambda n: next(koncowki) if n == 2 else losowa(n))
+    a, b = wyniki.zapisz(maly_wynik((20, 0.01))), wyniki.zapisz(maly_wynik((30, 0.02)))
+    assert a != b and [wyniki.wczytaj(x)["strategie"][0]["nazwa"] for x in (a, b)] == ["Strategia 20", "Strategia 30"]  # fmt: skip
+
+
 def _skroty(*wolne):
     return {skrot_definicji(s["definicja"]) for s in maly_wynik(*((w, 0.5) for w in wolne))["strategie"]}
 

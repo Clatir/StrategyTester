@@ -16,7 +16,6 @@ import io
 import json
 import logging
 import re
-import secrets
 import shutil
 import threading
 import time
@@ -739,7 +738,7 @@ class Kolejka:
     def dodaj(self, z: object) -> str:
         x = zloz(z, probny=self.probny)
         kiedy = zegar.teraz()
-        id_ = f"{dt.datetime.fromtimestamp(kiedy, dt.UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
+        id_ = wyniki.nowe_id(_folder(), kiedy)
         kontrola, liczenie, sprawdzian = _szacunek(x, self._procesy())
         razem = kontrola + liczenie + sprawdzian
         konfiguracje = [

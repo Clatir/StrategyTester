@@ -3,6 +3,7 @@ import { wyslij } from '../api.js';
 import { el, wymien } from '../dom.js';
 import { chwila, liczba, odmien, procent, strategii, BRAK } from '../format.js';
 import { ramkaBledu } from '../bledy.js';
+import { graneRazem } from './razem.js';
 
 const CICHO = 300; // ms: a quicker answer comes without „Liczę…” flashing before it
 const NA_POCZATEK = 10; // pairs; twelve strategies make 66 of them
@@ -137,7 +138,7 @@ export function podobienstwo(ctx) {
       if (!aktualne()) return;
       const jak = tresc.querySelector('details')?.open; // it may have been opened while the server was counting
       wstaw(zdanieGlowne(o), dopiski(o, podpisy(lista)),
-        [tabela(o, lista), el('details', { open: jak }, el('summary', {}, 'Jak to liczymy'), el('ul', {}, jakLiczymy(o)))]);
+        [tabela(o, lista), el('details', { open: jak }, el('summary', {}, 'Jak to liczymy'), el('ul', {}, jakLiczymy(o))), graneRazem(o.razem, podpisy(lista))]);
     } catch (e) {
       if (!aktualne()) return;
       policzone = null;

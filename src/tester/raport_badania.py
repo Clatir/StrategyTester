@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections import Counter
 from collections.abc import Iterable
@@ -232,6 +233,28 @@ def _grajace(s: dict) -> str:
     )
 
 
+def _sesja(nazwa: str, s: dict) -> str:
+    """The session cut to the hours of the versions that played: „Azja (02:15–03:00)” instead of „(17–3)”."""
+    okna = [s["warianty"][v]["definicja"].get("godziny") for v in {o["wariant"] for o in s["okna"]}]
+    m = re.fullmatch(r"(.*) \((\d+)–(\d+)\)", nazwa)
+    if not m or not all(okna):
+        return nazwa
+    od, do = int(m[2]) * 60, int(m[3]) * 60
+    minuta = np.arange(od, do if od < do else do + 1440)
+    wolno = np.zeros(len(minuta) + 2, bool)
+    for a, b in (map(_minuta, x) for x in itertools.chain(*okna)):
+        wolno[1:-1] |= (minuta - a) % 1440 < (b - a) % 1440
+    zmiany = np.flatnonzero(np.diff(wolno)) + od
+    if not len(zmiany) or wolno[1:-1].all():
+        return nazwa
+    czesci = [f"{x // 60 % 24:02d}:{x % 60:02d}" for x in zmiany]
+    return f"{m[1]} ({' i '.join('–'.join(x) for x in itertools.batched(czesci, 2))})"
+
+
+def _minuta(g: str) -> int:
+    return int(g[:2]) * 60 + int(g[3:])
+
+
 def _strategia(s: dict) -> str:
     p, k, o = s["przedzial"], s["koszty"], s.get("odpornosc") or {}
     cz = [
@@ -349,7 +372,15 @@ def _strategia(s: dict) -> str:
                 f"<h3>{tytul}</h3>",
                 _tabela(
                     [tytul, "Transakcje", "Średni wynik", "Suma"],
-                    [[g["grupa"], g["n"], r(g["srednia"]), r(g["suma"], 1)] for g in grupy],
+                    [
+                        [
+                            _sesja(g["grupa"], s) if klucz == "sesja" else g["grupa"],
+                            g["n"],
+                            r(g["srednia"]),
+                            r(g["suma"], 1),
+                        ]
+                        for g in grupy
+                    ],
                 ),
             ]
     return "".join(cz) + "</details>"

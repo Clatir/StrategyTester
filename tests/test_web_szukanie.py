@@ -610,6 +610,20 @@ def test_zajety_program_proponuje_wstrzymanie_i_po_nim_przyjmuje_test(k, szukani
         az_stan(k, x, "gotowe")
 
 
+def test_dwa_zlecenia_z_tej_samej_sekundy_sa_osobne(k, szukanie, monkeypatch):
+    """With the same random ending the second order took the place of the first one, which was already counted."""
+    szukanie.wolno.clear()
+    druga, koncowki = dodaj_strategie(k, DRUGA), iter(["abcd", "abcd", "abcd", "0123"])
+    zegar, losowa = szukania.zegar.teraz(), wyniki.secrets.token_hex
+    monkeypatch.setattr(szukania.zegar, "teraz", lambda: zegar)
+    monkeypatch.setattr(wyniki.secrets, "token_hex", lambda n: next(koncowki) if n == 2 else losowa(n))
+    a, b = zamow(k), zamow(k, id=druga)
+    assert szukanie.trwa.wait(20)
+    k.post(f"/api/szukanie/{a}/wstrzymaj")
+    assert pozycja(k, a)["stan"] == "wstrzymane" and pozycja(k, b)["stan"] == "czeka"
+    assert [pozycja(k, x)["nazwa"] for x in (a, b)] == [PROSTA["nazwa"], DRUGA["nazwa"]]
+
+
 def test_wstrzymanie_z_paska_pracy_i_czekajacego(k, szukanie):
     szukanie.wolno.clear()
     a, b = zamow(k), zamow(k, id=dodaj_strategie(k, DRUGA))
