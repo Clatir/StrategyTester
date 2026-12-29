@@ -77,17 +77,46 @@ async function podobienstwo(strona, { adres, api }) {
   await zdanie.filter({ hasText: /^Te 3 strategie zachowują się jak ok\. (1,\d niezależnej strategii|2 niezależne strategie)\.$/ }).waitFor();
   await gotowa();
   const trzecia = await strona.locator('#tabela-porownania tbody tr a').nth(2).textContent();
-  warunek(isDeepStrictEqual(await sekcja.locator('p.maly:not(.cichy)').allTextContents(), [`Różni się od wszystkich pozostałych: „${trzecia}”.`]), `pod zdaniem jest nazwa strategii innej niż dwie podobne (${trzecia})`);
+  warunek(isDeepStrictEqual(await sekcja.locator('p.maly:not(.cichy, #razem *)').allTextContents(), [`Różni się od wszystkich pozostałych: „${trzecia}”.`]), `pod zdaniem jest nazwa strategii innej niż dwie podobne (${trzecia})`);
   const slowa = await wiersze.evaluateAll((x) => x.map((y) => y.cells[2].innerText.replace(/\s+/g, ' ')));
   warunek(/^prawie to samo (0,[789]\d|1,00)$/.test(slowa[0]) && slowa.length === 3, `najbardziej podobna para jest pierwsza, ze słowem i liczbą (${slowa.join('; ')})`);
   const razem = sekcja.locator('#razem');
-  const liczby = (await razem.locator('#razem-zdanie').textContent()).match(/^Na jednym koncie, każda za 1\/3 ryzyka, miałyby największe obsunięcie (\d+,\d)\sR\. .*średnio (\d+,\d)\sR\.$/);
-  warunek(liczby && await razem.locator('dt').count() === 4 && await razem.locator('.wykres svg').count() === 1 && !/undefined|NaN|null/.test(await razem.textContent()), `zestaw trzech strategii na jednym koncie: obsunięcie ${liczby?.[1]} R, osobno średnio ${liczby?.[2]} R`);
+  const razemZdanie = async () => (await razem.locator('#razem-zdanie').textContent()).replace(/\s/g, ' ');
+  const { razem: zestaw } = await odpowiedzi.at(-1).json();
+  const jeden = (x) => (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
+  const doslownie = `Na jednym koncie, każda za 1/3 ryzyka, miałyby największe obsunięcie ${jeden(zestaw.razem.obsuniecie)} R. Pojedyncza z nich za całe ryzyko miała w tym okresie średnio ${jeden(zestaw.osobno.obsuniecie)} R, a najspokojniejsza ${jeden(zestaw.osobno.najplytsze)} R.`;
+  warunek(await razemZdanie() === doslownie && zestaw.razem.obsuniecie < zestaw.osobno.obsuniecie, `zestaw trzech strategii na jednym koncie: ${doslownie}`);
+  warunek(await razem.locator('dt').count() === 4 && await razem.locator('.wykres svg').count() === 1 && !/undefined|NaN|null/.test(await razem.textContent()), 'pod zdaniem są cztery liczby i krzywa');
   const ile = odpowiedzi.length;
   await strona.uncheck(`[id="wykres-${id}/0"]`);
   await strona.check(`[id="wykres-${id}/0"]`);
   warunek(odpowiedzi.length === ile, 'wybór linii na wykresie nie liczy podobieństwa od nowa');
   await zrzut(strona, 'podobienstwo-3', true);
+
+  const nazwyTrzech = await strona.locator('#tabela-porownania tbody tr a').allTextContents();
+  const cudzy = nazwyTrzech.map((x) => `„${x}”`);
+  for (const [opis, zmiana, wzor] of [
+    ['obsunięcie jak pojedynczej', (x) => { x.razem.obsuniecie = x.osobno.obsuniecie; x.naraz.ile = 1; x.takie_same.ile = 1; }, /^Na jednym koncie, .* średnio \d+,\d R, więc granie razem nic tu nie zmniejszyło\.$/],
+    ['bez transakcji', () => ({ powod: 'puste', puste: [1] }), `Nie da się policzyć zestawu, bo we wspólnym okresie testu bez żadnej transakcji jest ${cudzy[1]}. Odznacz ją, a program policzy pozostałe.`],
+    ['za krótko', () => ({ powod: 'krotko', tygodni: 22, min_tygodni: 30, zawezaja: [2] }), `Nie da się policzyć zestawu, bo wspólny okres testu ma 22 tygodnie, a potrzeba co najmniej 30. Zawęża go ${cudzy[2]}. Odznacz ją, a wspólny okres się wydłuży.`],
+    ['równie krótkie', () => ({ powod: 'krotko', tygodni: 1, min_tygodni: 30, zawezaja: [] }), 'Nie da się policzyć zestawu, bo wspólny okres testu ma 1 tydzień, a potrzeba co najmniej 30.'],
+    ['bez wspólnego okresu', () => ({ powod: 'okres', zawezaja: [0, 2] }), `Nie da się policzyć zestawu, bo te strategie nie mają wspólnego okresu testu. Zawężają go ${cudzy[0]}, ${cudzy[2]}.`],
+  ]) {
+    await strona.uncheck(`[id="por-${id}/2"]`);
+    await razem.locator('#razem-zdanie', { hasText: 'każda za połowę ryzyka' }).waitFor();
+    await zaklocaj(strona, 'POST', '/api/wyniki/podobienstwo', async (droga) => {
+      const odpowiedz = await droga.fetch();
+      const json = await odpowiedz.json();
+      json.razem = zmiana(json.razem) || json.razem;
+      await droga.fulfill({ response: odpowiedz, json });
+    });
+    await zaznacz(id, 2);
+    await zdanie.filter({ hasText: 'Te 3 strategie' }).waitFor();
+    await gotowa();
+    const jest = await razemZdanie();
+    warunek(typeof wzor === 'string' ? jest === wzor : wzor.test(jest), `zestaw, ${opis}: ${jest}`);
+    warunek(!/undefined|NaN|null/.test(await razem.textContent()), `zestaw, ${opis}: bez pustych wartości`);
+  }
 
   strona.cisza(true);
   await zaklocaj(strona, 'POST', '/api/wyniki/podobienstwo', (droga) => droga.fulfill({ status: 500, json: { blad: 'Dysk jest pełny.', pole: null } }));
@@ -117,7 +146,7 @@ async function podobienstwo(strona, { adres, api }) {
   for (let nr = 0; nr < 12; nr++) await zaznacz(duzy.id, nr);
   await zdanie.filter({ hasText: /^11 z 12 strategii zachowuje się jak ok\. (\d niezależn(e strategie|ych strategii)|\d,\d niezależnej strategii)\.$/ }).waitFor();
   await gotowa();
-  const dopiski = await sekcja.locator('p.maly:not(.cichy)').allTextContents();
+  const dopiski = await sekcja.locator('p.maly:not(.cichy, #razem *)').allTextContents();
   warunek(isDeepStrictEqual(dopiski.slice(-2), ['Są wśród nich pary odwrotne: lepsze tygodnie jednej częściej wypadają w gorszych tygodniach drugiej.', `Pozostała ma z nimi za mało wspólnych danych: „${duzy.nazwy[11]}”.`]), 'pod zdaniem jest strategia bez liczby i uwaga o parach odwrotnych');
   warunek(await wiersze.count() === 10, 'z 66 par widać na początku 10');
   await strona.focus('#wszystkie-pary');

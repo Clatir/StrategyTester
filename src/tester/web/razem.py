@@ -45,15 +45,23 @@ def _naraz(wejscie_t: np.ndarray, wyjscie_t: np.ndarray) -> tuple[int, int]:
     return int(ile[i]), int(t[kolej][i])
 
 
+def _zawezaja(badane: list[Handel], od: int, do: int) -> list[int]:
+    """Without these ones the common period would be longer. None when all tests cover the same time."""
+    pierwszy, ostatni = min(x.od for x in badane), max(x.do for x in badane)
+    return [i for i, x in enumerate(badane) if (x.od == od > pierwszy) or (x.do == do < ostatni)]
+
+
 def policz(badane: list[Handel]) -> dict[str, Any]:
     """Each strategy takes an equal part of the risk, so the set risks as much as one of them alone."""
     od, do = max(x.od for x in badane), min(x.do for x in badane)
     if od >= do:
-        return {"powod": "okres"}
+        return {"powod": "okres", "zawezaja": _zawezaja(badane, od, do)}
     pierwszy, ostatni = (int(x) for x in ocena.tygodnie(np.array([od, do - 1])))
     wspolny = {"od": od, "do": do, "tygodni": ostatni - pierwszy + 1}
     if wspolny["tygodni"] < MIN_TYGODNI:
-        return {"powod": "krotko", "min_tygodni": MIN_TYGODNI, **wspolny}
+        return {
+            "powod": "krotko", "min_tygodni": MIN_TYGODNI, "zawezaja": _zawezaja(badane, od, do), **wspolny
+        }  # fmt: skip
     maski = [(x.wejscie_t >= od) & (x.wejscie_t < do) for x in badane]
     if puste := [i for i, m in enumerate(maski) if not m.any()]:
         return {"powod": "puste", "puste": puste, **wspolny}
@@ -67,7 +75,8 @@ def policz(badane: list[Handel]) -> dict[str, Any]:
     ile_takich, od_kiedy, s = max(takie, key=lambda x: (x[0], -x[1]))
     return {
         "powod": None, **wspolny, "n": len(r), "razem": _spadki(wyjscie_t, r / len(badane), od, do),
-        "osobno": {k: float(np.mean([x[k] for x in osobno])) for k in ("obsuniecie", "najgorszy_tydzien")},
+        "osobno": {k: float(np.mean([x[k] for x in osobno])) for k in ("obsuniecie", "najgorszy_tydzien")}
+        | {"najplytsze": min(x["obsuniecie"] for x in osobno)},
         "naraz": {"ile": ile, "kiedy": kiedy},
         "takie_same": {"ile": ile_takich, "kiedy": od_kiedy, "para": PARY[s // 2], "kier": 1 if s % 2 else -1},
     }  # fmt: skip

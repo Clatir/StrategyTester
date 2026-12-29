@@ -1,5 +1,8 @@
 """The compared strategies on one account: examples counted by hand, a slow second version, and the reasons for no answer."""
 
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
 import numpy as np
 import pytest
 from program import klient, ustaw_foldery
@@ -30,7 +33,7 @@ def test_zestaw_policzony_recznie(k):
     assert x["powod"] is None and x["n"] == 80 and x["tygodni"] == 40
     assert x["razem"]["obsuniecie"] == pytest.approx(1.5) and x["razem"]["suma"] == pytest.approx(0)
     assert x["razem"]["najgorszy_tydzien"] == pytest.approx(-0.5)
-    assert x["osobno"] == {"obsuniecie": pytest.approx(1.5), "najgorszy_tydzien": pytest.approx(-1.5)}
+    assert x["osobno"] == pytest.approx({"obsuniecie": 1.5, "najplytsze": 1, "najgorszy_tydzien": -1.5})
     assert x["razem"]["krzywa"]["r"][:4] == [1, -0.5, -1, 0.5]
     assert x["naraz"] == {"ile": 1, "kiedy": a[0][0]}
 
@@ -62,41 +65,91 @@ def test_liczy_sie_tylko_wspolny_okres(k):
     assert x["razem"]["obsuniecie"] == x["osobno"]["obsuniecie"] == 0
 
 
+def test_zamkniecie_po_koncu_testu_ma_swoj_tydzien():
+    """-1 in the last week of the test and -1 a week later are two bad weeks, not one of -2."""
+    do = NIEDZIELA + 40 * TYDZIEN - 2 * DOBA
+    wej = np.array([do - 2 * DOBA, do - DOBA])
+    a = Handel(NIEDZIELA, do, wej, np.array([wej[0] + GODZINA, do + 7 * DOBA]), wej, wej * 0, wej, np.array([-1.0, -1]))  # fmt: skip
+    x = razem.policz([a, a])
+    assert x["razem"]["najgorszy_tydzien"] == x["osobno"]["najgorszy_tydzien"] == -1
+    assert x["razem"]["obsuniecie"] == 2
+
+
 def test_powody_braku_odpowiedzi(k):
     [a] = _zapisz(_co_tydzien([1] * 40))
     [pozniej] = _zapisz(_co_tydzien([1] * 40, od=NIEDZIELA + 50 * TYDZIEN), od=NIEDZIELA + 50 * TYDZIEN)
     [krotko] = _zapisz(_co_tydzien([1] * 29), tygodni=29)
-    [pusta] = _zapisz([])
-    assert _policz(k, a, pozniej)["razem"] == {"powod": "okres"}
-    x = _policz(k, a, krotko)["razem"]
-    assert (x["powod"], x["tygodni"], x["min_tygodni"]) == ("krotko", 29, 30)
-    assert _policz(k, a, pusta)["razem"]["puste"] == [1]
+    [dosc] = _zapisz(_co_tydzien([1] * 30), tygodni=30)
+    pusta, druga = _zapisz([], [])
+    assert _policz(k, a, pozniej)["razem"] == {"powod": "okres", "zawezaja": [0, 1]}
+    x = _policz(k, a, dosc, krotko)["razem"]
+    assert (x["powod"], x["tygodni"], x["min_tygodni"], x["zawezaja"]) == ("krotko", 29, 30, [2])
+    assert _policz(k, a, dosc)["razem"]["powod"] is None, "30 tygodni wystarcza"
+    x = _policz(k, krotko, *_zapisz(_co_tydzien([2] * 29), tygodni=29))["razem"]
+    assert (x["powod"], x["zawezaja"]) == ("krotko", []), "przy równych testach żaden nie zawęża"
+    assert _policz(k, pusta, a, druga)["razem"]["puste"] == [0, 2]
 
 
-def test_zgadza_sie_z_liczeniem_minuta_po_minucie():
+def _tydzien(t):
+    """From Sunday 17:00 in New York, counted without the code of the program."""
+    return (
+        (datetime.fromtimestamp(t, ZoneInfo("America/New_York")).replace(tzinfo=None) + timedelta(hours=7))
+        .date()
+        .toordinal()
+        - 1
+    ) // 7
+
+
+def _wolno(transakcje, od, do):
+    """Sum, fall and worst week of (closing time, result), one trade after another."""
+    saldo = szczyt = spadek = 0.0
+    tygodnie = dict.fromkeys(range(_tydzien(od), _tydzien(do - 1) + 1), 0.0)
+    for t, r in sorted(transakcje):
+        saldo += r
+        szczyt = max(szczyt, saldo)
+        spadek = max(spadek, szczyt - saldo)
+        for tydzien in range(max(tygodnie) + 1, _tydzien(t) + 1):
+            tygodnie[tydzien] = 0.0
+        tygodnie[_tydzien(t)] += r
+    return {"suma": saldo, "obsuniecie": spadek, "najgorszy_tydzien": min(tygodnie.values())}
+
+
+def test_zgadza_sie_z_liczeniem_transakcja_po_transakcji():
     g = np.random.default_rng(5)
-    for proba in range(40):
+    for proba in range(60):
         badane = []
         for _ in range(int(g.integers(2, 6))):
-            n = int(g.integers(1, 60))
-            wej = NIEDZIELA + 60 * np.sort(g.integers(0, 35 * 7 * 1440 // (1 + 200 * (proba % 2)), n))
-            wyj = wej + 60 * g.integers(0, 3000, n)
+            od, do = (NIEDZIELA + TYDZIEN * int(x) for x in (g.integers(0, 3), g.integers(38, 45)))
+            n = int(g.integers(20, 90))
+            # Every other set is crowded into a few days, so that many positions are open at once.
+            srodek = NIEDZIELA + 20 * TYDZIEN
+            a, b = (srodek, srodek + 3 * DOBA) if proba % 2 else (od, do)
+            wej = np.sort(g.integers(a // 60, b // 60, n)) * 60
+            wyj = wej + 60 * g.integers(0, 12000, n)
             strona = g.integers(0, 4, n)
-            badane.append(Handel(NIEDZIELA, NIEDZIELA + 35 * TYDZIEN, wej, wyj, wej, strona, strona, g.choice([-1.0, 0.5, 2.0], n)))  # fmt: skip
+            r = g.choice([-1.0, -1.0, 0.5, 2.0], n)
+            badane.append(Handel(od, do, wej, wyj, wej, strona, strona, r))
         x = razem.policz(badane)
-        wej, wyj, r, strona = (np.concatenate([getattr(b, p) for b in badane]) for p in ("wejscie_t", "wyjscie_t", "r", "strona"))  # fmt: skip
-        otwarte = [((wej <= t) & ((wyj > t) | (wej == t))) for t in np.sort(wej)]
-        ile = [int(m.sum()) for m in otwarte]
-        assert x["naraz"] == {"ile": max(ile), "kiedy": int(np.sort(wej)[int(np.argmax(ile))])}
-        assert x["takie_same"]["ile"] == max(int(np.bincount(strona[m]).max()) for m in otwarte)
-        saldo, szczyt, spadek = 0.0, 0.0, 0.0
-        for _, wynik in sorted(zip(wyj.tolist(), r.tolist(), strict=True)):
-            saldo += wynik / len(badane)
-            szczyt = max(szczyt, saldo)
-            spadek = max(spadek, szczyt - saldo)
-        assert x["razem"]["obsuniecie"] == pytest.approx(spadek) and x["razem"]["suma"] == pytest.approx(
-            saldo
-        )
+        od, do = max(b.od for b in badane), min(b.do for b in badane)
+        osobno = [
+            [t for t in zip(b.wejscie_t.tolist(), b.wyjscie_t.tolist(), b.strona.tolist(), b.r.tolist(), strict=True) if od <= t[0] < do]
+            for b in badane
+        ]  # fmt: skip
+        wszystkie = [t for s in osobno for t in s]
+        wzor = _wolno([(t[1], t[3] / len(badane)) for t in wszystkie], od, do)
+        assert {p: x["razem"][p] for p in wzor} == pytest.approx(wzor), proba
+        kazda = [_wolno([(t[1], t[3]) for t in s], od, do) for s in osobno]
+        assert x["osobno"] == pytest.approx(
+            {p: sum(w[p] for w in kazda) / len(kazda) for p in ("obsuniecie", "najgorszy_tydzien")}
+            | {"najplytsze": min(w["obsuniecie"] for w in kazda)}
+        ), proba
+        naraz = takie = (0, 0, 0)
+        for t in sorted({t[0] for t in wszystkie}):
+            otwarte = [y[2] for y in wszystkie if y[0] == t or y[0] < t < y[1]]
+            naraz = max(naraz, (len(otwarte), 0, -t))
+            takie = max(takie, *((otwarte.count(s), -t, -s) for s in set(otwarte)))
+        assert x["naraz"] == {"ile": naraz[0], "kiedy": -naraz[2]}
+        assert (x["takie_same"]["ile"], x["takie_same"]["kiedy"]) == (takie[0], -takie[1]), proba
 
 
 def test_pozycja_zamknieta_w_minucie_nowego_wejscia_juz_nie_jest_otwarta():

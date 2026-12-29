@@ -63,9 +63,10 @@ Sekcja „Czy to różne strategie?” na ekranie „Porównanie”, od dwóch s
 Sekcja „Gdyby grać je razem” pod podobieństwem, w tej samej odpowiedzi serwera (`razem`). Nie jest próbą i nie zmienia werdyktu.
 - Każda strategia ma równą część ryzyka (R dzielone przez ich liczbę), więc zestaw ryzykuje tyle, ile jedna strategia za całość. Bez tego obsunięcie rośnie z samą liczbą strategii i niczego nie mówi.
 - Suma zestawu to średnia sum, a nie zysk z łączenia. Mówi o tym opis pod liczbą.
-- Liczą się transakcje, które weszły we wspólnym okresie testów. Saldo zmienia się w chwili zamknięcia, a z zamkniętych w tej samej minucie strata idzie pierwsza, jak w symulatorze konta. Straty na otwartych pozycjach nie widać.
+- Liczą się transakcje, które weszły we wspólnym okresie testów. Saldo zmienia się w chwili zamknięcia, a z zamkniętych w tej samej minucie strata idzie pierwsza, jak w symulatorze konta. Straty na otwartych pozycjach nie widać, i mówi o tym zdanie pod wynikiem.
+- Obok średniego obsunięcia pojedynczej strategii stoi najpłytsze: zestaw bywa lepszy od średniej, a gorszy od najspokojniejszej z nich.
 - Pozycja zamknięta w minucie nowego wejścia już się nie liczy do otwartych naraz. Pozycja otwarta i zamknięta w tej samej minucie się liczy.
-- Zamiast liczb jest powód: `okres` (brak wspólnego okresu), `krotko` (poniżej 30 tygodni) albo `puste` (strategia bez transakcji w tym okresie).
+- Zamiast liczb jest powód: `okres` (brak wspólnego okresu), `krotko` (poniżej 30 tygodni) albo `puste` (strategia bez transakcji w tym okresie). Zdanie nazywa strategie, bez których zestaw da się policzyć albo okres będzie dłuższy (`zawezaja`).
 
 ## Testy ekranów
 `node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.

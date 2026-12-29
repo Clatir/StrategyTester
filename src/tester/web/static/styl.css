@@ -116,7 +116,7 @@ label.wybor span { min-width: 0; overflow-wrap: anywhere; }
 .pole { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
 .pole > label, .etykieta { color: var(--cichy); font-size: .9rem; }
 .z-jednostka { display: flex; align-items: center; gap: .35rem; }
-.z-jednostka > select { min-width: 0; flex: 0 1 auto; }
+.z-jednostka > select { min-width: 0; }
 .rzad { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; }
 /* texts under the fields come and go; aligned to the top, the fields stay where they are */
 .rzad.od-gory { align-items: flex-start; }
