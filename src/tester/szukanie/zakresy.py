@@ -65,7 +65,7 @@ class Szablon:
 
 SZABLONY = {
     s.id: s for s in (
-        Szablon("wszystko", "Po trochu wszystkiego", "Ustawienia klocków, SL, TP, czas trzymania, godziny, dni i jeden inny klocek.",
+        Szablon("wszystko", "Po trochu wszystkiego", "Ustawienia klocków, SL, TP, czas trzymania i jeden inny klocek. Godziny i dni wejścia tylko wtedy, gdy strategia nie ma własnych.",
                 ("ustawienia", "interwaly", "wyjscia", "pora", "klocki")),
         Szablon("ustawienia", "Dostrój ustawienia", "Liczby, opcje i interwały klocków, które strategia już ma.", ("ustawienia", "interwaly")),
         Szablon("wyjscia", "Dopasuj SL, TP i czas trzymania", "Odległość SL i TP, ich granice w pipsach, zarządzanie pozycją i najdłuższy czas trzymania.", ("wyjscia",)),
@@ -284,9 +284,18 @@ def wszystkie(d: dict, *, dostepne: Collection[str]) -> tuple[Os, ...]:
     return tuple(o for o, _ in _osie(d, dostepne))
 
 
+def _w_szablonie(d: dict, szablon: Szablon, znane: Sequence[tuple[Os, bool]]) -> list[tuple[Os, bool]]:
+    """Axes of the template. Hours and days that the user gave the strategy stay as they are until the user asks
+    for others, also by choosing the template that looks for nothing else."""
+    pilnowane = () if szablon.grupy == ("pora",) else ("godziny", "dni")
+    baza = wczytaj(d).slownik()
+    trzymane = {k for k in pilnowane if baza.get(k)}
+    return [(o, reczna or o.klucz in trzymane) for o, reczna in znane if o.grupa in szablon.grupy]
+
+
 def reczne(d: dict, szablon: Szablon, *, dostepne: Collection[str]) -> tuple[Os, ...]:
     """Axes that fit the template but change the idea, such as the hour of a strategy that is one hour."""
-    return tuple(o for o, reczna in _osie(d, dostepne) if o.grupa in szablon.grupy and reczna)
+    return tuple(o for o, reczna in _w_szablonie(d, szablon, _osie(d, dostepne)) if reczna)
 
 
 def osie(
@@ -295,7 +304,7 @@ def osie(
     """`dostepne`: ids of blocks that have data. `wybor`: numbers of values per axis, used instead of the template."""
     znane = _osie(d, dostepne)
     if wybor is None:
-        return tuple(o for o, reczna in znane if o.grupa in szablon.grupy and not reczna)
+        return tuple(o for o, reczna in _w_szablonie(d, szablon, znane) if not reczna)
     ile = {o.klucz: len(o.wartosci) for o, _ in znane}
 
     def pasuje(klucz: str, numery: object) -> bool:

@@ -31,6 +31,7 @@ D = ustalenia właściciela (ze specyfikacji), T = decyzje podjęte w trakcie pr
 | D25 | Automatyczne testowanie wielu konfiguracji przy jak najmniejszej liczbie kliknięć | wiadomość z 28.12.2026 |
 | D26 | W tworzeniu programu wszystko, co może iść równolegle, idzie równolegle, bez żadnej utraty jakości | wiadomość z 28.12.2026 |
 | D27 | Praca do ok. 7:00–8:00 rano. Po 1.3.0 od razu 1.4.0: zarządzanie pozycją i symulator konta | wiadomość z 28.12.2026, zakres z propozycji, bez sprzeciwu |
+| D28 | Automat domyślnie nie zmienia godzin wpisanych w strategii. Potem jedno przeszukiwanie na prawdziwych cenach, mimo że każda konfiguracja zostaje w liczniku. Zmienia T56 tylko dla tego przeszukiwania | wiadomość z 29.12.2026, wybór z propozycji |
 
 ## Decyzje podjęte w trakcie
 Format: numer, data, wybór | opcje | powód | jak cofnąć.
@@ -243,3 +244,5 @@ Wersji jest 100 i losują wszystkie takie klocki strategii naraz. Reszta strateg
 **T100** (29.12.2026) Ekran „Porównanie” mówi, czy zaznaczone strategie są różne: korelacja tygodniowych sum R, od 0,7 „prawie to samo”, od 0,3 „podobne”, od −0,3 w dół „odwrotne”. Potrzeba 30 tygodni, w których grały obie. Obok jest liczba niezależnych strategii: n² przez sumę macierzy korelacji, z ujemnymi jako 0. To nie próba, werdyktu nie zmienia. | korelacja dzienna; kolorowa siatka par; poprawka na przypadek w krótkim teście | Podobne strategie grane naraz to jeden większy zakład, a kilka ich dodatnich wyników to jedno potwierdzenie. Tydzień jest jednostką w całej statystyce badania. Przy krótkim teście przypadek zaniża liczbę niezależnych, czyli błąd idzie w ostrożną stronę.
 
 **T101** (29.12.2026) Ekran „Porównanie” pokazuje zaznaczone strategie na jednym koncie, każdą za równą część ryzyka: największe obsunięcie obok średniego obsunięcia pojedynczej, najgorszy tydzień, krzywą i najwięcej pozycji naraz. To nie próba i nie „łączenie strategii” z planu: niczego nie wybiera i nie ma werdyktu. | każda za całe ryzyko; wagi dobrane do wyniku; ranking najlepszych zestawów | Przy całym ryzyku na każdą obsunięcie rośnie z samą liczbą strategii. Dobrane wagi i ranking zestawów to wybór na tych samych danych, więc wyglądałyby lepiej, niż wypadną. | `src/tester/web/razem.py`
+
+**T102** (29.12.2026) Automat nie rusza ani godzin, ani dni wejścia, jeśli strategia ma własne. Włącza je użytkownik przy jednej strategii albo szablon „Dopasuj godziny i dni”. Przy wielu strategiach zostają zawsze. | tylko godziny; osobny przełącznik na ekranie; godziny tylko węższe niż wpisane | Kto wpisał godziny albo dni, ten je wybrał, a oba pola stoją w edytorze obok siebie. Szablon od godzin wybiera się właśnie po to, żeby szukać innych. Przełącznik powtarzałby pole, które już jest na liście wartości. | `zakresy._w_szablonie`

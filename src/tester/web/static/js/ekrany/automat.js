@@ -12,6 +12,7 @@ const NAJMNIEJSZY_SPREAD = 0.1;
 const NAJDLUZEJ_GODZIN = 168; // a week
 const NAJWIECEJ_FINALISTOW = 5;
 const PAMIETANYCH_WYBOROW = 200; // everything the screens remember has to fit in 64 KB
+const ZOSTAJE = { godziny: 'zostają godziny ze strategii', dni: 'zostają dni ze strategii' };
 const GRUPY = { ustawienia: 'Ustawienia klocków', interwaly: 'Interwały', wyjscia: 'SL, TP i czas trzymania', pora: 'Godziny i dni', klocki: 'Dodawanie i podmiana klocków' };
 const Z_SZABLONU = 'szablon'; // in place of a mark: values that came just now with the user's template
 let widok = null; // what was shown here last: 'formularz' or the id of a search
@@ -397,6 +398,7 @@ async function formularz(miejsce, wskazana, ctx) {
     const poleWlasnych = wlasne ? pole('Własne wartości', wlasne) : null;
     poleWlasnych?.append(el('p', { class: 'pomoc' }, `Od ${doPola(o.pole.min)} do ${doPola(o.pole.maks)}, co ${doPola(o.pole.krok)}${o.pole.jednostka ? ` (${o.pole.jednostka})` : ''}. Dojdą do zaznaczonych.`));
     const lista_ = el('div', { class: 'wartosci', id: `${id}-wartosci`, hidden: true }, el('div', { class: 'formacje' }, pojedyncze), poleWlasnych);
+    const swoja = o.klucz in ZOSTAJE && wybrane()[0]?.definicja[o.klucz]?.length; // the user gave them, so the program says why it leaves them alone
     const skrot = el('span', { class: 'cichy maly' });
     const guzik = el('button', { type: 'button', class: 'maly', 'aria-expanded': 'false', 'aria-controls': `${id}-wartosci`, 'aria-label': `Wartości: ${o.nazwa}`, onclick: () => { lista_.hidden = !lista_.hidden; guzik.setAttribute('aria-expanded', String(!lista_.hidden)); } }, 'Wartości');
     function pokazStan() {
@@ -406,7 +408,7 @@ async function formularz(miejsce, wskazana, ctx) {
       calosc.indeterminate = calosc.checked && x.size < o.wartosci.length;
       pojedyncze.forEach((p, i) => { p.querySelector('input').checked = x.has(i); });
       const t = [...[...x].sort((a, b) => a - b).map((i) => o.wartosci[i]), ...moje.map((x) => `${doPola(x)}${zJednostka}`)];
-      skrot.textContent = !t.length ? (o.domyslnie === false ? ' · domyślnie wyłączone' : ' · bez zmian') : ` · ${t.slice(0, 5).join(', ')}${t.length > 5 ? ` i jeszcze ${liczba(t.length - 5)}` : ''}`;
+      skrot.textContent = !t.length ? ` · ${o.domyslnie !== false ? 'bez zmian' : swoja ? ZOSTAJE[o.klucz] : 'domyślnie wyłączone'}` : ` · ${t.slice(0, 5).join(', ')}${t.length > 5 ? ` i jeszcze ${liczba(t.length - 5)}` : ''}`;
     }
     pokazStan();
     return el('div', { class: 'os' }, el('div', { class: 'os-gora' }, el('label', { class: 'wybor' }, calosc, el('span', {}, o.nazwa, skrot)), guzik), lista_);
