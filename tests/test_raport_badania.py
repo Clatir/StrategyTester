@@ -268,3 +268,5 @@ def test_sesja_zna_godziny_wariantu_ktory_gral():
     for okna, nazwa in (((0,), "03:00–04:00"), ((0, 1), "03:00–04:00 i 06:00–07:00"), ((0, 2), "3–8")):
         s["okna"] = [{**s["okna"][0], "wariant": v} for v in okna]
         assert f"<td>Londyn ({nazwa})</td>" in raport_badania.html(w)
+    s["okna"][1]["n"] = 0
+    assert "<td>Londyn (03:00–04:00)</td>" in raport_badania.html(w), "okno bez transakcji nie dodaje godzin"

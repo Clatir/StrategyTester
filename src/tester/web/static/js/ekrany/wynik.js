@@ -255,6 +255,8 @@ function losowePoziomy(s, nazwy) {
     el('p', { class: 'maly cichy' }, `W wersjach losowych zmienia się tylko miejsce poziomu (${klocki}): strona i szerokość zostają, reszta strategii też.${p.klocki.some((k) => ['fibo', 'ote'].includes(k)) ? ' Strefa w innym miejscu ruchu ma inną odległość do SL, więc także inny koszt w R.' : ''} To tylko opis, werdyktu nie zmienia.${dopisek}`));
 }
 
+const SKROTY_DNI = { niedziela: 'nd', poniedziałek: 'pn', wtorek: 'wt', środa: 'śr', czwartek: 'czw', piątek: 'pt' };
+
 /** `lista`: the list of trades once it is here; then a bar shows the trades it stands for. */
 function podzial(s, lista) {
   if (!s.n) return { tresc: el('p', { class: 'cichy' }, 'Nie było transakcji, więc nie ma czego dzielić.'), odNowa() {} };
@@ -279,7 +281,7 @@ function podzial(s, lista) {
     if (k === 'godzina') return { etykieta: nazwaGrupy(k, g, pora), krotka: String(g) };
     // the brackets and units stay in the full name; under a narrow bar there is room for the core only
     const t = nazwaGrupy(k, g, pora);
-    if (k === 'dzien') return { etykieta: t, krotka: t.slice(0, t.startsWith('ś') || t.startsWith('c') ? 3 : 2) };
+    if (k === 'dzien') return { etykieta: t, krotka: SKROTY_DNI[t] ?? t };
     return { etykieta: t, krotka: k === 'sesja' ? t.replace(/ \(.*/, '').replace('popołudnie NY', 'popoł. NY') : k === 'sl_spready' ? t.replace(' spreadów', '').replace('ponad ', '> ') : t };
   };
   const grupy = Object.fromEntries(Object.entries(s.podzial).filter(([, g]) => Array.isArray(g) && g.length).map(([k, g]) => [k, g.map((x) => ({ ...x, ...etykieta(k, x.grupa) }))]));
@@ -430,9 +432,25 @@ function koniecPozycji(t) {
   return t.weekend ? `${dni}, także przez weekend` : `${dni}, najpóźniej piątek 16:00 NY`;
 }
 
+const godzinyWejscia = ({ godziny: g }) => (g?.length ? g.map((x) => x.join('–')).join(' i ') : 'cała doba');
+const dniWejscia = ({ dni }) => (dni?.length ? DNI_WEJSCIA.filter(([kod]) => dni.includes(kod)).map(([, n]) => n.toLowerCase()).join(', ') : 'wszystkie');
+
+/** A rule of the versions that played the test: once when it is common, otherwise each with its windows. */
+function zasadaTestu({ okna, warianty }, opisz) {
+  const grane = okna.some((o) => o.n) ? okna.filter((o) => o.n) : okna;
+  const rozne = new Map();
+  for (const { wariant } of grane) {
+    const opis = opisz(warianty[wariant].definicja);
+    const klucz = [opis].flat().map((x) => x.textContent ?? x).join('\n');
+    rozne.set(klucz, { opis, ile: (rozne.get(klucz)?.ile ?? 0) + 1 });
+  }
+  const x = [...rozne.values()];
+  return x.length === 1 ? x[0].opis : x.map(({ opis, ile }) => el('div', {}, opis, el('span', { class: 'cichy maly' }, ` (okna testu: ${ile} z ${grane.length})`)));
+}
+
 function zalozenia(w, s) {
   const k = w.koszty;
-  const g = s.definicja.godziny;
+  const zasada = (opisz) => zasadaTestu(s, opisz);
   const poz = (t, d) => el('div', {}, el('dt', {}, t), el('dd', {}, d));
   return el('aside', { class: 'blok zalozenia', 'aria-label': 'Założenia' },
     el('h2', {}, 'Założenia'),
@@ -446,12 +464,12 @@ function zalozenia(w, s) {
       poz('Około 17:00 NY', `bez wejść, spread × ${liczba(k.mnoznik_1700, 0, 1)}`),
       poz('Ceny ze świec M1', k.wykres === 'mid' ? 'środek widełek (mid)' : 'bid'),
       poz('SL i TP w jednej świecy M1', 'liczone jako strata'),
-      poz('Godziny wejścia (NY)', g.length ? g.map((x) => x.join('–')).join(' i ') : 'cała doba'),
-      poz('Dni wejścia (NY)', s.definicja.dni ? DNI_WEJSCIA.filter(([kod]) => s.definicja.dni.includes(kod)).map(([, n]) => n.toLowerCase()).join(', ') : 'wszystkie'),
-      poz('Granice SL', granicePoziomu(s.definicja.sl)),
-      poz('Granice TP', granicePoziomu(s.definicja.tp)),
-      poz('Zarządzanie pozycją', zarzadzaniePozycja(s.definicja.zarzadzanie)),
-      poz('Koniec pozycji', koniecPozycji(s.definicja.trzymanie)),
+      poz('Godziny wejścia (NY)', zasada(godzinyWejscia)),
+      poz('Dni wejścia (NY)', zasada(dniWejscia)),
+      poz('Granice SL', zasada((d) => granicePoziomu(d.sl))),
+      poz('Granice TP', zasada((d) => granicePoziomu(d.tp))),
+      poz('Zarządzanie pozycją', zasada((d) => zarzadzaniePozycja(d.zarzadzanie))),
+      poz('Koniec pozycji', zasada((d) => koniecPozycji(d.trzymanie))),
       poz('Policzono', `${chwila(w.kiedy)}, ziarno ${w.ziarno}, wersja zasad ${w.kod}`)),
     el('p', { class: 'maly cichy' }, 'Koszty to założenia, a nie dane brokera. Wynik z przeszłości niczego nie obiecuje.'));
 }
@@ -605,7 +623,7 @@ async function jeden(miejsce, id, nr, ctx) {
         el('button', { type: 'button', class: 'maly', id: 'do-listy', onclick: () => { const x = document.getElementById('transakcje'); x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); } }, 'Pokaż listę'),
         el('button', { type: 'button', class: 'maly', id: 'wszystkie-transakcje', onclick: () => { lista.wyczysc(); ogloś('Lista pokazuje znowu wszystkie transakcje.'); } }, 'Pokaż wszystkie transakcje')] : null);
     };
-    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, pora: poraWejscia(s), godziny: s.definicja.godziny, dni: s.definicja.dni, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
+    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, pora: poraWejscia(s), zasady: (i) => s.warianty[t.wariant[i]].definicja, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
     wymien(transakcjeMiejsce, lista.wezel);
     if (!lista.filtr) return;
     podzielone = podzial(s, lista);

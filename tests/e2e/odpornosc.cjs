@@ -380,6 +380,58 @@ async function godzinyWejscia(strona, { adres, api }) {
   await zrzut(strona, 'wynik-godziny');
 }
 
+/** Another version of the strategy played a part of the test: the screen shows its rules and not only the base ones. */
+async function innaWersjaWTescie(strona, { adres, api }) {
+  const d = (await api('strategie')).find((s) => s.id === '6.1-donchian-w-trendzie').definicja;
+  const gotowy = await policz({ api }, { ...d, nazwa: 'Wejścia od 02:15 do 04:45', godziny: [['02:15', '04:45']], warianty: [] });
+  const [, , id] = gotowy.split('/');
+  // Made-up prices would have to choose the other version, so the answer says that it was chosen: the real
+  // entries belong to the other version, and the base one gets hours without any of them.
+  let bazaGra = true;
+  const koniec = [
+    await zaklocaj(strona, 'GET', `/api/wyniki/${id}`, async (droga) => {
+      const w = await (await droga.fetch()).json();
+      const [s] = w.strategie;
+      const [okno] = s.okna;
+      const inna = { ...s.warianty[0], opis: 'inne godziny', definicja: { ...s.definicja, dni: ['nd', 'pn', 'wt', 'sr', 'cz', 'pt'] } };
+      s.definicja = { ...s.definicja, godziny: [['13:00', '15:00']] };
+      s.warianty = [{ ...s.warianty[0], definicja: s.definicja }, inna];
+      s.okna = [...(bazaGra ? [{ ...okno, n: 1 }] : []), { ...okno, wariant: 1 }, { ...okno, wariant: 1 }];
+      await droga.fulfill({ json: w });
+    }, 9),
+    await zaklocaj(strona, 'GET', `/api/wyniki/${id}/0/transakcje`, async (droga) => {
+      const t = await (await droga.fetch()).json();
+      await droga.fulfill({ json: { ...t, wariant: t.wariant.map(() => 1) } });
+    }, 9),
+  ];
+  const zalozenie = async (nazwa) => (await strona.locator('.zalozenia dl > div', { hasText: nazwa }).locator('dd').innerText()).split('\n');
+  const otworz = async () => { await strona.goto('about:blank'); await strona.goto(`${adres}/#${gotowy}`); await strona.locator('.wirtualna tbody td button').first().waitFor(); };
+  await otworz();
+  let godziny = await zalozenie('Godziny wejścia');
+  warunek(isDeepStrictEqual(godziny, ['13:00–15:00 (okna testu: 1 z 3)', '02:15–04:45 (okna testu: 2 z 3)']), `założenia podają godziny obu wersji, które grały (${godziny.join('; ')})`);
+  warunek(isDeepStrictEqual(await zalozenie('Koniec pozycji'), ['najpóźniej piątek 16:00 NY']), 'zasada wspólna dla obu wersji stoi raz');
+  const dni = await strona.locator('[data-podzial="dzien"] svg').textContent();
+  warunek(['pn', 'wt', 'śr', 'czw', 'pt'].every((x) => dni.includes(x)) && !/śro|po(?!n)|pi/.test(dni), 'dni mają pod słupkami zwykłe skróty');
+  await zrzut(strona, 'wynik-dwie-wersje', true);
+  bazaGra = false;
+  await otworz();
+  godziny = await zalozenie('Godziny wejścia');
+  warunek(isDeepStrictEqual(godziny, ['02:15–04:45']), `założenia nie podają godzin wersji, która nie grała (${godziny.join('; ')})`);
+  await strona.locator('.wirtualna tbody td button').first().click();
+  const okno = strona.locator('dialog');
+  await okno.locator('svg path').first().waitFor();
+  await okno.getByLabel('Pora wejścia i zakres poprzedniego dnia').check();
+  await okno.locator('.legenda', { hasText: 'pora wejścia' }).waitFor();
+  const wPorze = await okno.locator('svg').first().evaluate((svg) => {
+    const x = Number(svg.querySelector('line[stroke="var(--seria2)"]').getAttribute('x1')); // the SL starts at the entry
+    return [...svg.querySelectorAll('rect[fill="var(--zaznaczenie)"]')].some((r) => { const od = Number(r.getAttribute('x')); return od <= x && x <= od + Number(r.getAttribute('width')); });
+  });
+  warunek(wPorze, 'wejście leży w zaznaczonej porze wejścia swojej wersji');
+  await zrzut(strona, 'transakcja-inna-wersja');
+  await strona.keyboard.press('Escape');
+  for (const f of koniec) await f();
+}
+
 async function listaWynikow(strona, { adres, api, folder }, wynik) {
   const id = wynik.split('/')[2];
   const wzor = path.join(folder, 'wyniki', 'program', id);
@@ -495,7 +547,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
     await policz(serwer, '6.1-donchian-w-trendzie'); // so that the lists have what to choose from
   }
   const pary = [
-    [juzLiczone, wspolny.wynik], [ekranWyniku, wspolny.wynik], [godzinyWejscia], [listaWynikow, wspolny.wynik], [zapisZOpoznieniem], [bladZapisu], [zapiszJakoNowa], [cofanie], [wersje],
+    [juzLiczone, wspolny.wynik], [ekranWyniku, wspolny.wynik], [godzinyWejscia], [innaWersjaWTescie], [listaWynikow, wspolny.wynik], [zapisZOpoznieniem], [bladZapisu], [zapiszJakoNowa], [cofanie], [wersje],
     [plikiStrategii], [tabPodPanelem], [ustawieniaTestu], [przerwanyTest], [naruszonaHistoria], [bladStrony], [wyglad],
   ];
   for (const [f, ...reszta] of pary) {

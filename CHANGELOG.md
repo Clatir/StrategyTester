@@ -1,5 +1,11 @@
 # Zmiany
 
+## 1.6.2 (2026-12-29)
+- Gdy w teście grał wariant z innymi godzinami, dniami, granicami SL i TP albo zarządzaniem, panel „Założenia” pokazywał tylko zasady wersji podstawowej. Teraz podaje zasady wersji, które naprawdę grały, i w ilu oknach testu.
+- Wykres transakcji zaznacza porę wejścia tej wersji, która zawarła transakcję. Zaznaczona jest też świeca, w której pora się zaczyna: przy zakresie od 02:15 wejście o 02:15 leżało na świecy godzinowej poza zaznaczeniem.
+- Dni tygodnia pod słupkami mają zwykłe skróty.
+- Zmienił się tylko ekran. Wyniki i werdykty są te same.
+
 ## 1.6.1 (2026-12-29)
 - **Wynik nie pokazuje już godzin spoza ustawionego zakresu wejść.** Przy zakresie 02:15–04:45 wykres „Godzina wejścia” rysował całą dobę, a sesja nazywała się „Azja (17–3)”. Teraz wykres ma tylko godziny, w których były wejścia, a sesja nazywa się „Azja (02:15–03:00)”. Tak samo jest w filtrze listy transakcji i w raporcie. Wejścia, sumy i werdykty były policzone dobrze i się nie zmieniły.
 - Dwa zlecenia Automatu albo dwa wyniki zapisane w tej samej sekundzie mogły bardzo rzadko dostać tę samą nazwę, a wtedy drugi zastąpił pierwszy. Teraz program sprawdza, czy nazwa jest wolna.

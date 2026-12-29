@@ -10,7 +10,8 @@ const OBWODKA = 'paint-order:stroke;stroke:var(--panel);stroke-width:3px';
 const jest = (v) => v !== null && v !== undefined;
 
 const minuty = (g) => Number(g.slice(0, 2)) * 60 + Number(g.slice(3));
-const wGodzinach = (m, godziny) => godziny.some(([a, b]) => (a < b ? m >= a && m < b : m >= a || m < b));
+// A candle counts when any of its minutes does: the entry at 02:15 is in the hour candle of 02:00.
+const wGodzinach = (m, ile, godziny) => godziny.some(([a, b]) => (a < b ? m >= a && m < b : m >= a || m < b) || (a - m + 1440) % 1440 < ile);
 
 /**
  * Candles of one trade with the formation, levels and the moment each condition became known.
@@ -61,7 +62,7 @@ export function wykresTransakcji(dane, { wysokosc, widok, tlo, godziny = [], dni
   // Entry hours and days of the strategy and the range of the day before the entry: background, on request.
   const godz = godziny.map((g) => g.map(minuty));
   const nrDni = DNI_WEJSCIA.filter(([kod]) => dni.includes(kod)).map(([, , nr]) => nr);
-  const wPorze = ({ minuta, dzien }) => (!godz.length || wGodzinach(minuta, godz)) && (!nrDni.length || nrDni.includes(dzien));
+  const wPorze = ({ minuta, dzien }) => (!godz.length || wGodzinach(minuta, KROKI[dane.interwal] / 60, godz)) && (!nrDni.length || nrDni.includes(dzien));
   const czyPora = tlo && (godz.length || nrDni.length) && KROKI[dane.interwal] <= 3600 ? s.t.map((t) => wPorze(rozbijNY(t))) : null;
   let poprzedni = null;
   if (tlo && KROKI[dane.interwal] <= 14400) {

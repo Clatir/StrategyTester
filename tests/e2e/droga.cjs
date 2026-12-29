@@ -323,6 +323,7 @@ async function porownaniePar(strona, { adres }) {
   const koniec = await zaklocaj(strona, 'GET', `/api/wyniki/${id}`, async (droga) => {
     const w = await (await droga.fetch()).json();
     const [o] = w.strategie[0].okna;
+    w.strategie[0].warianty.push({ ...w.strategie[0].warianty[0], opis: 'cel od 3R' });
     w.strategie[0].okna = [{ ...o, n: 30 }, { ...o, wariant: 1, opis: 'cel od 3R', n: 50 }, { ...o, wariant: 1, opis: 'cel od 3R', n: 52 }];
     await droga.fulfill({ json: w });
   });

@@ -22,6 +22,7 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Pusta odpowiedź EODHD jest zapisywana tylko przed pierwszą świecą pary. W innym miejscu to błąd, bo zostałaby dziurą na zawsze.
 - Wynik wczytany z pliku ma `z_pliku` i nie otwiera sejfu.
 - Wynik nie wymienia godziny, w której strategia nie mogła wejść. Nazwy sesji i godzin przycina `static/js/pora.js`, a w raporcie `raport_badania._sesja`, do godzin wersji, które grały w oknach testu. Grupa w wyniku (`Azja (17–3)`) zostaje, bo jest kluczem filtra i starszych wyników.
+- Zasady obok wyniku (panel „Założenia”, pora wejścia na wykresie transakcji) biorą się z wersji, które grały w oknach testu, a nie z podstawowej. Transakcja ma `wariant`.
 - Folder wyniku i przeszukiwania zajmuje `wyniki.nowe_id`. Nazwa ma sekundę i cztery losowe znaki, więc bez zajęcia folderu dwa zapisy z jednej sekundy mogłyby się nadpisać. Zdarzyło się to raz na CI.
 - `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany, a suma jest liczona drugi raz tuż przed uruchomieniem. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
 - Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
