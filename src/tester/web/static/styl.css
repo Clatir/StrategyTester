@@ -260,6 +260,25 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .linia-filtra { background: var(--zaznaczenie); border-radius: 4px; padding: .35rem .6rem; }
 .pary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem; align-items: start; }
 
+/* account simulator */
+#konto-zasady { margin: .6rem 0; }
+#konto-zmien .rzad { margin-top: .4rem; }
+#konto-zdanie { font-size: 1.15rem; line-height: 1.45; max-width: 62rem; margin: .9rem 0; }
+#konto-zdanie:empty { margin: 0; }
+#konto-tabela { transition: opacity .15s; }
+#konto-tabela[aria-busy="true"] { opacity: .5; }
+#konto-tabela tbody th { font-weight: 400; min-width: 6.5rem; }
+#konto-tabela thead th { vertical-align: bottom; }
+#konto-tabela .lamany { min-width: 5.5rem; }
+/* the row under the pointer has the same colour, and here the colour says which row is the owner's */
+#konto-tabela tbody tr:hover { background: none; }
+#konto-tabela tbody .twoje, #konto-tabela tbody .twoje:hover { background: var(--zaznaczenie); }
+#konto-tabela .twoje > * { font-weight: 600; }
+#konto-tabela .twoje .cichy { font-weight: 400; }
+#konto-uwagi { max-width: 62rem; margin-top: .7rem; }
+#konto-jak ul { max-width: 62rem; margin: .4rem 0; padding-left: 1.2rem; }
+#konto-jak li { margin: .25rem 0; }
+
 /* comparison */
 #tabela-porownania th, #tabela-porownania td { padding-left: .4rem; padding-right: .4rem; }
 .kolumna-przedzialu { width: 20%; min-width: 8rem; }

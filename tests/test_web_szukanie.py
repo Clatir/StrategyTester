@@ -277,6 +277,7 @@ def test_podglad_mowi_wszystko_i_niczego_nie_wpisuje(k, szukanie):
         "grupa": "wyjscia",
         "wartosci": ["TP 2 R", "TP 3 R"],
         "domyslnie": True,
+        "pole": None,
     }
     granica = czas.z_ny("2015-01-01 00:00")
     # Positions may be held for 20 days, so the break between the two parts is longer than a week.

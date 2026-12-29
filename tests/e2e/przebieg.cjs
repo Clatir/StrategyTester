@@ -1,10 +1,10 @@
 'use strict';
 // End-to-end pass over the interface on made-up prices: node tests/e2e/przebieg.cjs --zrzuty <folder>
-// One part only: --czesc droga | odpornosc | automat | widoki | bez-danych | aktualizacja; in „odpornosc” and „automat” also --przypadek <name of the function>
+// One part only: --czesc droga | odpornosc | automat | konto | widoki | bez-danych | aktualizacja; in „odpornosc” and „automat” also --przypadek <name of the function>
 const { chromium } = require('playwright');
 const { ZRZUTY, argument, bledy, uruchom, zatrzymajWszystko, zrzut } = require('./wspolne.cjs');
 
-const CZESCI = { droga: './droga.cjs', odpornosc: './odpornosc.cjs', automat: './automat.cjs', widoki: './widoki.cjs', 'bez-danych': './bez-danych.cjs', aktualizacja: './aktualizacja.cjs' };
+const CZESCI = { droga: './droga.cjs', odpornosc: './odpornosc.cjs', automat: './automat.cjs', konto: './konto.cjs', widoki: './widoki.cjs', 'bez-danych': './bez-danych.cjs', aktualizacja: './aktualizacja.cjs' };
 
 async function main() {
   const wybrana = argument('--czesc');

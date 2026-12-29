@@ -9,6 +9,7 @@ import { pasuje } from '../szukaj.js';
 import { listaTransakcji, PODZIALY } from './transakcje.js';
 import { otworzWEdytorze } from './strategie.js';
 import { powtorz } from './test.js';
+import { symulator, dobreRyzyko } from './konto.js';
 
 const ROLE = { kontekst: 'Kontekst', sygnal: 'Sygnał', potwierdzenie: 'Potwierdzenie' };
 let widok = null; // what was shown here last: 'lista' or the id of a result
@@ -149,13 +150,14 @@ function zdanieWerdyktu(s) {
   return `${s.werdykt}: ${s.powody.join('; ').replace(/(\d)R\b/g, '$1 R')}.`;
 }
 
-function miary(s, w) {
+/** `procenty`: the line that turns R into percent of the account, made where the simulator can hear it. */
+function miary(s, w, procenty) {
   const z = (k, klasa) => zMiary(MIARY[k], s, w, klasa);
   return [
     el('dl', { class: 'miary' }, z('srednia', 'glowna'), z('suma'), z('obsuniecie'), s.prog_przerwania && ['Obiecująca', 'Potwierdzona w sejfie'].includes(s.werdykt) ? z('stop') : null, z('losowe'), z('trafnosc', 'mniejsza'),
       s.serie ? [z('straty', 'mniejsza'), z('czekanie', 'mniejsza'), z('tempo', 'mniejsza'), Number.isFinite(s.serie.naraz) ? z('naraz', 'mniejsza') : null] : null),
     ostrozniej(s),
-    naProcenty(s),
+    procenty,
     el('details', { id: 'statystyka' }, el('summary', {}, 'Szczegóły statystyczne'),
       el('dl', { class: 'miary bez-linii' }, z('holm'), z('dsr'), z('prob', 'mniejsza'))),
   ];
@@ -176,8 +178,11 @@ function ostrozniej(s) {
   return zdania.length ? el('div', { id: 'ostrozniej', class: 'z-gory' }, zdania.map((t) => el('p', {}, t))) : null;
 }
 
-/** R stays the unit. Percent of the account only on request, as a line of small print. */
-function naProcenty(s) {
+/**
+ * R stays the unit. Percent of the account only on request, as a line of small print.
+ * `naRyzyko(v)` hears about every good number typed here; `ustaw(v)` takes one typed somewhere else.
+ */
+function naProcenty(s, naRyzyko) {
   if (!s.n) return null;
   const linia = el('p', { class: 'maly', id: 'na-procenty', role: 'status' });
   const i = el('input', { id: 'ryzyko', class: 'liczba krotkie', inputmode: 'decimal', value: doPola(wspomnij('ryzyko_procent')), autocomplete: 'off' });
@@ -186,15 +191,19 @@ function naProcenty(s) {
   const przelicz = (koniec) => {
     const v = naLiczbe(i.value);
     const pusto = !i.value.trim();
-    const dobra = v > 0 && v <= 10;
+    const dobra = dobreRyzyko(v);
     if (dobra || pusto) bladPola(i, ''); else if (koniec) bladPola(i, 'Wpisz liczbę większą od 0 i nie większą niż 10.');
     if (dobra || pusto) zapamietaj('ryzyko_procent', pusto ? null : v);
     linia.textContent = !dobra ? '' : `Przy ryzyku ${liczba(v, 0, 2)}% konta na transakcję: razem około ${procent(s.suma * v, 1)}, obsunięcie do około ${procent(-spadek * v, 1)}. To samo przeliczenie, bez procentu składanego, a nie obietnica.`;
+    return dobra ? v : null;
   };
-  i.addEventListener('input', () => przelicz(false));
+  i.addEventListener('input', () => { const v = przelicz(false); if (v) naRyzyko(v); });
   i.addEventListener('change', () => przelicz(true));
   przelicz(false);
-  return el('div', { class: 'procenty' }, el('div', { class: 'zmiana' }, el('label', { for: 'ryzyko', class: 'maly cichy' }, 'Przelicz na konto: ryzyko na transakcję'), i, el('span', { class: 'cichy maly' }, '% konta')), linia);
+  return {
+    wezel: el('div', { class: 'procenty' }, el('div', { class: 'zmiana' }, el('label', { for: 'ryzyko', class: 'maly cichy' }, 'Przelicz na konto: ryzyko na transakcję'), i, el('span', { class: 'cichy maly' }, '% konta')), linia),
+    ustaw(v) { i.value = doPola(v); przelicz(false); },
+  };
 }
 
 function wklad(s, nazwy) {
@@ -479,11 +488,14 @@ async function jeden(miejsce, id, nr, ctx) {
     });
   }
   const powtorka = w.strategie.some(naLiscieStrategii);
-  const zmienioneZasady = ctx.stan && w.kod !== ctx.stan.kod;
+  // `kod` moves with every file of the program, `metoda` only with what can change a number
+  const zmienioneZasady = ctx.stan && (ctx.stan.metoda ? w.metoda !== ctx.stan.metoda : w.kod !== ctx.stan.kod);
 
   const skocz = (nazwa, cel) => el('button', { type: 'button', class: 'maly', onclick: () => { const x = document.getElementById(cel); x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); } }, nazwa);
   const sekcja = (sid, tytul, ...tresc) => el('section', { class: 'blok', id: sid, tabindex: -1, 'aria-label': tytul }, el('h2', {}, tytul), tresc);
   const odp = odpornosc(s);
+  const procenty = naProcenty(s, (v) => konto.ustawRyzyko(v));
+  const konto = symulator({ adres, s, ctx, naRyzyko: (v) => procenty?.ustaw(v) });
 
   wymien(miejsce, el('div', { class: 'wynik-uklad' },
     el('div', { class: 'wynik-glowne' },
@@ -497,15 +509,16 @@ async function jeden(miejsce, id, nr, ctx) {
         el('p', { class: 'cichy', id: 'ile' }, `${transakcji(s.n)} · ${prob(w.proby)} w liczniku w chwili testu · ${opisDanych(w.dane)}`),
         w.szukanie ? el('p', { class: 'cichy', id: 'z-szukania' }, `Wybrana z ${liczba(w.szukanie.konfiguracji)} konfiguracji na wcześniejszych latach. Lat tego testu do wyboru nie używano. `, w.z_pliku ? null : el('a', { href: `#/automat/${w.szukanie.id}` }, 'Zobacz przeszukiwanie')) : null,
         zmienioneZasady ? el('p', { class: 'maly', id: 'stare-zasady' }, 'Policzone wcześniejszą wersją zasad. Ten sam test w tej wersji może dać inne liczby.') : null,
-        miary(s, w),
+        miary(s, w, procenty?.wezel),
         el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis), grajace(s))),
       el('div', { class: 'przyciski dalej' },
         el('button', { type: 'button', id: 'do-edytora', onclick: doEdytora }, 'Otwórz w edytorze'),
         el('button', { type: 'button', id: 'powtorz', disabled: !powtorka, 'aria-describedby': powtorka ? null : 'powod-powtorki', onclick: jeszczeRaz }, 'Powtórz z tymi ustawieniami'),
         powtorka ? null : el('span', { class: 'maly cichy', id: 'powod-powtorki' }, 'Tych zasad nie ma już na liście strategii. Otwórz je w edytorze i zapisz.')),
       sejf(),
-      el('div', { class: 'skoki' }, skocz('Krzywa', 'krzywa'), odp ? skocz('Skąd pochodzi wynik', 'odpornosc') : null, skocz('Klocki', 'klocki'), skocz('Podział', 'podzial'), skocz('Koszty', 'koszty'), skocz('Okna i warianty', 'okna'), skocz('Transakcje', 'transakcje')),
+      el('div', { class: 'skoki' }, skocz('Krzywa', 'krzywa'), skocz('Konto', 'konto'), odp ? skocz('Skąd pochodzi wynik', 'odpornosc') : null, skocz('Klocki', 'klocki'), skocz('Podział', 'podzial'), skocz('Koszty', 'koszty'), skocz('Okna i warianty', 'okna'), skocz('Transakcje', 'transakcje')),
       sekcja('krzywa', 'Krzywa wyniku i obsunięcie', krzywaMiejsce),
+      sekcja('konto', 'Symulator konta', konto.wezel),
       odp ? sekcja('odpornosc', 'Skąd pochodzi wynik', odp) : null,
       sekcja('klocki', 'Co daje każdy klocek', el('p', { class: 'maly cichy' }, 'Różnica to średni wynik z klockiem minus średni wynik bez niego. Gdy przedział przecina zero, nie widać, żeby klocek coś zmieniał.'), wklad(s, nazwy)),
       sekcja('podzial', 'Wynik w podziale', filtrLinia, podzialMiejsce),
