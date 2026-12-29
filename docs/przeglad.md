@@ -378,9 +378,9 @@ W sprawie spreadu zależnego od godziny nasze własne notatki się różniły: p
 
 ### 5.5 Co warto zrobić, a jeszcze nie jest zrobione
 
-- **Porównanie z losowymi poziomami** dla Fibo, wsparć i oporów (5.1–5.3, 6.4–6.6). Od zmyślonych poziomów cena też odbija się w ponad połowie przypadków, więc losowe godziny wejścia to za słaba próba.
+- **Porównanie z losowymi poziomami** dla Fibo, wsparć i oporów (5.1–5.3, 6.4–6.6): zrobione w 1.5.0 (T99), poza formacjami harmonicznymi. Od zmyślonych poziomów cena też odbija się w ponad połowie przypadków, więc losowe godziny wejścia to za słaba próba.
 - **Wynik przed publikacją pomysłu i po niej.** Większość efektów po publikacji słabnie.
-- **Podobieństwo strategii „Obiecujących”.** Trzy dodatnie strategie trendowe to jedno potwierdzenie, nie trzy.
+- **Podobieństwo strategii „Obiecujących”**: zrobione w 1.5.0 na ekranie „Porównanie”. Trzy dodatnie strategie trendowe to jedno potwierdzenie, nie trzy.
 - **Reguła sejfu.** Wynik w sejfie ma się zmieścić w przedziale z testu, więc 5–18% prawdziwych przewag odpadnie tylko dlatego, że zarobiły za dużo. To reguła ze zlecenia, więc zmienić ją może tylko właściciel (T47).
 
 ### 5.6 Jak czytać wyniki badania

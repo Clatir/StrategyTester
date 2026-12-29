@@ -46,6 +46,12 @@ Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych
 
 Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane rok po roku. Dlatego pod opisem jest zdanie, które wersje dały wynik. „Kiedy przestać” jest tylko przy strategii z przewagą.
 
+## Losowe poziomy
+`Praca("poziomy")` liczy `ILE_POZIOMOW` wersji strategii po `Strategia.z_losowymi(nr)` i skleja je z tych samych okien i wariantów co wynik (`badanie._poziomy`). Reguły losowania są w T99.
+- Klocek bierze w tym udział, gdy ma `Klocek.losowy`. Fibo mierzone od harmonicznej nie bierze, bo jego poziom zależy od innego klocka (`Warunek.ma_poziom`).
+- Losuj tylko przez `ulamki` od chwili i strony zdarzenia. Strażnik losowych wersji nie widzi, więc każdy taki klocek musi mieć test, że nie zna przyszłości.
+- W liczniku jest to jeden wpis „losowe” na wariant, nie próba.
+
 ## Pułapki
 - Moneta z T42 rozstrzyga przed potwierdzeniami. Po nich wiedziałaby, która strona zostanie potwierdzona.
 - Gdy strategia zegarowa trzyma pozycję przez większość doby, losowe godziny pochodzą z całej doby. W wąskim pasku losowe strategie byłyby jej kopiami.

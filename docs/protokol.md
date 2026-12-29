@@ -452,3 +452,5 @@ Wybór strategii 7.x opiera się na pracach i publicznych testach, z których cz
 - Kod ma inny odcisk. Test powtórzony w 1.4.0 jest nową próbą, a rundy 1–3 odtwarza się na ich własnych commitach.
 - Obok werdyktu, bez wpływu na niego, doszły dwie liczby: wejście minutę później i średni R w spokojne, zwykłe i nerwowe dni (T98).
 - Strategii z zarządzaniem to badanie nie oceniało. Są do własnych testów, z tym samym licznikiem prób i werdyktem.
+
+**Aneks 2 (29.12.2026, wersja 1.5.0): losowe poziomy obok werdyktu.** Strategia z klockiem, który mówi „cena jest na tym poziomie”, dostaje porównanie ze stu wersjami o poziomach w przypadkowych miejscach (T99). Reguły losowania zapisaliśmy przed pierwszym liczeniem. Silnik, okna, koszty, statystyka i werdykt zostają bez zmian, a zwykłe klocki dają te same zdarzenia co do bitu. Losowe wersje nie są próbami, bo żadnej nie da się wybrać.
