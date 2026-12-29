@@ -137,6 +137,13 @@ def test_badanie_z_wiersza_polecen_tez_wchodzi_do_rodziny_i_zostaje_w_niej():
 # --- a result from another computer
 
 
+ZMIENNOSC = [
+    {"grupa": "spokojne", "n": 80, "srednia": 0.1, "od": -0.1, "do": 0.3},
+    {"grupa": "zwykłe", "n": 40, "srednia": 0.1, "od": -0.2, "do": 0.4},
+    {"grupa": "nerwowe", "n": 0, "srednia": None, "od": None, "do": None},
+]
+
+
 def _bez(sciezka):
     def zmien(w):
         *droga, ostatni = sciezka
@@ -163,6 +170,12 @@ def _bez(sciezka):
         (lambda w: w.update(dane="EODHD M1"), "prawdziwych"),
         (lambda w: w["strategie"][0].update(obsuniecie_mozliwe={"mediana": 1.0}), "obsuniecie_mozliwe.p95"),
         (lambda w: w["strategie"][0].update(pozniej=[{"minuty": 1}]), "pozniej[0].n"),
+        (
+            lambda w: w["strategie"][0].update(zmiennosc=[ZMIENNOSC[0], {"grupa": "nerwowe", "n": 3}]),
+            "zmiennosc[1].srednia",
+        ),
+        (lambda w: w["strategie"][0].update(zmiennosc=[ZMIENNOSC[0] | {"od": "zero"}]), "zmiennosc[0].od"),
+        (lambda w: w["strategie"][0].update(zmiennosc={"spokojne": 1}), "zmiennosc"),
         (lambda w: w["strategie"][0]["przedzial"].update(p=None), "przedzial.p"),
         (lambda w: w["strategie"][0]["transakcje"][0].update(para="=HYPERLINK(1)"), "nie zna"),
         (lambda w: w["strategie"][0]["transakcje"][0].update(powod="inny"), "nie zna"),
@@ -208,6 +221,18 @@ def test_wczytany_wynik_z_notatnika_nie_dubluje_sie(k):
     id_ = k.post("/api/wyniki/plik", content=tresc).json()["id"]
     assert k.post("/api/wyniki/plik", content=tresc).json()["id"] == id_
     assert k.get(f"/api/wyniki/{id_}/0/transakcje").json()["r"] == [2.0] * 120
+
+
+def test_wynik_z_podzialem_wedlug_zmiennosci_i_dawny_bez_niego(k):
+    """Also a result from before the minute of delay was added."""
+    for x, minuty in (({"zmiennosc": ZMIENNOSC}, (1, 5, 15, 60)), ({}, (5, 15, 60))):
+        w = maly_wynik((20, 0.01))
+        w["strategie"][0] |= {**x, "pozniej": [{"minuty": m, "n": 120, "srednia": 0.1} for m in minuty]}
+        o = k.post("/api/wyniki/plik", content=json.dumps(w))
+        assert o.status_code == 200, o.text
+        s = k.get(f"/api/wyniki/{o.json()['id']}").json()["strategie"][0]
+        assert s.get("zmiennosc") == x.get("zmiennosc")
+        assert tuple(y["minuty"] for y in s["pozniej"]) == minuty
 
 
 # --- the management of the position

@@ -42,6 +42,8 @@ Różnica średnich: z klockiem minus bez niego, z przedziałem liczonym na tych
 ## Liczby obok werdyktu
 `seriami` (przedział, p i p po poprawce przy losowaniu serii tygodni, `dlugosc` serii), `na_granicy` (inne losowanie mogłoby zmienić werdykt i nic innego nie stoi na przeszkodzie), `sciagniete`, `wykrywalna`, `prog_przerwania` (spadek w ciągu roku liczony od początku roku), `szansa_w_sejfie`. Żadna nie zmienia werdyktu (T36, T46, T50, T51).
 
+`zmiennosc` dzieli wynik na spokojne, zwykłe i nerwowe dni: ATR(14) z ostatniej świecy D zamkniętej przed wejściem jest porównywany z poprzednimi 250 dniami tej pary (T98). Progów nie wolno brać z samych transakcji, bo zależałyby od dni, które dopiero przyjdą.
+
 Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane rok po roku. Dlatego pod opisem jest zdanie, które wersje dały wynik. „Kiedy przestać” jest tylko przy strategii z przewagą.
 
 ## Pułapki
@@ -49,4 +51,5 @@ Raport opisuje wersję podstawową strategii, a w teście grają wersje wybrane 
 - Gdy strategia zegarowa trzyma pozycję przez większość doby, losowe godziny pochodzą z całej doby. W wąskim pasku losowe strategie byłyby jej kopiami.
 - Sztuczna cena musi być ciągła wewnątrz minuty (szczyt i dołek z mostu Browna). Gdy skacze, SL wypełnia się lepiej niż cena, która naprawdę była na rynku, i szum zaczyna zarabiać.
 - Tygodnie bez transakcji też są losowane. Bez nich przedział byłby za wąski.
+- `badanie.OPOZNIENIA` (5, 15, 60) wchodzi do skrótu zamrożonych protokołów. Nowe opóźnienie dopisuj do `WSZYSTKIE_OPOZNIENIA`, inaczej program odmówi badania i rund.
 - `Praca` i `Zadanie` są kluczem wyniku częściowego. Nowe pole, które zmienia wynik, musi się w nich znaleźć.

@@ -450,4 +450,5 @@ Wybór strategii 7.x opiera się na pracach i publicznych testach, z których cz
 - Dowód, że bez zarządzania nic się nie zmieniło: silnik 1.3.0 i 1.4.0 dostały te same 1500 losowych światów (`swiat` z `tests/test_drugi_silnik.py`, oba tryby konfliktu, 82 898 transakcji) i dały wszystkie kolumny wyniku takie same co do bitu. Skróty dwóch części: `95c94359247cd7bef91fd156` i `4c406e24afa119aead98ad76`.
 - Dlatego kalibracji nie powtarzamy: liczy strategie bez zarządzania, więc dałaby te same liczby (T95).
 - Kod ma inny odcisk. Test powtórzony w 1.4.0 jest nową próbą, a rundy 1–3 odtwarza się na ich własnych commitach.
+- Obok werdyktu, bez wpływu na niego, doszły dwie liczby: wejście minutę później i średni R w spokojne, zwykłe i nerwowe dni (T98).
 - Strategii z zarządzaniem to badanie nie oceniało. Są do własnych testów, z tym samym licznikiem prób i werdyktem.

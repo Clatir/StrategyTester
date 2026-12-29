@@ -275,7 +275,7 @@ function podzial(s, lista) {
 
 function odpornosc(s) {
   const o = s.odpornosc;
-  const reszta = [pozniej(s), jednoUstawienie(s)].filter(Boolean);
+  const reszta = [pozniej(s), jednoUstawienie(s), zmiennosc(s)].filter(Boolean);
   if ((!o || !Object.keys(o).length) && !reszta.length) return null;
   const obok = reszta.length ? el('div', { class: 'trzy z-gory' }, reszta) : null;
   if (!o || !Object.keys(o).length) return obok;
@@ -290,6 +290,19 @@ function odpornosc(s) {
       Number.isFinite(o.dni) ? miara('Rozłożenie w czasie', `${liczba(o.dni)} ${odmien(o.dni, 'dzień', 'dni', 'dni')}`, `Tyle różnych dni z wejściem, w ${liczba(o.tygodnie)} ${odmien(o.tygodnie, 'tygodniu', 'tygodniach', 'tygodniach')}. Wejścia z jednego dnia zwykle wygrywają albo przegrywają razem.`, 'mniejsza') : null),
     obok,
   ];
+}
+
+function zmiennosc(s) {
+  if (!s.zmiennosc?.length || !s.n) return null;
+  const bezHistorii = s.zmiennosc.some((x) => x.grupa === 'bez historii');
+  return el('div', { id: 'zmiennosc', class: 'waskie' }, el('h3', {}, 'Spokojne i nerwowe dni'),
+    el('table', {},
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Dni'), el('th', { scope: 'col', class: 'l' }, MIARY.srednia.nazwa), el('th', { scope: 'col', class: 'l' }, MIARY.transakcji.nazwa))),
+      el('tbody', {}, s.zmiennosc.map((x) => el('tr', {}, el('td', {}, x.grupa),
+        el('td', { class: 'l' }, r(x.srednia, 2, 0), x.n ? el('div', { class: 'cichy maly' }, Number.isFinite(x.od) ? przedzial(x.od, x.do) : 'za mało na przedział') : null),
+        el('td', { class: 'l' }, liczba(x.n)))))),
+    el('p', { class: 'maly cichy' }, `Zmienność pary znana przy wejściu (ATR z 14 dni) na tle jej poprzednich 250 dni. Dolna jedna trzecia to spokojne dni, górna to nerwowe.${s.zmiennosc.some((x) => Number.isFinite(x.od)) ? ' Pod średnią stoi przedział 95%.' : ''}${bezHistorii ? ' „Bez historii” to wejścia, przed którymi było za mało dni do porównania.' : ''}`),
+    el('p', { class: 'maly cichy' }, 'To tylko opis. Jedna z trzech grup często wypada dobrze przez przypadek, a wybór samych „dobrych” dni po obejrzeniu wyniku byłby kolejną próbą.'));
 }
 
 function pozniej(s) {

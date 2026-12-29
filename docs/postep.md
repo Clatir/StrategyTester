@@ -2,7 +2,7 @@
 
 ## Teraz
 - **Wszystkie trzy rundy zamknięte** (`docs/runda-1.md`, `docs/runda-2.md`, `docs/runda-3.md`): policzone, odtworzone i sprawdzone przez niezależną kontrolę. Wyniki w folderze prywatnym. Co dalej: `docs/plan.md`.
-- **Program: wersja 1.4.0**, z zarządzaniem pozycją (T94, T95), symulatorem konta (T96), własnymi wartościami w Automacie (T97) i szacowanym czasem testu. Wersja 1.3.0 dodała Automat (D25, T84–T90, T92, T93) i dziewięć strategii ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
+- **Program: wersja 1.4.0**, z zarządzaniem pozycją (T94, T95), symulatorem konta (T96), własnymi wartościami w Automacie (T97), szacowanym czasem testu oraz podziałem na spokojne i nerwowe dni (T98). Wersja 1.3.0 dodała Automat (D25, T84–T90, T92, T93) i dziewięć strategii ICT (D24). Wcześniej doszły stopy, COT, automatyczna aktualizacja (D22, T78), szybsza kontrola przyszłości (T80–T82) oraz granice SL i TP (D23, T83). Fazy 0–7 zamknięte. Jedyny niespełniony punkt to 1.2, z powodem po stronie EODHD (`docs/zadania.json`).
 - Pierwsze badanie policzone według `docs/protokol.md` i odtworzone co do bitu. Przegląd świeżym okiem nie znalazł błędu zmieniającego werdykt (`docs/archiwum/faza-7.md`). Wyniki są w folderze prywatnym.
 - **Następne wydanie:** zakres wybiera właściciel (`docs/plan.md`).
 - Zostało właścicielowi: lista odbioru na jego komputerze (`docs/odbior.md`).
@@ -42,5 +42,5 @@ Decyzje, które zmieniają znaczenie wyników, zakres albo ekran. Od najważniej
 15. **T91:** One Shot One Kill (12.8) zdarza się tak rzadko, że zwykle dostanie ocenę „Za mało danych”. Zostawiłem reguły ze źródeł, bo ich luzowanie i tak nie wystarczało.
 
 ## Uwagi na później
-- Losowe poziomy jako porównanie dla Fibo i wsparć, wejście minutę później jako stała kontrola, podział wyników według zmienności (`docs/przeglad.md` 5.5).
+- Losowe poziomy jako porównanie dla Fibo i wsparć (`docs/przeglad.md` 5.5, T98). Zmienia metodę, więc wymaga projektu przed liczeniem.
 - Najmniejszy SL (`min_sl`) liczy się od poziomu zlecenia. Gdy zlecenie czeka na godziny wejścia, prawdziwy SL bywa bliższy i jedna transakcja waży wtedy wiele R (kontrola rundy 2). Od 1.2.1 własna strategia może użyć granicy SL, która liczy się od ceny wejścia (T83). Strategie z badania zostają, jak były.

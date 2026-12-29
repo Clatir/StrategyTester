@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from pomoc import bladzenie
 
-from tester import badanie, ocena
+from tester import badanie, ocena, protokol
 from tester import statystyka as st
 from tester.badanie import Liczenie, Ustawienia, okna_lat, rozwin, sklej, wybierz, zbadaj
 from tester.czas import z_ny
@@ -21,6 +21,7 @@ from tester.przebieg import Zakres
 from tester.przyszlosc import CzytaPrzyszlosc
 from tester.sejf import skrot_definicji
 from tester.strategia import DO_PIATKU, ZlaStrategia, wczytaj
+from tester.swiece import zloz
 from tester.wersja import wersja_metody
 
 OD, DO = z_ny("2018-01-07 17:00"), z_ny("2020-01-05 17:00")
@@ -480,7 +481,7 @@ def test_wynik_nie_moze_wisiec_na_jednym_ustawieniu():
 def test_pozniejsze_wejscie_i_najgorszy_sl(wynik, ustawienia):
     _, licz, w, _ = wynik
     for x in w["strategie"]:
-        assert [y["minuty"] for y in x["pozniej"]] == [5, 15, 60]
+        assert [y["minuty"] for y in x["pozniej"]] == [1, 5, 15, 60]
         assert all(0 < y["n"] <= x["n"] * 1.2 for y in x["pozniej"])
         assert x["koszty"]["sl_najgorzej"] < x["srednia"]
         assert x["obsuniecie_mozliwe"]["p95"] > x["obsuniecie_mozliwe"]["mediana"] > 0
@@ -489,7 +490,55 @@ def test_pozniejsze_wejscie_i_najgorszy_sl(wynik, ustawienia):
         assert x["seriami"]["p"] <= x["seriami"]["p_holm"] <= 1 and x["seriami"]["dlugosc"] >= 1
         assert x["sciagniete"] is None and x["na_granicy"] is False
     wpisy = [y for y in licz.licznik.wpisy() if y["typ"] == "start" and y["rodzaj"] == "opoznienie"]
-    assert {y["opoznienie"] for y in wpisy} == {5, 15, 60}
+    assert {y["opoznienie"] for y in wpisy} == {1, 5, 15, 60}
+
+
+def test_wynik_wedlug_zmiennosci_zgadza_sie_z_lista_transakcji(wynik, ustawienia):
+    """Counted again the slow way: day by day, from candles cut at the entry."""
+    w = wynik[2]
+    dzienne = {p: zloz(zrodlo(p), "D") for p in ustawienia.zakres.pary}
+
+    def przy_wejsciu(t):
+        """Only candles already closed, and an ATR of its own."""
+        d = dzienne[t["para"]]
+        ile = int((d.znane <= t["wejscie_t"]).sum())
+        zasiegi = [d.h[0] - d.l[0]]
+        zasiegi += [max(d.h[i], d.c[i - 1]) - min(d.l[i], d.c[i - 1]) for i in range(1, ile)]
+        atr = [sum(zasiegi[:14]) / 14]
+        for z in zasiegi[14:]:
+            atr.append((13 * atr[-1] + z) / 14)
+        *przed, teraz = atr[-251:]
+        assert len(przed) >= 100
+        nizsze = sum(x < teraz for x in przed) / len(przed)
+        return "spokojne" if nizsze < 1 / 3 else "nerwowe" if nizsze > 2 / 3 else "zwykłe"
+
+    for x in w["strategie"]:
+        grupy = {}
+        for t in x["transakcje"]:
+            grupy.setdefault(przy_wejsciu(t), []).append(t["r"])
+        assert len(grupy) == 3
+        assert [y["grupa"] for y in x["zmiennosc"]] == ["spokojne", "zwykłe", "nerwowe"]
+        for y in x["zmiennosc"]:
+            assert y["n"] == len(grupy[y["grupa"]])
+            assert y["srednia"] == pytest.approx(np.mean(grupy[y["grupa"]]))
+            if y["n"] < 30:
+                assert y["od"] is y["do"] is None
+            else:
+                assert y["od"] < y["srednia"] < y["do"]
+
+
+def test_bez_dodatkowych_liczen_nie_ma_podzialu_wedlug_zmiennosci(ustawienia):
+    u = replace(ustawienia, wklad=False, ile_losowych=20)
+    x = zbadaj([rozwin(definicja(), [])], u, Liczenie(u, zrodlo, licznik=None, dane="syntetyczne"))
+    assert x["strategie"][0]["n"] and x["strategie"][0]["zmiennosc"] == x["strategie"][0]["pozniej"] == []
+
+
+def test_minuta_opoznienia_nie_zmienia_zamrozonych_protokolow():
+    """Their fingerprints were written down when the list was 5, 15 and 60 minutes."""
+    dokumenty = STRATEGIE.parent / "docs"
+    for plik, opis in (("badanie", "protokol"), *((f"runda-{i}",) * 2 for i in (1, 2, 3))):
+        p = protokol.wczytaj(STRATEGIE, f"{plik}.json")
+        assert p.skrot in (dokumenty / f"{opis}.md").read_text(encoding="utf-8"), plik
 
 
 def test_opoznienie_przesuwa_wejscie_takze_poza_waznosc_sygnalu(wynik, ustawienia):

@@ -319,7 +319,8 @@ Główna droga od testu do werdyktu zgadza się z literaturą, więc została be
 | **Wynik na tle pozostałych** | Ile zostanie z najlepszego wyniku? Najlepszy z wielu jest prawie zawsze przeceniony, więc program przysuwa go do średniej wszystkich. Działa od pięciu strategii po co najmniej 100 transakcji | T46, [Efron i Morris](https://www.gwern.net/doc/statistics/bayes/1977-efron.pdf) |
 | **„Kiedy przestać”** | Jaki spadek to już nie zwykła zła passa? Większy zdarza się w ciągu roku raz na 20 lat. Próg jest raczej za ciasny, bo zakłada wynik z testu, a na żywo bywa gorzej | T46, [porównanie z CUSUM](https://arxiv.org/pdf/2611.27988) |
 | **Obsunięcie przy innej kolejności tygodni** | Na jaki spadek być gotowym? Historia pokazuje jedną kolejność z wielu | T36, [Magdon-Ismail i Atiya](https://papers.ssrn.com/abstract=874069) |
-| **Wejście 5, 15 i 60 minut później** | Czy zdążysz wejść ręcznie? | T36 |
+| **Wejście 1, 5, 15 i 60 minut później** | Czy zdążysz wejść ręcznie? | T36, T98 |
+| **Spokojne, zwykłe i nerwowe dni** | Czy wynik pochodzi tylko z jednego stanu rynku? O grupie decyduje zmienność znana przy wejściu na tle poprzednich 250 dni tej pary | T98 |
 | **SL po najgorszej cenie minuty** | Ile kosztowałby najgorszy możliwy poślizg na SL? To górna granica kosztu, nie prognoza | T36, pomysł z LEAN i Zipline |
 | **Mediana wariantów** oraz wynik w nauce i w teście | Czy zysk wisi na jednym szczęśliwym ustawieniu? | T36, [Walton](https://www.naaim.org/wp-content/uploads/2014/04/00A_Dave_walton_Know_your_system_topost.pdf) |
 | **Porównanie z innymi godzinami** | Czy w strategii godzinowej liczy się akurat ta godzina? Zwykłe losowe strategie miałyby tę samą godzinę, więc niczego by nie wykryły | T37 |
@@ -379,7 +380,6 @@ W sprawie spreadu zależnego od godziny nasze własne notatki się różniły: p
 
 - **Porównanie z losowymi poziomami** dla Fibo, wsparć i oporów (5.1–5.3, 6.4–6.6). Od zmyślonych poziomów cena też odbija się w ponad połowie przypadków, więc losowe godziny wejścia to za słaba próba.
 - **Wynik przed publikacją pomysłu i po niej.** Większość efektów po publikacji słabnie.
-- **Podział wyniku według zmienności** i **wejście minutę później**, obok 5, 15 i 60 minut.
 - **Podobieństwo strategii „Obiecujących”.** Trzy dodatnie strategie trendowe to jedno potwierdzenie, nie trzy.
 - **Reguła sejfu.** Wynik w sejfie ma się zmieścić w przedziale z testu, więc 5–18% prawdziwych przewag odpadnie tylko dlatego, że zarobiły za dużo. To reguła ze zlecenia, więc zmienić ją może tylko właściciel (T47).
 

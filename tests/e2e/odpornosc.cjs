@@ -310,7 +310,9 @@ async function ekranWyniku(strona, { adres }, wynik) {
   warunek(/w 95 na 100 przypadków nie przekraczał [\d,]+/.test(await strona.locator('.miary').first().textContent()), 'obok obsunięcia z historii stoi możliwe obsunięcie');
   const kiedy = strona.locator('.miary div', { hasText: 'Kiedy przestać' });
   warunek(await kiedy.count() === 0, 'bez przewagi nie ma „Kiedy przestać”');
-  warunek(await strona.locator('#pozniej tbody tr').count() === 4 && /średni wynik wyniósłby/.test(await strona.textContent('#sl-najgorzej')), 'jest tabela „Gdy wejdziesz później” i wynik przy najgorszym wypełnieniu SL');
+  warunek(await strona.locator('#pozniej tbody tr').count() === 5 && /średni wynik wyniósłby/.test(await strona.textContent('#sl-najgorzej')), 'jest tabela „Gdy wejdziesz później” i wynik przy najgorszym wypełnieniu SL');
+  const dni = await strona.locator('#zmiennosc tbody tr').evaluateAll((x) => x.map((y) => [y.cells[0].textContent, Number(y.cells[2].textContent.replace(/\s/g, ''))]));
+  warunek(['spokojne', 'zwykłe', 'nerwowe'].every((x, i) => dni[i]?.[0] === x) && dni.reduce((a, [, n]) => a + n, 0) === wszystkich, `spokojne, zwykłe i nerwowe dni mają razem wszystkie transakcje (${dni.map((x) => x.join(' ')).join(', ')})`);
   const podzialy = await strona.locator('[data-podzial]').evaluateAll((x) => x.map((y) => y.dataset.podzial));
   for (const k of ['rok', 'para', 'kierunek', 'dzien', 'sesja', 'powod', 'sl_spready', 'godzina']) {
     warunek(podzialy.includes(k), `jest podział: ${k}`);
