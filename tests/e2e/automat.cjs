@@ -20,13 +20,13 @@ const SZABLONY = [
   ['klocki', 'Dodaj albo podmień klocek', 'jeden kontekst albo jedno potwierdzenie'],
 ].map(([id, nazwa, opis]) => ({ id, nazwa, opis, wlasny: false }));
 const OSIE = [
-  { klucz: 'sygnal.okres', nazwa: 'Donchian: okres', grupa: 'ustawienia', wartosci: ['10', '15', '30', '40'], domyslnie: true },
+  { klucz: 'sygnal.okres', nazwa: 'Donchian: okres', grupa: 'ustawienia', wartosci: ['10', '15', '30', '40'], domyslnie: true, pole: { min: 2, maks: 500, krok: 1, jednostka: 'świec' } },
   { klucz: 'sygnal.godzina', nazwa: 'Zakres: początek', grupa: 'ustawienia', wartosci: ['18:00', '19:00'], domyslnie: false },
-  { klucz: 'sl', nazwa: 'SL', grupa: 'wyjscia', wartosci: ['1 × ATR', '1,5 × ATR', '2 × ATR', '3 × ATR'], domyslnie: true },
+  { klucz: 'sl', nazwa: 'SL', grupa: 'wyjscia', wartosci: ['1 × ATR', '1,5 × ATR', '2 × ATR', '3 × ATR'], domyslnie: true, pole: { min: 0.1, maks: 20, krok: 0.1, jednostka: '× ATR' } },
   { klucz: 'tp', nazwa: 'TP', grupa: 'wyjscia', wartosci: ['1 R', '1,5 R', '2 R', '3 R'], domyslnie: true },
   { klucz: 'dni', nazwa: 'Dni wejścia', grupa: 'pora', wartosci: ['bez poniedziałku', 'bez piątku', 'wtorek–czwartek'] },
 ];
-const DOMYSLNE = { strategie: 'wszystkie', szablon: 'wszystko', osie: null, limit: { konfiguracje: 2000, minuty: null }, pary: null, pary_osobno: false, ziarno: 0, finalistow: 3 };
+const DOMYSLNE = { strategie: 'wszystkie', szablon: 'wszystko', osie: null, wlasne: {}, limit: { konfiguracje: 2000, minuty: null }, pary: null, pary_osobno: false, ziarno: 0, finalistow: 3 };
 const NAGLOWKI = {
   dobry: 'Znaleziono: ocenę „Obiecująca” ma 1 z 3 finalistów. Wynik utrzymał się w latach 2015–2017, których program nie używał do wyboru. Ostatecznym sprawdzianem jest sejf.',
   zly: 'Nic nie przeszło sprawdzianu. Najlepsze z 500 konfiguracji zarabiały w latach 2012–2014, ale nie wykazały przewagi w latach 2015–2017. Tak kończy się większość przeszukiwań.',
@@ -587,6 +587,107 @@ async function cudzeWartosci(strona, { adres, api }, a) {
   a.praca = null;
 }
 
+async function wlasneWartosci(strona, { adres, api }, a) {
+  await pustaKarta(strona);
+  await zapamietaj(api, { automat: null, automat_jedna: null });
+  await strona.goto(`${adres}/#/automat`);
+  const czytaj = (t) => strona.evaluate(async (x) => (await import('/js/liczby.js')).liczbyZTekstu(x), t);
+  for (const [tekst, liczby] of [
+    ['10 20 30', [10, 20, 30]], ['30, 10,20 ; 10', null], ['30, 10, 20; 10', [10, 20, 30]], ['1,5 2.5', [1.5, 2.5]], ['', []], ['10-50 co 10', [10, 20, 30, 40, 50]],
+    ['1 – 2 co 0,25', [1, 1.25, 1.5, 1.75, 2]], ['0,1-0,5 co 0,1', [0.1, 0.2, 0.3, 0.4, 0.5]], ['5; 10-30 co 10; 100', [5, 10, 20, 30, 100]], ['10 do 25 co 10', [10, 20]],
+    ['1-100 co 1', Array.from({ length: 100 }, (_, i) => i + 1)], ['1-101 co 1', null], ['50-10 co 10', null], ['10-50 co 0', null], ['10-50', null], ['abc', null],
+  ]) {
+    const w = await czytaj(tekst);
+    if (tekst === '30, 10,20 ; 10') warunek(JSON.stringify(w.liczby) === '[10,10.2,30]' && !w.zle, 'przecinek w środku liczby to ułamek');
+    else warunek(liczby ? !w.zle && JSON.stringify(w.liczby) === JSON.stringify(liczby) : Boolean(w.zle) && !w.liczby.length, `własne liczby: „${tekst}”`);
+  }
+
+  const ostatni = () => a.podglady.at(-1);
+  const az = async (f, co) => { for (let i = 0; i < 100 && !f(ostatni()); i++) await strona.waitForTimeout(50); warunek(f(ostatni()), co); };
+  const os = (nazwa) => strona.locator('.os').filter({ has: strona.locator(`[data-os="${nazwa}"]`) });
+  const pole = (nazwa) => strona.locator(`[data-droga="wlasne.${nazwa}"]`);
+  const otworz = async (co) => {
+    const n = a.podglady.length;
+    await strona.goto(`${adres}/#/strategie/${S}`);
+    await strona.goto(`${adres}/#/automat${co}`);
+    while (a.podglady.length === n) await strona.waitForTimeout(50);
+    await strona.locator('#podglad-szukania strong').waitFor();
+    await strona.locator('#wiecej').evaluate((d) => { d.open = true; });
+  };
+  await otworz(`/nowe/${S}`);
+  await strona.getByRole('button', { name: 'Wartości: SL' }).click();
+  await strona.getByRole('button', { name: 'Wartości: Donchian: okres' }).click();
+  warunek(await pole('sl').isVisible() && await pole('dni').count() === 0, 'pole na własne liczby jest tylko tam, gdzie wartość jest liczbą');
+  warunek((await os('sl').innerText()).includes('Od 0,1 do 20, co 0,1 (× ATR)'), 'pod polem stoi, jakie liczby są dobre');
+  await pole('sl').fill('2,5 5-7 co 1');
+  await az((z) => JSON.stringify(z.wlasne) === '{"sl":[2.5,5,6,7]}' && z.osie === null, 'własne liczby dochodzą do tych z listy');
+  warunek((await os('sl').locator('.os-gora').innerText()).includes('i jeszcze 3'), 'i widać je przy nazwie');
+  await obraz(strona, 'automat-wlasne-wartosci');
+  await os('sl').locator('.wartosci input[type=checkbox]').nth(0).uncheck();
+  await az((z) => JSON.stringify(z.osie?.sl) === '[1,2,3]' && z.wlasne.sl.length === 4, 'odznaczenie wartości z listy zostawia własne');
+
+  await pole('sygnal.okres').fill('10 dwa');
+  warunek(await strona.locator('#uruchom-szukanie').isDisabled() && (await strona.innerText('#powod-szukania')).includes('własne wartości: Donchian: okres'), 'niezrozumiały wpis blokuje start, także bez wychodzenia z pola');
+  const ile = a.zlecenia.length;
+  await strona.keyboard.press('Control+Enter');
+  await pole('sygnal.okres').blur();
+  warunek(a.zlecenia.length === ile && (await os('sygnal.okres').innerText()).includes('Nie rozumiem „dwa”'), 'po wyjściu z pola jest zdanie, co jest źle');
+  a.bladPodgladu = (z) => (z.wlasne['sygnal.okres']?.includes(1000) ? { blad: 'Donchian: okres: wpisz liczby od 2 do 500, co 1.', pole: 'wlasne.sygnal.okres' } : null);
+  await pole('sygnal.okres').fill('1000');
+  await os('sygnal.okres').getByText('wpisz liczby od 2 do 500').waitFor();
+  warunek(await strona.locator('#uruchom-szukanie').isDisabled(), 'błąd od programu staje przy tym samym polu');
+  await pole('sygnal.okres').fill('25');
+  await az((z) => JSON.stringify(z.wlasne['sygnal.okres']) === '[25]', 'poprawiony wpis idzie do programu');
+  a.bladPodgladu = null;
+  await strona.locator('[data-os="sygnal.okres"]').click();
+  await az((z) => !('sygnal.okres' in z.wlasne) && !('sygnal.okres' in z.osie), 'odznaczenie całej pozycji usuwa też własne liczby');
+  warunek(await pole('sygnal.okres').inputValue() === '', 'i czyści pole');
+
+  await otworz(`/nowe/${S}`);
+  await strona.getByRole('button', { name: 'Wartości: SL' }).click();
+  warunek(await pole('sl').inputValue() === '2,5 5 6 7' && ostatni().wlasne.sl.length === 4 && !await strona.innerText('#dodano'), 'po powrocie na ekran własne liczby są na miejscu');
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  const { id } = a.pozycje.at(-1);
+  a.skoncz(id, { zlecenie: a.zlecenia.at(-1) });
+  const powtorz = async (nr) => {
+    await strona.goto(`${adres}/#/automat/${nr}`);
+    const n = a.podglady.length;
+    await strona.click('#powtorz-szukanie');
+    while (a.podglady.length === n) await strona.waitForTimeout(50);
+    await strona.locator('#podglad-szukania strong').waitFor();
+  };
+  await otworz(`/nowe/${S2}`);
+  warunek(JSON.stringify(ostatni().wlasne) === '{}' && (await strona.innerText('#dodano')).includes('wróciły domyślne'), 'własne liczby jednej strategii nie przechodzą na drugą');
+  await powtorz(id);
+  warunek(JSON.stringify(ostatni().wlasne) === '{"sl":[2.5,5,6,7]}' && JSON.stringify(ostatni().osie.sl) === '[1,2,3]' && !await strona.innerText('#dodano'), '„Powtórz” przywraca własne liczby');
+
+  // only own numbers, the list untouched: the program writes such an order down without the numbers of values
+  await otworz(`/nowe/${S}`);
+  await strona.click('#osie-domyslne');
+  await az((z) => z.osie === null && JSON.stringify(z.wlasne) === '{}', '„Przywróć domyślne wartości” usuwa też własne liczby');
+  await strona.getByRole('button', { name: 'Wartości: SL' }).click();
+  await pole('sl').fill('8');
+  await az((z) => z.osie === null && JSON.stringify(z.wlasne) === '{"sl":[8]}', 'sama własna liczba');
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  const drugie = a.pozycje.at(-1).id;
+  a.skoncz(drugie, { zlecenie: a.zlecenia.at(-1) });
+  await powtorz(drugie);
+  warunek(JSON.stringify(ostatni().wlasne) === '{"sl":[8]}' && !await strona.innerText('#dodano'), '„Powtórz” działa też wtedy, gdy lista została domyślna');
+
+  // the user's template brings its numbers, and they leave with it
+  a.szablony.push({ id: 'moj-3', nazwa: 'Szeroki SL', opis: 'Twój szablon', wlasny: true, zlecenie: { szablon: 'wyjscia', wlasne: { sl: [9, 10] } } });
+  await otworz(`/nowe/${S}`);
+  await strona.check('#szablon-moj-3');
+  await az((z) => z.szablon === 'moj-3' && JSON.stringify(z.wlasne) === '{"sl":[9,10]}', 'szablon przynosi własne liczby');
+  await strona.check('#szablon-wyjscia');
+  await az((z) => z.szablon === 'wyjscia' && JSON.stringify(z.wlasne) === '{}', 'inny szablon je zabiera');
+  a.szablony = [...SZABLONY];
+  a.pozycje = a.pozycje.filter((p) => p.stan !== 'gotowe');
+  a.praca = null;
+}
+
 /** What was chosen last and what is no longer there is said, not quietly replaced by something bigger. */
 async function pustyWybor(strona, { adres, api }, a) {
   await pustaKarta(strona);
@@ -722,7 +823,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const a = ATRAPY ? await podstaw(strona) : null;
   await zapamietaj(serwer.api, { automat: null, automat_jedna: null });
   const wybrany = argument('--przypadek');
-  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), waskoIciemno];
+  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, wlasneWartosci, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), waskoIciemno];
   if (a) { a.wyniki.gotowy = zrobWynik({ id: 'gotowy' }); wspolny.szukanie = '/automat/gotowy'; }
   for (const f of kroki) {
     if (wybrany && wybrany !== f.name) continue;

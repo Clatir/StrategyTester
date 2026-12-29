@@ -287,7 +287,7 @@ function ustawienia(w) {
 /** The form opens with the settings of this search; nothing starts by itself. */
 function powtorz({ id, zlecenie: z }, ctx) {
   zapamietaj('automat', {
-    strategie: z.strategie, szablon: z.szablon, osie: z.osie, odcisk: wspomnij(WYBRANE)?.[id], limit: z.limit, pary: z.pary, pary_osobno: z.pary_osobno,
+    strategie: z.strategie, szablon: z.szablon, osie: z.osie, wlasne: z.wlasne ?? null, odcisk: wspomnij(WYBRANE)?.[id], limit: z.limit, pary: z.pary, pary_osobno: z.pary_osobno,
     od: z.od, do: z.do, koszty: Object.keys(z.koszty || {}).length ? z.koszty : null, finalistow: z.finalistow,
   });
   ctx.idz('#/automat');

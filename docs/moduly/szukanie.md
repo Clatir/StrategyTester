@@ -61,6 +61,8 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 
 ## Pułapki
 - Numer wartości znaczy coś tylko w jednej strategii i w jednej jej wersji. Ekran trzyma więc przy numerach odcisk strategii i wartości zapisanych słowami (`odcisk` w `automat.js`), a dla uruchomionych przeszukiwań w `automat_wybrane`. Gdy odcisk się nie zgadza, wracają domyślne wartości. Start czeka na to sprawdzenie.
+- Odcisk obejmuje też własne liczby i nazwę ich osi. Brak numerów znaczy w nim „wartości domyślne”, bo tak zapisuje je serwer. Własny szablon przynosi swoje liczby i zabiera je, gdy wybiera się inny.
+- Listę liczb czyta `liczby.js`: spacja albo średnik rozdziela, przecinek w środku liczby to ułamek, `10-50 co 10` to zakres. Zakres i krok sprawdza serwer, błąd staje przy tym samym polu.
 - Własny szablon zawsze zapisuje `limit`, bo dla jednej strategii ekran zaczyna od mniejszej liczby niż serwer.
 - `OPENBLAS` z czterema wątkami na zajętej maszynie liczy `przypadek` kilka razy dłużej niż z jednym.
 - Finalistów może być 0: wtedy wszystkie konfiguracje mają powód, a werdykt mówi to wprost.

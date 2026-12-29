@@ -330,7 +330,10 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .wlasna-liczba { margin: 0; }
 .os { border-top: 1px solid var(--linia); padding: .3rem 0; }
 .os-gora { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
-.wartosci { padding: .2rem 0 .3rem 1.45rem; max-height: 14rem; overflow-y: auto; }
+.wartosci { padding: .2rem .25rem .3rem 1.45rem; }
+.wartosci .formacje { max-height: 14rem; overflow-y: auto; }
+.wartosci .pole { max-width: 26rem; margin-top: .3rem; }
+.wartosci .pomoc { max-width: none; }
 .ile-szukania strong { font-size: 1.2rem; }
 /* the place of the answer is kept, so that the button does not run away from under the pointer */
 .przed-startem { min-height: 6.1rem; }

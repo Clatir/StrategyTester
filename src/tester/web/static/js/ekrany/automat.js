@@ -4,6 +4,7 @@ import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strat
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
 import { nieczytelne } from '../bledy.js';
+import { liczbyZTekstu } from '../liczby.js';
 import { pokazWynik, konfiguracji, lata, dlugo, opisPozycji, ileProcent, WYBRANE } from './automat_wynik.js';
 
 const NAJWYZSZY_KOSZT = 50;
@@ -12,6 +13,7 @@ const NAJDLUZEJ_GODZIN = 168; // a week
 const NAJWIECEJ_FINALISTOW = 5;
 const PAMIETANYCH_WYBOROW = 200; // everything the screens remember has to fit in 64 KB
 const GRUPY = { ustawienia: 'Ustawienia klocków', interwaly: 'Interwały', wyjscia: 'SL, TP i czas trzymania', pora: 'Godziny i dni', klocki: 'Dodawanie i podmiana klocków' };
+const Z_SZABLONU = 'szablon'; // in place of a mark: values that came just now with the user's template
 let widok = null; // what was shown here last: 'formularz' or the id of a search
 
 export async function pokaz(miejsce, [co, ktora], ctx) {
@@ -50,7 +52,8 @@ async function formularz(miejsce, wskazana, ctx) {
     strategie: jedna ? new Set([jedna]) : zapamietane ? new Set(zapamietane.filter(jest)) : 'wszystkie',
     szablon: brakSzablonu ? dom.szablon : z.szablon || dom.szablon,
     osie: brakSzablonu ? null : z.osie ?? null,
-    odcisk: z.odcisk ?? null, // of the values behind the numbers in `osie`
+    wlasne: brakSzablonu ? {} : z.wlasne ?? {}, // per axis: numbers typed by the user
+    odcisk: z.odcisk ?? null, // of the values behind the numbers in `osie` and of the axes in `wlasne`
     ile: Number.isInteger(z.limit?.konfiguracje) ? z.limit.konfiguracje : dom.limit.konfiguracje,
     minuty: Number.isFinite(z.limit?.minuty) ? z.limit.minuty : dom.limit.minuty ?? null,
     odznaczone: new Set(z.odznaczone || (Array.isArray(z.pary) ? ust.pary.map((p) => p.para).filter((p) => !z.pary.includes(p)) : [])),
@@ -66,11 +69,12 @@ async function formularz(miejsce, wskazana, ctx) {
   const wybrane = () => (wszystkie() ? dobre : dobre.filter((s) => w.strategie.has(s.id)));
   const zDanymi = ust.pary.filter((p) => p.sa_dane).map((p) => p.para);
   const pary = () => zDanymi.filter((p) => !w.odznaczone.has(p));
+  const maWlasne = () => Object.keys(w.wlasne).length > 0;
   const inneKoszty = () => JSON.stringify(w.koszty) !== JSON.stringify(dom.koszty);
   // What is as it was is left out, so the program fills it in itself.
   const zlecenie = () => ({
     strategie: wszystkie() ? 'wszystkie' : [...w.strategie],
-    szablon: w.szablon, osie: w.osie, limit: { konfiguracje: w.ile, minuty: w.minuty },
+    szablon: w.szablon, osie: w.osie, wlasne: w.wlasne, limit: { konfiguracje: w.ile, minuty: w.minuty },
     pary: pary().length === ust.pary.length ? null : pary(), pary_osobno: w.osobno, finalistow: w.finalistow,
     ...(w.od === dom.od ? {} : { od: w.od }), ...(w.do === dom.do ? {} : { do: w.do }), ...(inneKoszty() ? { koszty: w.koszty } : {}),
   });
@@ -88,6 +92,7 @@ async function formularz(miejsce, wskazana, ctx) {
   let poleZServera = null; // the field where that reason stands
   let policzono = null; // the last answer about what the search would do
   let ruch = false;
+  const niedopisane = new Set(); // axes with a list of numbers that cannot be read yet
 
   // --- what is wrong, and what the search will do
 
@@ -97,6 +102,7 @@ async function formularz(miejsce, wskazana, ctx) {
     if (!wybrane().length) return 'Zaznacz co najmniej jedną strategię.';
     if (!pary().length) return 'Zaznacz co najmniej jedną parę.';
     if (!dobraLiczba(w.ile)) return 'Wpisz, ile konfiguracji policzyć.';
+    if (niedopisane.size) return `Popraw własne wartości: ${[...niedopisane].join(', ')}.`;
     const zle = formatka.querySelector('[aria-invalid]');
     if (zle) return wiecej.contains(zle) && !wiecej.open ? 'Popraw zaznaczone pola w „Więcej ustawień”.' : 'Popraw zaznaczone pola.';
     return zServera;
@@ -109,7 +115,7 @@ async function formularz(miejsce, wskazana, ctx) {
   }
 
   const zmienione = () => [
-    [w.osie !== null, 'wartości'], [pary().length !== zDanymi.length || w.osobno !== dom.pary_osobno, 'pary'], [w.od !== dom.od || w.do !== dom.do, 'daty'],
+    [w.osie !== null || maWlasne(), 'wartości'], [pary().length !== zDanymi.length || w.osobno !== dom.pary_osobno, 'pary'], [w.od !== dom.od || w.do !== dom.do, 'daty'],
     [inneKoszty(), 'koszty'], [w.finalistow !== dom.finalistow, 'finaliści'], [w.minuty !== (dom.limit.minuty ?? null), 'limit czasu'],
   ].filter(([x]) => x).map(([, nazwa]) => nazwa);
 
@@ -120,7 +126,7 @@ async function formularz(miejsce, wskazana, ctx) {
     }
     zapamietaj(jedna ? 'automat_jedna' : 'automat', {
       ...(jedna ? {} : { strategie: wszystkie() ? null : [...w.strategie] }),
-      szablon: w.szablon, osie: w.osie, odcisk: w.osie && w.odcisk, limit: { konfiguracje: w.ile, minuty: w.minuty }, odznaczone: [...w.odznaczone], pary_osobno: w.osobno,
+      szablon: w.szablon, osie: w.osie, wlasne: maWlasne() ? w.wlasne : null, odcisk: w.osie || maWlasne() ? w.odcisk : null, limit: { konfiguracje: w.ile, minuty: w.minuty }, odznaczone: [...w.odznaczone], pary_osobno: w.osobno,
       od: w.od === dom.od ? null : w.od, do: w.do === dom.do ? null : w.do, koszty: inneKoszty() ? w.koszty : null, finalistow: w.finalistow,
     });
     const inne = zmienione();
@@ -147,13 +153,15 @@ async function formularz(miejsce, wskazana, ctx) {
       clearTimeout(dlugoTrwa);
       if (moje !== pytanie || !ctx.zywy()) return false;
       wymien(podsumowanie);
-      if (e.pole === 'osie' && w.osie && Object.keys(w.osie).length) return domyslneWartosci(); // numbers that this strategy does not have
+      // numbers that this strategy does not have, or an axis that it no longer has
+      if ((e.pole === 'osie' && w.osie && Object.keys(w.osie).length) || (maWlasne() && String(e.pole).startsWith('wlasne') && (e.pole === 'wlasne' || osieDla !== kogo()))) return domyslneWartosci();
       if (e.status > 0) { przyPolu(e); stanStartu(); }
       return false;
     }
     clearTimeout(dlugoTrwa);
     if (moje !== pytanie || !ctx.zywy()) return false;
-    if (w.osie && w.odcisk !== odcisk(w.osie, o.osie)) return domyslneWartosci();
+    if (w.odcisk === Z_SZABLONU) w.odcisk = odcisk(w.osie, o.osie);
+    if ((w.osie || maWlasne()) && o.osie.length && w.odcisk !== odcisk(w.osie, o.osie)) return domyslneWartosci();
     osieDla = kogo();
     policzono = o;
     if (!o.konfiguracji) zServera = 'Przy tych ustawieniach nie ma czego zmieniać. Wybierz inny szablon.';
@@ -174,6 +182,8 @@ async function formularz(miejsce, wskazana, ctx) {
   /** The numbers were chosen in another strategy, or in this one before it was changed. */
   function domyslneWartosci() {
     w.osie = rysunekOsi = null;
+    w.wlasne = {};
+    niedopisane.clear();
     zmieniono();
     dodano.textContent = 'Zaznaczone wcześniej wartości nie pasują do tej strategii, więc wróciły domyślne.';
     return false;
@@ -188,6 +198,8 @@ async function formularz(miejsce, wskazana, ctx) {
     }
     if (!k) { zServera = e.message; return null; }
     k.closest('details')?.setAttribute('open', '');
+    const zwiniete = k.closest('.wartosci[hidden]');
+    if (zwiniete) formatka.querySelector(`[aria-controls="${zwiniete.id}"]`).click();
     if (!k.id) k.id = nowyId();
     bladPola(k, e.message);
     poleZServera = { k, powod: e.message };
@@ -224,7 +236,10 @@ async function formularz(miejsce, wskazana, ctx) {
       onchange: (e) => { if (e.target.checked) w.strategie.add(s.id); else w.strategie.delete(s.id); innaStrategia(); },
     }))]));
   }
-  function innaStrategia() { w.osie = null; opiszStrategie(); zmieniono(); }
+  // what the user's own template brings stays with it, also for another strategy
+  const wlasneSzablonu = () => szablony.find((s) => s.id === w.szablon)?.zlecenie?.wlasne ?? {};
+  function odNowaWartosci() { niedopisane.clear(); w.osie = null; w.wlasne = wlasneSzablonu(); w.odcisk = Z_SZABLONU; }
+  function innaStrategia() { odNowaWartosci(); opiszStrategie(); zmieniono(); }
   const tylkoWybrane = el('div', {},
     el('div', { class: 'rzad' }, pole('Szukaj strategii', szukaj), el('div', { class: 'przyciski' },
       el('button', { type: 'button', class: 'maly', id: 'zaznacz-widoczne', onclick: () => { for (const s of widoczne()) w.strategie.add(s.id); rysujStrategie(); innaStrategia(); } }, 'Zaznacz widoczne'),
@@ -247,10 +262,10 @@ async function formularz(miejsce, wskazana, ctx) {
   /** The user's own template brings back also the pairs, dates, costs and limits it was saved with. */
   function wybierzSzablon(s) {
     w.szablon = s.id;
-    w.osie = null;
+    odNowaWartosci();
     zmieniono();
     if (!s.zlecenie) return;
-    zapamietaj(jedna ? 'automat_jedna' : 'automat', { ...s.zlecenie, szablon: s.id, osie: null, ...(jedna ? {} : { strategie: wszystkie() ? null : [...w.strategie] }) });
+    zapamietaj(jedna ? 'automat_jedna' : 'automat', { ...s.zlecenie, szablon: s.id, osie: null, odcisk: Z_SZABLONU, ...(jedna ? {} : { strategie: wszystkie() ? null : [...w.strategie] }) });
     ctx.odNowa();
   }
   async function usunSzablon(s) {
@@ -259,7 +274,7 @@ async function formularz(miejsce, wskazana, ctx) {
     try { await usun(`/api/szukanie/szablony/${encodeURIComponent(s.id)}`); } catch (e) { bladSzablonu.textContent = e.message; return; }
     if (!ctx.zywy()) return;
     szablony = szablony.filter((x) => x.id !== s.id);
-    if (w.szablon === s.id) { w.szablon = dom.szablon; w.osie = null; }
+    if (w.szablon === s.id) { w.szablon = dom.szablon; odNowaWartosci(); }
     rysujSzablony();
     zmieniono();
     listaSzablonow.querySelector('input:checked')?.focus();
@@ -311,7 +326,9 @@ async function formularz(miejsce, wskazana, ctx) {
   const kogo = () => JSON.stringify([w.szablon, zlecenie().strategie]);
   /** A short mark of the strategy and of the chosen values in words: under the same number another strategy has another value. */
   function odcisk(numery, zListy = osie) {
-    const slowa = zListy.filter((o) => numery[o.klucz]?.length).map((o) => [o.klucz, numery[o.klucz].map((i) => o.wartosci[i])]);
+    // no numbers mean the usual values, and the program writes the usual ones down as no numbers
+    const jego = (o) => (numery ? numery[o.klucz] || [] : domyslne(o));
+    const slowa = zListy.filter((o) => jego(o).length || w.wlasne[o.klucz]).map((o) => [o.klucz, jego(o).map((i) => o.wartosci[i]), ...(w.wlasne[o.klucz] ? [o.nazwa, w.wlasne[o.klucz]] : [])]);
     let h = 0;
     for (const znak of JSON.stringify([zlecenie().strategie, slowa])) h = Math.imul(h ^ znak.codePointAt(0), 16777619);
     return h;
@@ -330,7 +347,7 @@ async function formularz(miejsce, wskazana, ctx) {
     wymien(osieMiejsce,
       el('p', { class: 'maly cichy' }, 'Obecna wartość jest zawsze w zestawie. Odznacz to, czego program ma nie zmieniać.'),
       nazwy.map((g) => el('div', {}, el('h3', {}, GRUPY[g] || g), osie.filter((o) => o.grupa === g).map(jednaOs))),
-      el('p', {}, el('button', { type: 'button', class: 'maly', id: 'osie-domyslne', onclick: () => { w.osie = null; rysunekOsi = null; rysujOsie(osie); zmieniono(); document.getElementById('osie-domyslne').focus(); } }, 'Przywróć domyślne wartości')));
+      el('p', {}, el('button', { type: 'button', class: 'maly', id: 'osie-domyslne', onclick: () => { odNowaWartosci(); rysunekOsi = null; rysujOsie(osie); zmieniono(); document.getElementById('osie-domyslne').focus(); } }, 'Przywróć domyślne wartości')));
   }
   // some values are another idea and not a tuning of this one, so the program leaves them alone until asked
   const domyslne = (o) => (o.domyslnie === false ? [] : [...o.wartosci.keys()]);
@@ -338,22 +355,48 @@ async function formularz(miejsce, wskazana, ctx) {
   function ustawOs(o, ktore) {
     const pelne = Object.fromEntries(osie.map((x) => [x.klucz, x === o ? [...ktore].sort((a, b) => a - b) : [...wlaczone(x)]]));
     w.osie = osie.every((x) => pelne[x.klucz].length === domyslne(x).length) ? null : Object.fromEntries(Object.entries(pelne).filter(([, v]) => v.length));
-    w.odcisk = w.osie && odcisk(w.osie);
+    w.odcisk = odcisk(w.osie);
     zmieniono();
+  }
+  function ustawWlasne(o, liczby) {
+    const { [o.klucz]: _, ...reszta } = w.wlasne;
+    w.wlasne = liczby.length ? { ...reszta, [o.klucz]: liczby } : reszta;
+    w.odcisk = odcisk(w.osie);
   }
   function jednaOs(o) {
     const id = nowyId('os');
-    const calosc = el('input', { type: 'checkbox', id: `${id}-cala`, 'data-os': o.klucz, onchange: () => { ustawOs(o, calosc.checked ? new Set(o.wartosci.keys()) : new Set()); pokazStan(); } });
+    const calosc = el('input', { type: 'checkbox', id: `${id}-cala`, 'data-os': o.klucz, onchange: () => {
+      if (!calosc.checked && wlasne) { wlasne.value = ''; bladPola(wlasne, ''); wpisane(); }
+      ustawOs(o, calosc.checked ? new Set(o.wartosci.keys()) : new Set());
+      pokazStan();
+    } });
     const pojedyncze = o.wartosci.map((t, i) => wybor(t, { onchange: (e) => { const x = wlaczone(o); if (e.target.checked) x.add(i); else x.delete(i); ustawOs(o, x); pokazStan(); } }));
-    const lista_ = el('div', { class: 'formacje wartosci', id: `${id}-wartosci`, hidden: true }, pojedyncze);
+    const wlasne = o.pole ? el('input', {
+      id: `${id}-wlasne`, autocomplete: 'off', placeholder: 'np. 10 20 30 albo 10-50 co 10', value: (w.wlasne[o.klucz] || []).map(doPola).join(' '), 'data-droga': `wlasne.${o.klucz}`,
+      oninput: () => { if (!wpisane()) bladPola(wlasne, ''); zmieniono(); pokazStan(); },
+      onchange: () => { const zle = wpisane(); if (zle) bladPola(wlasne, zle); },
+    }) : null;
+    /** Takes over what is typed; the answer is what is wrong with it. */
+    function wpisane() {
+      const x = liczbyZTekstu(wlasne.value);
+      if (x.zle) niedopisane.add(o.nazwa); else niedopisane.delete(o.nazwa);
+      ustawWlasne(o, x.liczby);
+      return x.zle;
+    }
+    // written like the values of the list, where some have the unit in them
+    const zJednostka = o.pole?.jednostka && o.wartosci[0].endsWith(` ${o.pole.jednostka}`) ? ` ${o.pole.jednostka}` : '';
+    const poleWlasnych = wlasne ? pole('Własne wartości', wlasne) : null;
+    poleWlasnych?.append(el('p', { class: 'pomoc' }, `Od ${doPola(o.pole.min)} do ${doPola(o.pole.maks)}, co ${doPola(o.pole.krok)}${o.pole.jednostka ? ` (${o.pole.jednostka})` : ''}. Dojdą do zaznaczonych.`));
+    const lista_ = el('div', { class: 'wartosci', id: `${id}-wartosci`, hidden: true }, el('div', { class: 'formacje' }, pojedyncze), poleWlasnych);
     const skrot = el('span', { class: 'cichy maly' });
     const guzik = el('button', { type: 'button', class: 'maly', 'aria-expanded': 'false', 'aria-controls': `${id}-wartosci`, 'aria-label': `Wartości: ${o.nazwa}`, onclick: () => { lista_.hidden = !lista_.hidden; guzik.setAttribute('aria-expanded', String(!lista_.hidden)); } }, 'Wartości');
     function pokazStan() {
       const x = wlaczone(o);
-      calosc.checked = x.size > 0;
-      calosc.indeterminate = x.size > 0 && x.size < o.wartosci.length;
+      const moje = w.wlasne[o.klucz] || [];
+      calosc.checked = x.size + moje.length > 0;
+      calosc.indeterminate = calosc.checked && x.size < o.wartosci.length;
       pojedyncze.forEach((p, i) => { p.querySelector('input').checked = x.has(i); });
-      const t = [...x].sort((a, b) => a - b).map((i) => o.wartosci[i]);
+      const t = [...[...x].sort((a, b) => a - b).map((i) => o.wartosci[i]), ...moje.map((x) => `${doPola(x)}${zJednostka}`)];
       skrot.textContent = !t.length ? (o.domyslnie === false ? ' · domyślnie wyłączone' : ' · bez zmian') : ` · ${t.slice(0, 5).join(', ')}${t.length > 5 ? ` i jeszcze ${liczba(t.length - 5)}` : ''}`;
     }
     pokazStan();
@@ -458,12 +501,12 @@ async function formularz(miejsce, wskazana, ctx) {
     if (e?.detail > 1 || powodStartu()) return; // the second half of a double click would add the same search again
     blad.textContent = dodano.textContent = '';
     // The user's template keeps values too, and the program writes both down in the order as numbers.
-    const wartosci = wybrane().length === 1 && (w.osie || szablony.find((s) => s.id === w.szablon)?.wlasny);
+    const wartosci = wybrane().length === 1 && (w.osie || maWlasne() || szablony.find((s) => s.id === w.szablon)?.wlasny);
     if (wartosci && osieDla !== kogo()) { // nobody has said yet what the remembered numbers mean now
       clearTimeout(zegar);
       if (!await podglad() || powodStartu()) return;
     }
-    const slad = wartosci && odcisk(w.osie || Object.fromEntries(osie.map((o) => [o.klucz, [...o.wartosci.keys()]])));
+    const slad = wartosci && odcisk(w.osie);
     try {
       const { id } = await wyslij('/api/szukanie', zlecenie());
       if (wartosci) zapamietaj(WYBRANE, Object.fromEntries([...Object.entries(wspomnij(WYBRANE) || {}), [id, slad]].slice(-PAMIETANYCH_WYBOROW)));
