@@ -24,6 +24,7 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany, a suma jest liczona drugi raz tuż przed uruchomieniem. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
 - Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
 - `wydanie/instalator.nsi` rozpakowuje nową wersję do `_nowa`, a stara działa do końca. Zanim odda miejsce, instalator liczy pliki nowej i sprawdza, czy się uruchamia (`--version`). Potem cztery zmiany nazwy, każda z drogą powrotu. Drugi instalator naraz odmawia. Flagi od programu: `/AKTUALIZACJA` (wróć, jeśli użytkownik otworzył program w trakcie) i `/URUCHOM` (wróć zawsze). `/D=` musi być ostatnie i bez cudzysłowów.
+- Bezczynne połączenie żyje 75 s (`start.BEZCZYNNE_S`), a strona pyta o stan co 5 s, w ukrytej karcie co minutę. Przy równych czasach pytanie trafiało czasem w zamykane połączenie. Przeglądarka sama je wtedy ponawia, ale testy ekranu zgłaszały `ERR_FAILED`.
 - `TESTER_AKTUALIZACJE` podstawia serwer wydań do testów. Działa tylko z adresem `http://127.0.0.1:port`.
 
 ## Symulator konta (`konto.py`)

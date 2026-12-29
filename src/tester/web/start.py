@@ -99,6 +99,11 @@ def _gniazdo(port: int) -> socket.socket:
     raise OSError("Nie ma wolnego portu na tym komputerze.")
 
 
+# Longer than a page ever waits between two questions: 5 s, and a minute in a tab that nobody looks at. When
+# both sides take the same time, a question can hit the connection just as it closes.
+BEZCZYNNE_S = 75
+
+
 class Program:
     def __init__(self, *, port: int = PORT, probny: bool = False, procesy: int | None = None) -> None:
         self.gniazdo = _gniazdo(port)
@@ -111,7 +116,13 @@ class Program:
         self.port: int = self.gniazdo.getsockname()[1]
         # A page asking for something slow must not keep a closed program alive.
         self.serwer = uvicorn.Server(
-            uvicorn.Config(self.app, log_config=None, access_log=False, timeout_graceful_shutdown=5)
+            uvicorn.Config(
+                self.app,
+                log_config=None,
+                access_log=False,
+                timeout_graceful_shutdown=5,
+                timeout_keep_alive=BEZCZYNNE_S,
+            )
         )
 
     def zamknij(self) -> None:
