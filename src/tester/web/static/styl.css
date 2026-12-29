@@ -221,7 +221,7 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 /* Always in view, so „Zapisz” never has to be looked for. Only the text inside scrolls. */
 .opis-calosci { position: sticky; bottom: 0; background: var(--panel); border: 1px solid var(--linia-mocna); border-radius: 4px; padding: .6rem 1rem; z-index: 5; }
 .opis-calosci h2 { margin-bottom: .2rem; }
-.opis-tekst { max-height: 14vh; overflow-y: auto; margin-bottom: .4rem; }
+.opis-tekst { max-height: 20vh; overflow-y: auto; margin-bottom: .4rem; }
 .opis-tekst p { margin: 0 0 .25rem; }
 #usun { margin-left: auto; }
 .ostatnia-zmiana { margin-top: .4rem; }
@@ -409,7 +409,7 @@ dialog.szerokie { width: 96vw; max-width: 110rem; max-height: 96vh; }
   /* a low window: the heading says nothing that the text under it does not */
   .opis-calosci h2 { display: none; }
   .opis-calosci { padding: .45rem .9rem; }
-  .opis-tekst { max-height: 4.2rem; }
+  .opis-tekst { max-height: 6.9rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
