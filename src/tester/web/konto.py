@@ -218,11 +218,14 @@ def _podejscia(dni: Dni, x: np.ndarray, ile: int, z: Zasady, ryzyka: tuple[float
 # --- the answer
 
 
-def _tryb(r: np.ndarray, werdykt: str) -> str:
+def _tryb(r: np.ndarray, werdykt: str, sejf: bool) -> str:
     if len(r) < ocena.MIN_WKLADU:
         return "brak"
     if len(r) < ocena.PROG_TRANSAKCJI:
         return "malo"
+    # The verdict stays „Obiecująca” also when the vault says no, and then the edge is not to be counted on.
+    if sejf and werdykt == ocena.OBIECUJACA:
+        return "sejf"
     if werdykt in (ocena.OBIECUJACA, ocena.POTWIERDZONA):
         return "przewaga"
     return "strata" if r.mean() <= 0 else "szczescie"
@@ -233,7 +236,7 @@ def symuluj(w: dict, s: dict, z: Zasady, podejsc: int = PODEJSC) -> dict:
     od, do = w["okna"][0][0], w["okna"][-1][1]
     t = {k: np.array([x[k] for x in s["transakcje"]], np.int64) for k in ("wejscie_t", "wyjscie_t")}
     r = np.array([x["r"] for x in s["transakcje"]], float)
-    tryb = _tryb(r, s["werdykt"])
+    tryb = _tryb(r, s["werdykt"], bool(s.get("sejf")))
     naraz = ocena.serie({**t, "r": r}, od, do)["naraz"]
     wynik = {
         "tryb": tryb, "n": len(r), "srednia": float(r.mean()) if len(r) else None, "naraz": naraz, "seria": st.KROTKA_SERIA,

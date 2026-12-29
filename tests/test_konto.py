@@ -368,6 +368,24 @@ def test_tryb_zalezy_od_liczby_transakcji_i_werdyktu(k, n, wzor, werdykt, tryb):
         assert [w[y] is None for y in ("test", "dol", "gora")] == [tryb == "malo"] * 3
 
 
+def test_sejf_ktory_nie_potwierdzil_przewagi_zmienia_tryb(k):
+    for werdykt, n, tryb in (
+        (ocena.OBIECUJACA, 100, "sejf"),
+        (ocena.POTWIERDZONA, 100, "przewaga"),
+        (ocena.ZA_MALO, 99, "malo"),
+    ):
+        w = _wynik(ZYSK, n=n, werdykt=werdykt)
+        w["strategie"][0]["sejf"] = {
+            "n": 45,
+            "srednia": -0.2,
+            "od": None,
+            "do": None,
+            "obsuniecie": 9.0,
+            "suma": -9.0,
+        }
+        assert _policz(k, w)["tryb"] == tryb
+
+
 @pytest.mark.parametrize(
     ("naraz", "limity", "oznaczone"),
     [

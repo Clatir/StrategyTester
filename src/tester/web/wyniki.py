@@ -289,6 +289,19 @@ def _brakuje(x: object, wzor: object, gdzie: str = "") -> str | None:
 
 
 _BRAK = object()
+ROK_2100 = 4102444800
+NAJDLUZEJ = 366 * 86400  # far more than any strategy may hold a position
+
+
+def _czasy_pasuja(t: dict, od: int, do: int) -> bool:
+    """Tables of days are as long as the times say, so one absurd time would take all the memory."""
+    a, b = t["wejscie_t"], t["wyjscie_t"]
+    po_drodze = (t["wyjscie1_t"], t.get("czesc_t", 0))  # 0: did not happen
+    return (
+        od <= a < do
+        and 0 <= t["sygnal_t"] <= a <= b <= a + NAJDLUZEJ
+        and all(x == 0 or a <= x <= b for x in po_drodze)
+    )
 
 
 def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
@@ -305,6 +318,13 @@ def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
     assert isinstance(w, dict)
     if not w["strategie"] or not w["okna"] or not all(len(o) == 2 for o in w["okna"]):
         raise ZlyWynik(f"{nie} Nie ma w nim żadnej strategii albo okna testu.")
+    granice = [x for o in w["okna"] for x in o]
+    if (
+        not all(type(x) is int and 0 <= x <= ROK_2100 for x in granice)
+        or granice != sorted(granice)
+        or any(a == b for a, b in w["okna"])
+    ):
+        raise ZlyWynik(f"{nie} Okna testu mają złe daty.")
     for s in w["strategie"]:
         if len(s["transakcje"]) != s["n"]:
             raise ZlyWynik(f"{nie} Lista transakcji strategii „{s['nazwa']}” jest ucięta.")
@@ -318,9 +338,13 @@ def dodaj_z_pliku(tresc: bytes, *, probny: bool) -> str:
             if (
                 t["para"] not in SPREADY
                 or t["powod"] not in POWODY
+                or not _czasy_pasuja(t, granice[0], granice[-1])
                 or not any(x["rola"] == "sygnal" for x in t["warunki"])
             ):
                 raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” ma transakcję, której ten program nie zna.")
+        warianty = {s["koncowy"], *(x["wariant"] for x in (*s["okna"], *s["transakcje"]))}
+        if not warianty <= set(range(len(s["warianty"]))):
+            raise ZlyWynik(f"{nie} Strategia „{s['nazwa']}” mówi o wariancie, którego w nim nie ma.")
         try:
             strategia.wczytaj(s["definicja"])
         except ValueError as e:

@@ -34,7 +34,7 @@ Podejście to jeden start od kapitału początkowego do celu albo do złamania l
 - Transakcja liczy się w dniu zamknięcia. Z zamkniętych w tej samej minucie strata idzie pierwsza. Najgorszego punktu otwartej pozycji nie ma w wyniku, więc wiersz z dużym ryzykiem ma `mniej_dokladne`.
 - Dotknięcie limitu to złamanie. Cel i limit tego samego dnia to limit, oba limity to dzienny. Limit podążający liczy się od najwyższego salda z końca doby.
 - Inną średnią (granice przedziału, zero) robią same zyski, straty zostają. Przesunięcie wszystkich wyników robi ze straty -1R większą i zawyża limit dzienny.
-- Tryb zależy od liczby transakcji i werdyktu (`_tryb`). Poniżej 30 transakcji nie ma liczb, poniżej 100 jest tylko gra bez przewagi.
+- Tryb zależy od liczby transakcji i werdyktu (`_tryb`). Poniżej 30 transakcji nie ma liczb, poniżej 100 jest tylko gra bez przewagi. Po sejfie, który nie potwierdził przewagi, werdykt zostaje „Obiecująca”, więc jest osobny tryb „sejf”.
 - Liczby są w `float64`, porcjami po 250 podejść. W `float32` suma po kilkudziesięciu dniach myli się o więcej niż tolerancja i dotknięcie progu przepada.
 - `/api/stan` podaje `metoda` obok `kod`: nowy ekran zmienia `kod`, a nie zmienia żadnego wyniku.
 

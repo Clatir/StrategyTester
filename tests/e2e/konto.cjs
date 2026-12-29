@@ -123,7 +123,8 @@ const bezTestu = WIERSZE.map((w) => ({ ...w, test: null, dol: null, gora: null }
 const zMoim = (moj) => ({ ...ODPOWIEDZ, wiersze: WIERSZE.map((w) => (w.twoje ? { ...w, ...moj } : w)) });
 
 const TRYBY = [
-  ['szczescie', { ...ODPOWIEDZ, tryb: 'szczescie' }, 'Test nie wykazał przewagi, więc o przejściu decyduje tu głównie szczęście. Przy ryzyku 1% gra ze średnim wynikiem 0 R dochodzi do celu w 44 na 100 podejść, a ta strategia w 58.'],
+  ['szczescie', { ...ODPOWIEDZ, tryb: 'szczescie' }, 'Test nie wykazał przewagi, więc o przejściu decyduje tu głównie szczęście. Przy ryzyku 1% gra ze średnim wynikiem 0 R dochodzi do celu w 44 na 100 podejść, a ta strategia w 58, jeśli jej średni wynik z testu się utrzyma.'],
+  ['sejf', { ...ODPOWIEDZ, tryb: 'sejf' }, 'Sejf nie potwierdził przewagi z testu, więc na nią nie licz. Przy ryzyku 1% gra ze średnim wynikiem 0 R dochodzi do celu w 44 na 100 podejść. Tylko gdyby wrócił wynik z testu, byłoby to 58.'],
   ['strata', { ...zMoim({ test: szanse(0.27, 0.03, 0.66, 0.04, [40, 74, 131]) }), tryb: 'strata' }, 'Ta strategia w teście traciła. Przy ryzyku 1% dochodzi do celu w 27 na 100 podejść, a gra ze średnim wynikiem 0 R w 44.'],
   ['malo', { ...ODPOWIEDZ, tryb: 'malo', n: 64, wiersze: bezTestu }, '64 transakcje to za mało, żeby mówić o szansach tej strategii. Tabela pokazuje, ile daje samo szczęście przy jej tempie gry i średnim wyniku 0 R. Przy ryzyku 1% do celu dochodzi 44 na 100 podejść.'],
   ['przewaga', ODPOWIEDZ, 'Przy ryzyku 1% do celu dochodzi 58 na 100 podejść, jeśli przewaga jest taka jak w teście. Przy dolnej granicy przedziału 95% dochodzi 31, przy górnej 79, a bez żadnej przewagi 44.'],

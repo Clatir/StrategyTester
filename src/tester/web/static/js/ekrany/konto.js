@@ -53,9 +53,10 @@ function zdanieGlowne(o) {
   const zero = naSto(w.zero.cel);
   if (o.tryb === 'malo') return `${transakcji(o.n)} to za mało, żeby mówić o szansach tej strategii. Tabela pokazuje, ile daje samo szczęście przy jej tempie gry i średnim wyniku ${ZERO}. ${przy} do celu dochodzi ${zero} na 100 podejść.`;
   const test = naSto(w.test.cel);
+  if (o.tryb === 'sejf') return `Sejf nie potwierdził przewagi z testu, więc na nią nie licz. ${przy} gra ze średnim wynikiem ${ZERO} dochodzi do celu w ${zero} na 100 podejść. Tylko gdyby wrócił wynik z testu, byłoby to ${test}.`;
   if (o.tryb === 'przewaga') return `${przy} do celu dochodzi ${test} na 100 podejść, jeśli przewaga jest taka jak w teście. Przy dolnej granicy przedziału 95% dochodzi ${naSto(w.dol)}, przy górnej ${naSto(w.gora)}, a bez żadnej przewagi ${zero}.`;
   if (o.tryb === 'strata') return `Ta strategia w teście traciła. ${przy} dochodzi do celu w ${test} na 100 podejść, a gra ze średnim wynikiem ${ZERO} w ${zero}.`;
-  return `Test nie wykazał przewagi, więc o przejściu decyduje tu głównie szczęście. ${przy} gra ze średnim wynikiem ${ZERO} dochodzi do celu w ${zero} na 100 podejść, a ta strategia w ${test}.`;
+  return `Test nie wykazał przewagi, więc o przejściu decyduje tu głównie szczęście. ${przy} gra ze średnim wynikiem ${ZERO} dochodzi do celu w ${zero} na 100 podejść, a ta strategia w ${test}, jeśli jej średni wynik z testu się utrzyma.`;
 }
 
 const pod = (tekst) => el('div', { class: 'cichy maly' }, tekst);
@@ -111,7 +112,9 @@ function jakLiczymy(s, podejsc) {
     `Podejście to jeden start od kapitału początkowego do celu albo do złamania limitu. Program robi ich ${liczba(podejsc)}. Ryzyko to stały procent kapitału początkowego.`,
     `Bez przewagi: te same transakcje i te same straty, a zyski zmienione tak, żeby średni wynik był równy ${ZERO}.${s.losowe?.srednia < 0 ? ` Losowe wejścia miały w tym teście średnio ${r(s.losowe.srednia, 2, 0)}, więc wypadłyby jeszcze gorzej.` : ''}`,
     'Strata dzienna liczy się od salda z początku doby, w dniu zamknięcia transakcji. Dotknięcie limitu to złamanie. Gdy cel i limit wypadają tego samego dnia, liczy się limit.',
-    'Gdy cel przychodzi przed wymaganą liczbą dni handlu, brakujące dni dogrywasz najmniejszą pozycją i nic na nich nie tracisz.',
+    'Dni handlu to dni, w których strategia wchodzi. Gdy cel przychodzi wcześniej, podejście kończy się dopiero wtedy, gdy uzbiera się ich dość, i po drodze nic już nie traci. Jeśli dograsz je najmniejszą pozycją, skończysz szybciej.',
+    'Zakres pod szansą: tyle podejść doszłoby do celu, gdyby prawdziwy średni wynik leżał na dolnej albo górnej granicy przedziału 95%.',
+    'Zakres pod czasem do celu: tyle trwała środkowa połowa podejść, które do niego doszły.',
     'Nie liczymy zasady najlepszego dnia, zakazu gry przy wiadomościach ani innych warunków z regulaminu.',
     'Zestawy sprawdziliśmy w regulaminach dwóch firm 28.12.2026. Firmy zmieniają zasady, więc porównaj liczby ze swoim regulaminem.',
     'Symulacja nie jest nową próbą i nie zmienia werdyktu.',

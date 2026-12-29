@@ -167,6 +167,24 @@ def _bez(sciezka):
         (lambda w: w["strategie"][0]["transakcje"][0].update(para="=HYPERLINK(1)"), "nie zna"),
         (lambda w: w["strategie"][0]["transakcje"][0].update(powod="inny"), "nie zna"),
         (lambda w: w["strategie"][0]["transakcje"][0]["warunki"].clear(), "nie zna"),
+        # Times that are numbers and make no sense would stop the simulator, the chart and the search later on.
+        *(
+            (lambda w, o=o: w.update(okna=o), "złe daty")
+            for o in ([["a", "b"]], [[2.5, 10**9]], [[0, 10**14]], [[10**9, 0]], [[0, 0]], [[0, 9], [5, 20]])
+        ),
+        *(
+            (lambda w, x=x: w["strategie"][0]["transakcje"][0].update(x), "nie zna")
+            for x in (
+                {"wyjscie_t": 10**14},
+                {"wyjscie_t": 0},
+                {"wejscie_t": 10**9},
+                {"sygnal_t": 10**14},
+                {"wyjscie1_t": 5},
+            )
+        ),
+        (lambda w: w["strategie"][0]["transakcje"][0].update(wariant=7), "o wariancie"),
+        (lambda w: w["strategie"][0]["okna"][0].update(wariant=-1), "o wariancie"),
+        (lambda w: w["strategie"][0].update(koncowy=1), "o wariancie"),
     ],
 )
 def test_niepelny_wynik_jest_odrzucony_z_powodem(k, zmien, czego):
@@ -232,6 +250,7 @@ def test_dawny_wynik_bez_nowych_kolumn_otwiera_sie_jak_dotad(k):
     [
         (lambda t: t[2].update(czesc_t="wczoraj"), "transakcje[2].czesc_t"),
         (lambda t: t[2].update(czesc="1,1"), "transakcje[2].czesc"),
+        (lambda t: t[2].update(czesc_t=5), "nie zna"),
         # The screen takes the columns from the first trade, so a hole further on would stop the whole list.
         (lambda t: t[2].pop("czesc_t"), "zamknięte części"),
         (lambda t: t[0].pop("limitem"), "zamknięte części"),
