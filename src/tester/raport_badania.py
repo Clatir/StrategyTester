@@ -73,6 +73,29 @@ def _przedzial(p: dict) -> str:
     return "–" if p["od"] is None else f"{r(p['od'])} do {r(p['do'])}"
 
 
+def _na_losowych_poziomach(s: dict, x: dict) -> str:
+    nazwy = ", ".join(f"„{REJESTR[k].nazwa}”" if k in REJESTR else k for k in x["klocki"])
+    dopisek = (
+        f" Liczy się tu {x['n_prawdziwych']} z {s['n']} transakcji strategii: tylko te, przy których dało się wylosować inny poziom."
+        if x["n_prawdziwych"] < s["n"] else ""
+    )  # fmt: skip
+    if x["lepsza_od"] is None:
+        return (
+            f"Losowe poziomy zamiast prawdziwych ({nazwy}): wersje losowe miały średnio {_u(x['n'], 0)}, a strategia {x['n_prawdziwych']} transakcji. "
+            f"Z tylu transakcji nie da się ich porównać.{dopisek}"
+        )
+    if max(abs(x["do"] - x["od"]), abs(x["srednia"] - x["srednia_prawdziwych"])) < 1e-9:
+        return (
+            f"Losowe poziomy zamiast prawdziwych ({nazwy}) dały ten sam wynik co strategia, więc porównanie nic nie mówi. "
+            "Tak jest, gdy strefa jest za szeroka, żeby ją gdzieś przesunąć."
+        )
+    return (
+        f"Losowe poziomy zamiast prawdziwych ({nazwy}), {x['ile']} wersji: średnio {r(x['srednia'])}, w 90 na 100 od {r(x['od'])} do {r(x['do'])}. "
+        f"Prawdziwe poziomy dały {r(x['srednia_prawdziwych'])}. Gorzej, przy tej samej liczbie transakcji, wypadło {_u(x['lepsza_od'], 0)}% wersji losowych. "
+        f"To tylko opis, werdyktu nie zmienia.{dopisek}"
+    )
+
+
 def _ile(x: dict) -> str:
     n = f"{x['n']} {odmien(x['n'], 'transakcja', 'transakcje', 'transakcji')}"
     if x["od"] is None:
@@ -298,6 +321,8 @@ def _strategia(s: dict) -> str:
             + ", ".join(f"{x['grupa']} {r(x['srednia'])} ({_ile(x)})" for x in s["zmiennosc"])
             + ". To tylko opis. Jedna z trzech grup często wypada dobrze przez przypadek, a wybór samych „dobrych” dni po obejrzeniu wyniku byłby kolejną próbą."
         )
+    if x := s.get("poziomy"):
+        zdania.append(_na_losowych_poziomach(s, x))
     if (x := s.get("ustawienia")) and x["ile"] > 1:
         zdania.append(
             f"Nad zerem jest {x['nad_zerem']} z {x['ile']} wariantów, mediana {r(x['mediana'])}. Wybrane warianty: w nauce {r(x['nauka'])}, w teście {r(x['test'])}."

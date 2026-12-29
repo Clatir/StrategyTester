@@ -62,7 +62,7 @@ def test_jedna_para_nie_dzieli_sie_rowno_na_rdzenie():
 
     def sama_kontrola(par, procesy, gotowe=0):
         z = testy.przygotuj({**ZLECENIE, "strategie": [ICT], "pary": par}, probny=True)
-        u = replace(z.ustawienia, ile_losowych=0)
+        u = replace(z.ustawienia, ile_losowych=0, wklad=False)
         stale = czas_testu.S_STARTU + czas_testu.S_OCENY
         return czas_testu.szacunek(replace(z, ustawienia=u), u.zakres.od, procesy, gotowe) - stale
 
@@ -90,6 +90,20 @@ def test_szacunek_zna_losowe_wejscia_i_kontrole_przyszlosci():
         return testy._szacunek(replace(z, ustawienia=replace(z.ustawienia, **u)), 1, probny=True)
 
     assert ile(ile_losowych=20_000) > ile() > ile(straznik=False) > 0
+
+
+def test_losowe_poziomy_licza_sie_do_czasu():
+    """Only for blocks with levels, and only in a test that asks what each block gives."""
+
+    def ile(d, wklad=True):
+        z = testy.przygotuj({**ZLECENIE, "strategie": [d]}, probny=True)
+        u = replace(z.ustawienia, wklad=wklad, straznik=False)
+        return czas_testu.szacunek(replace(z, ustawienia=u), u.zakres.od, 1)
+
+    assert ile(SWIECOWA) == ile(SWIECOWA, wklad=False)
+    m5, h1 = ICT, {**ICT, "sygnal": {**ICT["sygnal"], "interwal": "H1"}, "kontekst": [{**ICT["kontekst"][0], "interwal": "H4"}]}  # fmt: skip
+    dodaje = [ile(d) - ile(d, wklad=False) for d in (h1, m5)]
+    assert 0 < 2 * dodaje[0] < dodaje[1], "krótsze świece to więcej poziomów"
 
 
 def test_mala_pamiec_i_inne_pary_zostawiaja_mniej_procesow(monkeypatch):

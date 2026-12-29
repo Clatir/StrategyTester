@@ -1,5 +1,12 @@
 # Zmiany
 
+## 1.5.0 (2026-12-29)
+- **Czy akurat te poziomy coś dają:** przy strategiach ze wsparciem i oporem, Fibo, OTE, okrągłymi poziomami, luką, blokiem zleceń albo breakerem program liczy sto wersji z poziomami w przypadkowych miejscach. Wynik mówi, ile z nich wypadło gorzej od Twojej. Jest pod „Co daje każdy klocek” i w raporcie.
+- **Czy to różne strategie:** ekran „Porównanie” pokazuje, które strategie mają lepsze i gorsze tygodnie razem i jak bardzo taki zestaw rozkłada ryzyko.
+- Test strategii z takimi poziomami trwa dłużej, a szacunek czasu to uwzględnia.
+- Serwer programu nie zamyka już połączenia w tej samej chwili, w której strona pyta o stan.
+- Wyniki i werdykty strategii są takie same jak w 1.4.0. Kod jest inny, więc powtórzony test to nowa próba, a przed otwarciem sejfu trzeba go powtórzyć.
+
 ## 1.4.0 (2026-12-29)
 - **Zarządzanie pozycją** w strategii i w wariancie: SL na cenę wejścia po wybranym zysku, zamknięcie części pozycji, SL podążający za ceną albo za kolejnymi swingami. Przesunięty SL działa od następnej minuty, bo kolejności ruchów w środku minuty nikt nie zna. Losowe wejścia mają to samo zarządzanie, więc porównanie zostaje uczciwe.
 - Lista transakcji i wykres pokazują zamkniętą część i każde przesunięcie SL.

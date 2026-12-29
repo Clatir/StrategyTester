@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 from numba import njit
 
 from . import czas
 from .klocki import REJESTR, Klocek, Zdarzenia
-from .klocki.narzedzia import BUFOR, ZA_BLISKO, atr, odmien, swingi
+from .klocki.narzedzia import BUFOR, ZA_BLISKO, atr, mieszaj, odmien, swingi
 from .silnik import Trzymanie, Wyjscia, Zarzadzanie, Zlecenia
 from .silnik.stale import DYSTANS, NIGDY, R
 from .silnik.zlecenia import DO_PIATKU
@@ -41,9 +41,16 @@ class Warunek:
     klocek: Klocek
     interwal: str
     ustawienia: dict
+    los: int | None = None  # with random levels: the number of the draw
 
     def opis(self) -> str:
         return f"{self.interwal}: {self.klocek.opis(self.ustawienia)}"
+
+    @property
+    def ma_poziom(self) -> bool:
+        """Can its levels be drawn? Not when they are measured from the levels of another block."""
+        k = self.klocek
+        return k.losowy is not None and not (k.wymaga_sygnalu and k.wymaga_sygnalu(self.ustawienia))
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,22 @@ class Strategia:
     trzymanie: Trzymanie = DO_PIATKU
     dni: tuple[str, ...] = ()  # days of entry, empty for all
     zarzadzanie: dict = field(default_factory=dict)  # as in the file, empty for none
+
+    @property
+    def z_poziomami(self) -> tuple[Warunek, ...]:
+        """Blocks that say „the price is at this level”, where another level can be put to compare."""
+        return tuple(w for w in (*self.kontekst, self.sygnal, *self.potwierdzenie) if w.ma_poziom)
+
+    def z_losowymi(self, los: int) -> Strategia:
+        """The same strategy with random levels in all those blocks at once. The rest does not change."""
+
+        def inny(w: Warunek) -> Warunek:
+            return replace(w, los=los) if w.ma_poziom else w
+
+        return replace(
+            self, sygnal=inny(self.sygnal), kontekst=tuple(map(inny, self.kontekst)),
+            potwierdzenie=tuple(map(inny, self.potwierdzenie)),
+        )  # fmt: skip
 
     @property
     def silnikowe(self) -> Zarzadzanie:
@@ -571,6 +594,9 @@ class Rynek:
         return self._swiece[interwal]
 
     def zdarzenia(self, w: Warunek) -> Zdarzenia:
+        if w.los is not None:  # each draw is used once, so keeping it would only take memory
+            assert w.klocek.losowy
+            return w.klocek.losowy(self.swiece(w.interwal), self.m1, w.ustawienia, w.los)
         klucz = (w.klocek.id, w.interwal, repr(sorted(w.ustawienia.items())))
         if klucz not in self._zdarzenia:
             obok = ({p: self._z_obok(p).swiece(w.interwal) for p in w.klocek.obok if p != self.m1.para},)
@@ -680,10 +706,7 @@ def _za_swingiem(s: Swiece) -> Wyjscia:
 
 def _moneta(t: np.ndarray) -> np.ndarray:
     """1 or -1 for every moment: looks random, but is the same in every run and on every pair."""
-    x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
-    for przesun, razy in ((30, 0xBF58476D1CE4E5B9), (27, 0x94D049BB133111EB)):
-        x = (x ^ (x >> np.uint64(przesun))) * np.uint64(razy)
-    return np.where((x >> np.uint64(33)) & np.uint64(1), 1, -1)
+    return np.where((mieszaj(t) >> np.uint64(33)) & np.uint64(1), 1, -1)
 
 
 def zbuduj(s: Strategia, rynek: Rynek) -> Plan:

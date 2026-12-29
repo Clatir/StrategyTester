@@ -19,6 +19,7 @@ from ..badanie import GB_NA_PROCES, GB_Z_OBOK, Badana, wersje_bez
 from ..bledy import BladUzytkownika
 from ..historia import skrot
 from ..klocki import REJESTR
+from ..strategia import wczytaj
 from ..swiece import INTERWALY
 from . import wyniki
 
@@ -35,13 +36,15 @@ S_NA_SWIECE = 0.0017  # and more for each candle of a day
 LAT_ROZBIEGU = 0.7  # what even the shortest check costs, in years
 RAZY_POZIOM = 2.3  # when an order waits at a level
 S_LOSOWYCH = 0.6  # 1000 random entries of one chosen version: one pair, one year
+# All versions of one chosen version with random levels: one pair, one year, and more for each candle of a day.
+S_POZIOMOW, S_POZIOMOW_NA_SWIECE = 0.2, 0.0027
 # Signals that may wait at a level when nothing has to confirm them.
 NA_POZIOMIE = {"harmoniczne", "luka", "struktura", "blok", "breaker", "ote", "korekta"}
 
 OSTATNIE = 5
 # A shorter test says more about starting the processes, and after an update about compiling, than about counting.
 MIN_SEKUND = 30.0
-_STALE = (S_STARTU, S_OCENY, S_NA_ROK, S_NA_SWIECE, LAT_ROZBIEGU, RAZY_POZIOM, S_LOSOWYCH, rownolegle.WCZYTANIE)  # fmt: skip
+_STALE = (S_STARTU, S_OCENY, S_NA_ROK, S_NA_SWIECE, LAT_ROZBIEGU, RAZY_POZIOM, S_LOSOWYCH, S_POZIOMOW, S_POZIOMOW_NA_SWIECE, rownolegle.WCZYTANIE)  # fmt: skip
 _WZOR = skrot([*_STALE, sorted(NA_POZIOMIE)])
 
 
@@ -49,11 +52,15 @@ def _klocki(d: dict) -> list[dict]:
     return [*d["kontekst"], d["sygnal"], *d["potwierdzenie"]]
 
 
+def _swiec(d: dict) -> float:
+    """The shortest candles of a strategy that fit in a day."""
+    return DOBA / min(INTERWALY[k["interwal"]] for k in _klocki(d))
+
+
 def _kontrola(d: dict, lat: float) -> float:
     """Checking one version on one pair."""
-    swiec = DOBA / min(INTERWALY[k["interwal"]] for k in _klocki(d))
     na_poziomie = not d["potwierdzenie"] and d["sygnal"]["klocek"] in NA_POZIOMIE
-    return (LAT_ROZBIEGU + lat) * (S_NA_ROK + S_NA_SWIECE * swiec) * (RAZY_POZIOM if na_poziomie else 1)
+    return (LAT_ROZBIEGU + lat) * (S_NA_ROK + S_NA_SWIECE * _swiec(d)) * (RAZY_POZIOM if na_poziomie else 1)
 
 
 def _procesy(badane: Sequence[Badana], procesy: int | None) -> int:
@@ -73,14 +80,20 @@ def szacunek(z: Zlecony, swiece_od: int, procesy: int | None, gotowe_pary: int =
     u = z.ustawienia
     pary, n = len(u.zakres.pary), _procesy(z.badane, procesy)
     lat, lat_swiec = (u.zakres.do - u.zakres.od) / ROK, (u.zakres.do - swiece_od) / ROK
-    kontrola = wybrane = 0.0
+    kontrola = losowe = 0.0
     for b in z.badane:
         wersje = [*b.warianty, *(wersje_bez(b).values() if u.wklad else ())]
         # What the versions share costs about as much as one more of them.
         kontrola += sum(_kontrola(d, lat_swiec) for d in (b.warianty[0], *wersje))
+        d = b.warianty[0]
+        poziomy = (
+            S_POZIOMOW + S_POZIOMOW_NA_SWIECE * _swiec(d)
+            if u.wklad and any(wczytaj(w).z_poziomami for w in b.warianty)
+            else 0
+        )
         # Every variant that wins in some year gets its own random entries. Usually about half of them do.
-        wybrane += (1 + min(len(u.okna), len(b.warianty))) / 2
-    losowe = wybrane * lat * S_LOSOWYCH * u.ile_losowych / 1000
+        wybrane = (1 + min(len(u.okna), len(b.warianty))) / 2
+        losowe += wybrane * (lat * S_LOSOWYCH * u.ile_losowych / 1000 + lat_swiec * poziomy)
     ile = len(z.badane)
     # The check is cut into pieces for all cores, random entries of one pair stay in one process.
     czesci = rownolegle.czas_zadan((pary - gotowe_pary) * ile, n) / ile

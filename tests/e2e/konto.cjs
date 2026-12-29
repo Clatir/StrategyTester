@@ -140,6 +140,7 @@ async function podstawiony(strona, { adres }, wynik) {
   const odNowa = async () => {
     await strona.reload();
     await gotowe(strona);
+    await strona.locator('#konto').waitFor(); // on a busy computer a reloaded page may not have begun to draw yet
     await strona.evaluate(() => document.getElementById('konto').scrollIntoView());
   };
   await strona.goto(`${adres}/#${wynik}`);

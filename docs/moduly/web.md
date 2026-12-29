@@ -1,6 +1,6 @@
 # Moduł: program (web)
 
-Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `konto.py` to symulator konta, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
+Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to adresy, `testy.py` składa badanie z wyboru użytkownika, `wyniki.py` trzyma wyniki, `konto.py` to symulator konta, `podobienstwo.py` mówi, które strategie zarabiają i tracą razem, `praca.py` liczy w tle, `start.py` uruchamia i zamyka, `static/` to pięć ekranów.
 
 ## Reguły
 - Zapytanie z innym nagłówkiem `Host` albo zmieniające stan bez `X-Tester: 1` jest odrzucane. Bez tego dowolna strona w przeglądarce mogłaby sterować programem.
@@ -24,6 +24,7 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany, a suma jest liczona drugi raz tuż przed uruchomieniem. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
 - Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
 - `wydanie/instalator.nsi` rozpakowuje nową wersję do `_nowa`, a stara działa do końca. Zanim odda miejsce, instalator liczy pliki nowej i sprawdza, czy się uruchamia (`--version`). Potem cztery zmiany nazwy, każda z drogą powrotu. Drugi instalator naraz odmawia. Flagi od programu: `/AKTUALIZACJA` (wróć, jeśli użytkownik otworzył program w trakcie) i `/URUCHOM` (wróć zawsze). `/D=` musi być ostatnie i bez cudzysłowów.
+- Bezczynne połączenie żyje 75 s (`start.BEZCZYNNE_S`), a strona pyta o stan co 5 s, w ukrytej karcie co minutę. Przy równych czasach pytanie trafiało czasem w zamykane połączenie. Przeglądarka sama je wtedy ponawia, ale testy ekranu zgłaszały `ERR_FAILED`.
 - `TESTER_AKTUALIZACJE` podstawia serwer wydań do testów. Działa tylko z adresem `http://127.0.0.1:port`.
 
 ## Symulator konta (`konto.py`)
@@ -48,6 +49,15 @@ Zestawy zasad na ekranie nie mają nazw firm. Ich źródła, odczytane 28.12.202
 | Jeden etap, ciasny limit | 10 | 3 | 6, stały | 2 | nowy_jork | FundedNext Stellar 1-Step, `help.fundednext.com`, artykuły 17252927 i 9941519 |
 
 FundedNext liczy dobę od 00:00 serwera (GMT+2 zimą, GMT+3 latem), czyli od 17:00 w Nowym Jorku. Strona nie mówi, według których dat zmienia czas, więc przez kilka tygodni w roku może to być godzina różnicy.
+
+## Podobieństwo strategii (`podobienstwo.py`)
+Sekcja „Czy to różne strategie?” na ekranie „Porównanie”, od dwóch strategii, liczona z zapisanych transakcji na żądanie (`POST /api/wyniki/podobienstwo`, najwyżej 60). Nie jest próbą, niczego nie zapisuje i nie zmienia werdyktu.
+- Podobieństwo to korelacja tygodniowych sum R. Tydzień jest ten sam co w badaniu (`ocena.tygodnie`), transakcja należy do tygodnia wejścia, tydzień bez transakcji to 0.
+- Liczą się tylko transakcje, które weszły we wspólnym okresie testu, co do sekundy, a nie co do tygodnia. Inaczej tydzień na granicy byłby u jednej pełny, a u drugiej ucięty.
+- Poniżej 30 tygodni, w których grały obie, nie ma liczby, tylko powód: `malo`, `okres` (brak wspólnego okresu) albo `stale` (co tydzień ten sam wynik).
+- Słowo zależy od liczby po zaokrągleniu do setnych: od 0,7 „prawie to samo”, od 0,3 „podobne”, od −0,3 w dół „odwrotne”. Przy 0,3 dwie strategie wahają się jak 1,5 niezależnej, przy 0,7 jak 1,2.
+- Liczba niezależnych strategii to n² / suma macierzy korelacji, bo tyle niezależnych zakładów daje takie samo wahanie. To miara wahania, a nie liczenie odmian: cztery kopie i jedna inna dają 1,5. Dlatego „prawie jak jedna” jest tylko wtedy, gdy wszystkie pary to „prawie to samo”, a inna strategia jest wymieniona z nazwy. Ujemne liczą się jako 0. Przez to przypadek trochę ją zaniża: z 12 naprawdę niezależnych po 11 latach zostaje ok. 10, a po dwóch ok. 8. Strategia bez liczby z którąś z pozostałych wypada z tego rachunku, a ekran mówi która.
+- Wspólne wejście to ta sama para, kierunek i doba od 17:00 NY. Procent jest z wszystkich wejść obu strategii.
 
 ## Testy ekranów
 `node tests/e2e/przebieg.cjs` klika w prawdziwej przeglądarce. `--czesc nazwa` uruchamia jedną część, `--przypadek tekst` jeden przypadek, `--zrzuty folder` zapisuje obrazy. `TESTER_PROGRAM=ścieżka` sprawdza zbudowany .exe zamiast kodu.

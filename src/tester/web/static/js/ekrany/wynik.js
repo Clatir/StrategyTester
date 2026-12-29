@@ -232,6 +232,28 @@ function wklad(s, nazwy) {
   ];
 }
 
+/** The strategy against itself with levels put where the chart gives no reason for them. */
+function losowePoziomy(s, nazwy) {
+  const p = s.poziomy;
+  if (!p || !s.n) return null;
+  const naglowek = el('h3', { class: 'z-gory' }, 'Czy akurat te poziomy coś dają');
+  const klocki = p.klocki.map((k) => `„${nazwy.get(k) || k}”`).join(', ');
+  const dopisek = p.n_prawdziwych < s.n ? ` Liczy się tu ${liczba(p.n_prawdziwych)} z ${liczba(s.n)} transakcji Twojej strategii: tylko te, przy których dało się wylosować inny poziom.` : '';
+  const sam = (t) => el('div', { id: 'losowe-poziomy' }, naglowek, el('p', {}, t));
+  if (!Number.isFinite(p.lepsza_od)) return sam(`Wersje z poziomami w przypadkowych miejscach (${klocki}) miały średnio ${transakcji(Math.round(p.n))}, a strategia ${liczba(p.n_prawdziwych)}. Z tylu transakcji nie da się ich porównać.${dopisek}`);
+  if (Math.max(Math.abs(p.do - p.od), Math.abs(p.srednia - p.srednia_prawdziwych)) < 1e-9) return sam(`Wersje z poziomami w przypadkowych miejscach (${klocki}) wyszły takie same jak strategia, więc porównanie nic nie mówi. Tak jest, gdy strefa jest za szeroka, żeby ją gdzieś przesunąć.`);
+  const wniosek = p.lepsza_od >= 95 ? 'Prawie wszystkie wersje losowe wypadły gorzej. Miejsce poziomu może mieć znaczenie, ale tego nie dowodzi: bez żadnej przewagi zdarza się to raz na 10–20 strategii.'
+    : p.lepsza_od < 5 ? 'Prawie wszystkie wersje losowe wypadły lepiej. Te poziomy mogą szkodzić, ale tego nie dowodzi: przypadkiem zdarza się to raz na 10–20 strategii.'
+      : 'Poziomy w przypadkowych miejscach dają podobny wynik. Nie widać, żeby liczyło się akurat to miejsce.';
+  return el('div', { id: 'losowe-poziomy' }, naglowek,
+    el('p', {}, wniosek),
+    el('dl', { class: 'miary bez-linii' },
+      miara('Twoje poziomy', r(p.srednia_prawdziwych, 2, 0), `Średni wynik strategii, ${transakcji(p.n_prawdziwych)}.`, 'mniejsza'),
+      miara('Losowe poziomy', r(p.srednia, 2, 0), `Średnio z ${liczba(p.ile)} wersji, w każdej ok. ${transakcji(Math.round(p.n))}. W 90 na 100 wersji ${przedzial(p.od, p.do)}.`, 'mniejsza'),
+      miara('Gorsze wersje losowe', `${liczba(p.lepsza_od)}%`, 'Tyle wersji losowych wypadło gorzej niż Twoja strategia. Wersja z większą liczbą transakcji mniej zależy od przypadku i program to uwzględnia.', 'mniejsza')),
+    el('p', { class: 'maly cichy' }, `W wersjach losowych zmienia się tylko miejsce poziomu (${klocki}): strona i szerokość zostają, reszta strategii też.${p.klocki.some((k) => ['fibo', 'ote'].includes(k)) ? ' Strefa w innym miejscu ruchu ma inną odległość do SL, więc także inny koszt w R.' : ''} To tylko opis, werdyktu nie zmienia.${dopisek}`));
+}
+
 /** `lista`: the list of trades once it is here; then a bar shows the trades it stands for. */
 function podzial(s, lista) {
   if (!s.n) return { tresc: el('p', { class: 'cichy' }, 'Nie było transakcji, więc nie ma czego dzielić.'), odNowa() {} };
@@ -548,7 +570,7 @@ async function jeden(miejsce, id, nr, ctx) {
       sekcja('krzywa', 'Krzywa wyniku i obsunięcie', krzywaMiejsce),
       sekcja('konto', 'Symulator konta', konto.wezel),
       odp ? sekcja('odpornosc', 'Skąd pochodzi wynik', odp) : null,
-      sekcja('klocki', 'Co daje każdy klocek', el('p', { class: 'maly cichy' }, 'Różnica to średni wynik z klockiem minus średni wynik bez niego. Gdy przedział przecina zero, nie widać, żeby klocek coś zmieniał.'), wklad(s, nazwy)),
+      sekcja('klocki', 'Co daje każdy klocek', el('p', { class: 'maly cichy' }, 'Różnica to średni wynik z klockiem minus średni wynik bez niego. Gdy przedział przecina zero, nie widać, żeby klocek coś zmieniał.'), wklad(s, nazwy), losowePoziomy(s, nazwy)),
       sekcja('podzial', 'Wynik w podziale', filtrLinia, podzialMiejsce),
       sekcja('koszty', 'Koszty', koszty(s)),
       sekcja('okna', 'Okna testu i warianty', okna(s)),

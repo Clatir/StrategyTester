@@ -130,10 +130,11 @@ async function ustawKrotkiTest(strona, pary = ['EURUSD']) {
   await strona.fill('#data-do', '31.12.2016');
 }
 
-/** A result to look at, made without the screens. Returns its address. */
-async function policz({ api }, id) {
-  const { definicja } = (await api('strategie')).find((s) => s.id === id);
-  await api('test', { strategie: [definicja], pary: ['EURUSD'], od: '2015-01-01', do: '2017-01-01', warianty: false });
+/** A result to look at, made without the screens. `co`: names of the files or whole definitions. Returns the address of the first one. */
+async function policz({ api }, ...co) {
+  const znane = await api('strategie');
+  const strategie = co.map((x) => (typeof x === 'string' ? znane.find((s) => s.id === x).definicja : x));
+  await api('test', { strategie, pary: ['EURUSD'], od: '2015-01-01', do: '2017-01-01', warianty: false });
   for (let i = 0; i < TEST_MS / 1000; i++) {
     const { praca } = await api('stan');
     if (praca.stan === 'gotowe') return `/wynik/${praca.wynik}/0`;

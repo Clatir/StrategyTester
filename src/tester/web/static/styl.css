@@ -285,6 +285,22 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .waski { width: 5rem; }
 .na-wykresie { white-space: nowrap; }
 .na-wykresie input { vertical-align: middle; margin-right: .4rem; }
+#podobienstwo { margin: 1.4rem 0; }
+#podobienstwo > p, #podobienstwo ul { max-width: 62rem; }
+#podobienstwo-zdanie { font-size: 1.15rem; line-height: 1.45; }
+#podobienstwo-zdanie:empty { margin: 0; }
+#podobienstwo-tresc { transition: opacity .15s; }
+#podobienstwo-tresc[aria-busy="true"] { opacity: .5; }
+#podobienstwo ul { margin: .4rem 0; padding-left: 1.2rem; }
+#podobienstwo li { margin: .25rem 0; }
+#wszystkie-pary { margin-top: .6rem; }
+#tabela-podobienstwa th, #tabela-podobienstwa td { padding-left: .4rem; padding-right: .4rem; }
+#tabela-podobienstwa thead th { vertical-align: bottom; }
+#tabela-podobienstwa tbody th { font-weight: 400; min-width: 9rem; overflow-wrap: anywhere; }
+#tabela-podobienstwa td:nth-child(3) { min-width: 11.5rem; }
+#tabela-podobienstwa .lamany { width: 6rem; }
+/* the numbers stand under each other, whatever the word before them */
+#tabela-podobienstwa .slowo { display: inline-block; min-width: 7.8rem; }
 
 .wykres { position: relative; width: 100%; min-width: 0; }
 .wykres svg { display: block; width: 100%; overflow: visible; }

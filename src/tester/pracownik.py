@@ -9,6 +9,7 @@ from math import ceil
 import numpy as np
 
 from . import ocena
+from .klocki.narzedzia import NA_MIEJSCU
 from .licznik import Proba
 from .przebieg import policz_pare, skrot_danych
 from .przyszlosc import sprawdz, wersje
@@ -16,9 +17,10 @@ from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty, Tasma, Transakcje, Trzymanie, symuluj
 from .silnik.losowe import losowe
 from .strategia import Plan, Rynek, Strategia, maski_kontekstu, wczytaj, zbuduj
-from .swiece import DaneM1
+from .swiece import DaneM1, Gotowe
 
 Zrodlo = Callable[[str], DaneM1]
+ILE_POZIOMOW = 100  # versions of a strategy with random levels
 
 
 @dataclass(frozen=True)
@@ -26,7 +28,8 @@ class Praca:
     """One computation on every pair.
 
     `rodzaj`: "przebieg" gives trades; "losowe" gives random entries in place of the trades listed in
-    `wejscia`; "kontekst" does the same, but only where the contexts of the strategy hold.
+    `wejscia`; "kontekst" does the same, but only where the contexts of the strategy hold; "poziomy"
+    gives trades of the same strategy with random levels.
     """
 
     rodzaj: str
@@ -88,9 +91,14 @@ def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
     rynek, tasma, dane = Rynek(m1), Tasma.z(m1), skrot_danych(m1)
     # Once per pair, and only next to the random entries: those are counted for the chosen variants alone.
     dni = ocena.zmiennosc_dni(rynek.swiece("D")) if any(p.rodzaj == "losowe" for p in z.prace) else None
+    # A hundred versions ask for the same candles and the same clock.
+    z_pamiecia = Rynek(Gotowe(m1).do(m1.wiedza_do)) if any(p.rodzaj == "poziomy" for p in z.prace) else rynek
     wyniki = []
     for p in z.prace:
         s = wczytaj(p.definicja, ablacja=True)
+        if p.rodzaj == "poziomy":
+            wyniki.append(_losowe_poziomy(s, p, z, z_pamiecia, tasma))
+            continue
         if p.rodzaj != "przebieg":
             wyniki.append(_nasladuj(s, p, z, rynek, tasma))
             if dni and p.rodzaj == "losowe":
@@ -146,6 +154,27 @@ def _nasladuj(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) ->
         "srednie": np.divide(suma.sum(axis=1), ile, out=np.full(len(x), np.nan), where=ile > 0),
         "warunki": _warunki(s, plan, x.zlecenie) if p.rodzaj == "losowe" else None,
     }  # fmt: skip
+
+
+def _losowe_poziomy(s: Strategia, p: Praca, z: Zadanie, rynek: Rynek, tasma: Tasma) -> dict:
+    """Trades of the versions with random levels, one version after another; `ile`: how many each of them has.
+
+    The first one is the strategy itself, but only with those of its levels that could have been drawn.
+    The guard does not see them: they are made of the same blocks, and a test of every such block checks
+    that its draws do not know the future either.
+    """
+    skrot = skrot_definicji(s.slownik())
+    czesci: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    for los in (NA_MIEJSCU, *range(ILE_POZIOMOW)):
+        plan = zbuduj(s.z_losowymi(los), rynek).od(z.od)
+        x = symuluj(
+            tasma, plan.zlecenia, p.koszty, plan.wyjscia, s.okna, przepustka=z.przepustka, skrot=skrot, proba=p.proba,
+            trzymanie=s.trzymanie, dni=s.numery_dni, zarzadzanie=s.silnikowe, za_swingiem=plan.za_swingiem,
+        )  # fmt: skip
+        m = x.wejscie_t >= z.test_od
+        czesci.append((x.r[m], x.wejscie_t[m], x.wyjscie_t[m]))
+    r, wejscie, wyjscie = (np.concatenate(k) for k in zip(*czesci, strict=True))
+    return {"r": r, "wejscie_t": wejscie, "wyjscie_t": wyjscie, "ile": np.array([len(c[0]) for c in czesci])}
 
 
 def _wybierz(x: Transakcje, m: np.ndarray) -> Transakcje:

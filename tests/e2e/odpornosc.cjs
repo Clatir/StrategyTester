@@ -106,6 +106,7 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   await strona.fill('#szukaj-strategii', '');
   await strona.reload();
   await gotowe(strona);
+  await strona.locator('.lista-strategii .wybrana').waitFor();
   warunek(await strona.evaluate(() => { const [a, b] = ['.lista-strategii', '.lista-strategii .wybrana'].map((x) => document.querySelector(x).getBoundingClientRect()); return b.top >= a.top && b.bottom <= a.bottom; }), 'otwarta strategia jest widoczna na długiej liście');
 
   const kopia = lista.find((s) => s.definicja.nazwa === `${nazwa} (2)`).id;
@@ -291,13 +292,28 @@ async function przerwanyTest(strona, { adres }) {
 
 async function ekranWyniku(strona, { adres }, wynik) {
   // Made-up prices have no edge, so the verdict that shows this field is put into the answer.
+  let poziomy = { klocki: ['poziom', 'fibo'], ile: 100, n: 118.4, srednia: -0.05, od: -0.2, do: 0.1, n_prawdziwych: 12, srednia_prawdziwych: 0.04, lepsza_od: 78 };
   const koniec = await zaklocaj(strona, 'GET', `/api/wyniki/${wynik.split('/')[2]}`, async (droga) => {
     const w = await (await droga.fetch()).json();
     w.strategie[0].werdykt = 'Obiecująca';
+    w.strategie[0].poziomy = poziomy;
     await droga.fulfill({ json: w });
-  });
-  await strona.goto('about:blank'); // the case before may have left this result open
-  await strona.goto(`${adres}/#${wynik}`);
+  }, 9);
+  const otworz = async () => { await strona.goto('about:blank'); await strona.goto(`${adres}/#${wynik}`); await strona.locator('#losowe-poziomy').waitFor(); };
+  for (const [zmiana, zdanie] of [
+    [{ lepsza_od: 96 }, /Prawie wszystkie wersje losowe wypadły gorzej\. .*nie dowodzi/], [{ lepsza_od: 2 }, /wypadły lepiej/],
+    [{ n: 0.11, srednia: 0.8, od: 0.8, do: 2, lepsza_od: null }, /miały średnio 0 transakcji, a strategia 12\. Z tylu transakcji nie da się ich porównać/], [{ srednia: 0.04, od: 0.04, do: 0.04, lepsza_od: 50 }, /wyszły takie same jak strategia, więc porównanie nic nie mówi/], [{}, /Nie widać, żeby liczyło się akurat to miejsce/],
+  ]) {
+    const pelne = poziomy;
+    poziomy = { ...pelne, ...zmiana };
+    await otworz();
+    warunek(zdanie.test(await strona.textContent('#losowe-poziomy')), `losowe poziomy: ${zdanie.source}`);
+    poziomy = pelne;
+  }
+  const opis = await strona.textContent('#losowe-poziomy');
+  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && /w każdej ok\. 118 transakcji/.test(opis) && /\+0,04\sRŚredni wynik strategii, 12 transakcji/.test(opis) && /Liczy się tu 12 z \d+ transakcji Twojej strategii: tylko te/.test(opis) && /inny koszt w R/.test(opis) && !/undefined|NaN|null/.test(opis), `losowe poziomy: nazwy klocków, przedział i odsetek (${opis})`);
+  await strona.locator('#losowe-poziomy').scrollIntoViewIfNeeded();
+  await zrzut(strona, 'losowe-poziomy');
   warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'przy strategii z przewagą obok obsunięcia stoi „Kiedy przestać”');
   await koniec();
   await strona.goto(`${adres}/#/strategie`);

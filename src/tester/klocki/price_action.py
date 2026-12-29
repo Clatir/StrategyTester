@@ -11,7 +11,7 @@ from ..silnik.stale import CENA, NIGDY, R
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import BUFOR, EPS, atr, odmien, pierwsze_zamkniecie_za, swingi
+from .narzedzia import BUFOR, EPS, atr, odmien, pierwsze_zamkniecie_za, swingi, wczesniejsze
 
 NURT = "Price action"
 STREFA = 0.25  # half of the zone around a level, in ATR(14)
@@ -66,12 +66,15 @@ def _poziomy(h, l, c, a, sw, p, strefa, odejscie, okno, ile_odbic):
     return w[:ile], f[:ile]
 
 
-def poziomy(s: Swiece, m1: DaneM1 | None, p: dict) -> Zdarzenia:
+def _znajdz(s: Swiece, p: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     a = atr(s.h, s.l, s.c, 14)
     sw = swingi(s.h, s.l, p["swing"])
     w, f = _poziomy(s.h, s.l, s.c, a, sw, p["swing"] // 2, float(p["strefa"]), ODEJSCIE, OKNO, p["odbicia"])
+    return a, w, f
+
+
+def _strefy(s: Swiece, w: np.ndarray, poziom: np.ndarray, pol: np.ndarray) -> Zdarzenia:
     znany, pierwszy, i, k = w.T
-    poziom, pol = f.T
     # A level nobody has tested for as long as we look for bounces is forgotten.
     koniec = np.r_[s.znane, np.full(OKNO, NIGDY)][i + OKNO]
     return zdarzenia(
@@ -83,6 +86,25 @@ def poziomy(s: Swiece, m1: DaneM1 | None, p: dict) -> Zdarzenia:
             "ostatnie odbicie": (s.t[i], np.where(k > 0, s.l[i], s.h[i])),
         },
     )  # fmt: skip
+
+
+def poziomy(s: Swiece, m1: DaneM1 | None, p: dict) -> Zdarzenia:
+    _, w, f = _znajdz(s, p)
+    return _strefy(s, w, *f.T)
+
+
+def losowe_poziomy(s: Swiece, m1: DaneM1, p: dict, los: int) -> Zdarzenia:
+    a, w, f = _znajdz(s, p)
+    znany, k = w[:, 0], w[:, 3]
+    poziom, pol = f.T
+    # Counted in ATR, so that a level from a calm year is not too close in a nervous one. The sign stays:
+    # price that has already gone a bit behind a level is behind the random one as well.
+    odleglosc = k * (s.c[znany] - poziom) / a[znany]
+    skad = wczesniejsze(los, s.znane[znany], k)
+    # The first levels of each side have nothing to draw from, and later ones would be knowledge of the future.
+    jest = skad >= 0
+    nowy = poziom + k * (odleglosc - odleglosc[skad]) * a[znany]
+    return _strefy(s, w[jest], nowy[jest], pol[jest])
 
 
 @njit(cache=True)
@@ -150,6 +172,7 @@ zarejestruj(Klocek(
         SWING,
     ),
     poziomy, lambda p: f"cena jest na wsparciu (co najmniej {p['odbicia']} {odmien(p['odbicia'], 'odbicie', 'odbicia', 'odbić')}, strefa ±{p['strefa']:g} × ATR(14)); dla short na oporze",
+    losowy=losowe_poziomy,
 ))  # fmt: skip
 SL_TP: dict[str, Any] = {
     "opis_sl": "za knotem świecy sygnału",

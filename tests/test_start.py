@@ -2,6 +2,7 @@
 
 import contextlib
 import errno
+import http.client
 import json
 import os
 import subprocess
@@ -300,6 +301,26 @@ def test_proces_ktorego_nie_ma_jest_skonczony():
 
 
 # --- nobody uses it
+
+
+def test_polaczenie_strony_czeka_na_jej_nastepne_pytanie():
+    """An idle page asks every 5 seconds. Closed after 5 too, the connection sometimes broke under a question."""
+    p = start.Program(port=0, probny=True, procesy=1)
+    w = threading.Thread(target=p.dzialaj, daemon=True)
+    w.start()
+    _poczekaj(lambda: p.serwer.started, 60)
+    k = http.client.HTTPConnection("127.0.0.1", p.port, timeout=10)
+    gniazda = []
+    for przerwa in (0, 5.5):
+        time.sleep(przerwa)
+        k.request("GET", "/api/stan")
+        assert k.getresponse().read()
+        gniazda.append(k.sock)
+    assert gniazda[0] is gniazda[1], "to samo połączenie"
+    p.zamknij()  # and the open connection does not hold a closed program
+    w.join(4)
+    assert not w.is_alive()
+    k.close()
 
 
 def test_uspienie_komputera_nie_zamyka_programu(monkeypatch):

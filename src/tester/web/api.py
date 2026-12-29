@@ -33,7 +33,20 @@ from ..silnik import Koszty
 from ..silnik.koszty import SPREADY
 from ..strategia import INTERWALY_KLOCKOW, ZlaStrategia, opisz, po_polsku, wczytaj
 from ..wersja import wersja_kodu, wersja_metody
-from . import bledy, dane, konto, nowosci, pamiec, strategie, system, szukanie_api, testy, wykres, wyniki
+from . import (
+    bledy,
+    dane,
+    konto,
+    nowosci,
+    pamiec,
+    podobienstwo,
+    strategie,
+    system,
+    szukanie_api,
+    testy,
+    wykres,
+    wyniki,
+)
 from .aktualizacja import Aktualizacja
 from .praca import Praca, Zajete
 
@@ -405,6 +418,15 @@ def utworz(
     def symulator_konta(id_: str, nr: int, z: Cialo) -> dict:
         s = _strategia(id_, nr)
         return konto.symuluj(wyniki.wczytaj(id_), s, konto.zasady(z))
+
+    @app.post("/api/wyniki/podobienstwo")
+    def podobienstwo_strategii(z: Cialo) -> dict:
+        return podobienstwo.porownaj(
+            [
+                podobienstwo.z_wyniku(wyniki.wczytaj(id_), _strategia(id_, nr))
+                for id_, nr in podobienstwo.wybrane(z)
+            ]
+        )
 
     @app.post("/api/wyniki/{id_}/sejf")
     def sejf(id_: str) -> dict:

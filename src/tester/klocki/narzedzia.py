@@ -11,6 +11,8 @@ EPS = 1e-9
 MIEJSCA = 9  # averages are rounded here, so that equal values stay equal in comparisons
 BUFOR = 0.1  # "behind" a level means this part of ATR(14) further
 ZA_BLISKO = "za bliski SL"  # events a block has dropped because of `min_sl`
+MIN_WCZESNIEJSZYCH = 20  # with fewer events to draw from, a random level would keep repeating the same few
+NA_MIEJSCU = -1  # instead of a draw: true levels, but only those that the draws can move
 
 
 def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:
@@ -18,6 +20,43 @@ def odmien(n: int, jeden: str, kilka: str, wiele: str) -> str:
     if n == 1:
         return jeden
     return kilka if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else wiele
+
+
+def mieszaj(t: np.ndarray) -> np.ndarray:
+    """Numbers that look random, but are the same in every run and on every computer (splitmix64)."""
+    with np.errstate(over="ignore"):  # it is meant to wrap around, and only single numbers would warn
+        x = np.asarray(t).astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+        for przesun, razy in ((30, 0xBF58476D1CE4E5B9), (27, 0x94D049BB133111EB)):
+            x = (x ^ (x >> np.uint64(przesun))) * np.uint64(razy)
+    return x
+
+
+def ulamki(los: int, *klucze: np.ndarray | int) -> np.ndarray:
+    """From 0 to 1, one for every row of `klucze`, whole numbers such as the time and the direction of an event.
+
+    Later candles cannot change a number already drawn, because it depends on its own event alone.
+    """
+    x = mieszaj(np.asarray(los + 1))
+    for k in klucze:
+        x = mieszaj(x ^ np.asarray(k).astype(np.uint64))
+    return (x ^ (x >> np.uint64(31))).astype(float) / 2.0**64
+
+
+def wczesniejsze(los: int, znane: np.ndarray, kier: np.ndarray) -> np.ndarray:
+    """For each event the index of a random one of the same direction known strictly before it.
+
+    -1 when there are fewer than `MIN_WCZESNIEJSZYCH` of them. With `NA_MIEJSCU` each event is its own.
+    """
+    w = np.full(len(znane), -1)
+    for k in np.unique(kier):
+        nr = np.flatnonzero(kier == k)
+        nr = nr[np.argsort(znane[nr], kind="stable")]
+        ile = np.searchsorted(znane[nr], znane[nr])
+        # A fraction just below 1 may be rounded to 1.
+        j = np.minimum((ulamki(los, znane[nr], k) * ile).astype(np.int64), ile - 1)
+        dosc = ile >= MIN_WCZESNIEJSZYCH
+        w[nr[dosc]] = nr[dosc] if los == NA_MIEJSCU else nr[j[dosc]]
+    return w
 
 
 def sma(x: np.ndarray, n: int) -> np.ndarray:

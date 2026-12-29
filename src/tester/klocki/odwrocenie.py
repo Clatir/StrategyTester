@@ -10,7 +10,19 @@ from ..silnik.stale import CENA, DYSTANS, NIGDY, R
 from ..silnik.zlecenia import Wyjscia
 from ..swiece import INTERWALY, DaneM1, Swiece, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import BUFOR, EPS, MIEJSCA, ZA_BLISKO, _wilder, atr, odcinki, pierwsze_zamkniecie_za, sma
+from .narzedzia import (
+    BUFOR,
+    EPS,
+    MIEJSCA,
+    NA_MIEJSCU,
+    ZA_BLISKO,
+    _wilder,
+    atr,
+    odcinki,
+    pierwsze_zamkniecie_za,
+    sma,
+    ulamki,
+)  # fmt: skip
 from .wybicia import _kanal
 
 NURT = "Powrót do średniej"
@@ -248,14 +260,15 @@ def _dotkniecia(x, t, pomin, h_t, h_znane, siatka, odstep, swiezosc):
     return w[:ile]
 
 
-def okragle(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+def _z_siatki(s: Swiece, m1: DaneM1, p: dict, obok: int) -> Zdarzenia:
+    """`obok`: how many points above the round prices the levels lie."""
     h1 = zloz(m1, "H1")
     skala = round(PUNKTY / s.pip)
     siatka, bufor, najdalej = (round(p[k] * PUNKTY) for k in ("siatka", "bufor", "najdalej"))
     za = p["tryb"] == "za"
     if za:
         w = _za_poziomem(
-            _punkty(s.c, s.pip), s.t, s.znane, _punkty(h1.c, s.pip), h1.t, h1.znane,
+            _punkty(s.c, s.pip) - obok, s.t, s.znane, _punkty(h1.c, s.pip) - obok, h1.t, h1.znane,
             siatka, bufor, najdalej, p["swiezosc"],
         )  # fmt: skip
         i, kier, poziom, j = w.T
@@ -265,7 +278,7 @@ def okragle(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         pomin = (minuta >= SPREAD_OD) & (minuta < SPREAD_DO)
         gora, dol = (
             _dotkniecia(x, m1.t, pomin, h1.t, h1.znane, siatka, ODSTEP, p["swiezosc"])
-            for x in (_punkty(m1.h, s.pip), -_punkty(m1.l, s.pip))
+            for x in (_punkty(m1.h, s.pip) - obok, obok - _punkty(m1.l, s.pip))
         )
         i, j = np.r_[gora[:, 0], dol[:, 0]], np.r_[gora[:, 2], dol[:, 2]]
         kier = np.r_[-np.ones(len(gora), np.int64), np.ones(len(dol), np.int64)]
@@ -273,6 +286,7 @@ def okragle(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         znane = m1.t[i] + 60
         # The candle in which price came to the level may already close beyond it.
         od = np.searchsorted(s.znane, znane)
+    poziom = poziom + obok
     cena = poziom / skala
     limit = np.full(len(i), np.nan) if za else (poziom + kier * ODSTEP) / skala
     blisko = s.c[i] if za else limit
@@ -287,6 +301,19 @@ def okragle(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         punkty={"poziom": (s.t[i] if za else m1.t[i], cena)},
     )  # fmt: skip
     return z.wybierz(~np.isnan(z.sl))
+
+
+def okragle(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+    return _z_siatki(s, m1, p, 0)
+
+
+def losowe_okragle(s: Swiece, m1: DaneM1, p: dict, los: int) -> Zdarzenia:
+    if los == NA_MIEJSCU:
+        return okragle(s, m1, p)
+    # One number for the whole history: levels that move from day to day would not be a grid. Never zero,
+    # because then the strategy would be compared with itself.
+    ulamek = float(ulamki(los, np.zeros(1, np.int64))[0])
+    return _z_siatki(s, m1, p, 1 + int(ulamek * (round(p["siatka"] * PUNKTY) - 1)))
 
 
 def okragle_wyjscia(s: Swiece, p: dict) -> Wyjscia:
@@ -597,7 +624,7 @@ zarejestruj(Klocek(
         Parametr("wyjscie", "Zamknięcie pozycji", "16", opcje=(("16", "o 16:00 NY"), ("brak", "bez stałej godziny")),
                  podpowiedz="Efekt zleceń przy poziomie trwa godziny, nie dni."),
     ),
-    okragle, _okragle_opis, okragle_wyjscia, sprawdz=_okragle_strefa,
+    okragle, _okragle_opis, okragle_wyjscia, sprawdz=_okragle_strefa, losowy=losowe_okragle,
     opis_sl="za poziomem: {sl_pipsy:g} pipsów albo {sl_atr:g} × ATR(14) z H1, zależnie co dalej",
     opis_tp=_okragle_tp,
 ))  # fmt: skip
