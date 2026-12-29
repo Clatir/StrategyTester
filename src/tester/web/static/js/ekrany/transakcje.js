@@ -76,7 +76,7 @@ const BEZ_FILTRA = () => ({ wynik: '' });
  * The list of trades. `naFiltr(filtr)` is called after each change; `ustaw(podzial, grupa)` of the returned
  * object shows only the trades of one group.
  */
-export function listaTransakcji(t, { adres, klucz, podzial, pora, godziny, dni, naFiltr }) {
+export function listaTransakcji(t, { adres, klucz, podzial, pora, zasady, naFiltr }) {
   const n = t.r?.length || 0;
   if (!n) return { wezel: el('p', { class: 'pusto', id: 'bez-transakcji' }, 'Strategia nie zawarła żadnej transakcji w tym zakresie. Sprawdź w „Okna testu i warianty”, na którym etapie odpadły sygnały, albo poluzuj warunki i przetestuj ponownie.') };
   const grupy = przypisz(t, podzial);
@@ -164,6 +164,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, pora, godziny, dni, 
     const cala = el('button', { type: 'button', class: 'maly', id: 'wykres-cala', onclick: () => calaTransakcja() }, 'Cała transakcja');
     const kopia = el('button', { type: 'button', class: 'maly', id: 'kopiuj-wykres', onclick: raz(kopiujObraz) }, 'Kopiuj obraz');
     const ikona = (znak, nazwa, f, id) => el('button', { type: 'button', class: 'maly', id, 'aria-label': nazwa, title: nazwa, onclick: f }, znak);
+    const zPora = t.wariant.some((_, i) => zasady(i).godziny?.length || zasady(i).dni?.length);
     const d = dialog({
       tytul: 'Wykres transakcji', klasa: 'szerokie',
       tresc: [el('div', { class: 'dialog-gora' }, tytul, el('div', { class: 'rzad' }, pole('Interwał świec', wybor), el('div', { class: 'przyciski' }, poprz, nast,
@@ -172,7 +173,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, pora, godziny, dni, 
         ikona('◂', 'Starsze świece', () => wykres?.przesun?.(-wykres.ileWidac() / 3), 'wykres-starsze'), ikona('▸', 'Nowsze świece', () => wykres?.przesun?.(wykres.ileWidac() / 3), 'wykres-nowsze'),
         ikona('+', 'Przybliż', () => wykres?.przybliz?.(1 / 1.4), 'wykres-blizej'), ikona('−', 'Oddal', () => wykres?.przybliz?.(1.4), 'wykres-dalej'), cala, kopia,
         el('label', { class: 'wybor' }, el('input', { type: 'checkbox', id: 'wykres-tlo', checked: tlo, onchange: (e) => { tlo = e.target.checked; zapamietaj('wykres_tlo', tlo); pokaz(); } }),
-          el('span', {}, godziny?.length || dni?.length ? 'Pora wejścia i zakres poprzedniego dnia' : 'Zakres poprzedniego dnia')),
+          el('span', {}, zPora ? 'Pora wejścia i zakres poprzedniego dnia' : 'Zakres poprzedniego dnia')),
         el('span', { class: 'maly cichy' }, 'Kółko myszy przybliża, przeciąganie przewija. Klawisze: ← → transakcja, Shift + ← → przewijanie, + − 0.')),
       blad, obraz],
     });
@@ -209,7 +210,8 @@ export function listaTransakcji(t, { adres, klucz, podzial, pora, godziny, dni, 
     }
     function pokaz() {
       if (!dane) return;
-      wykres = wykresTransakcji(dane, { wysokosc: Math.max(240, Math.round(window.innerHeight * 0.5)), widok, tlo, godziny, dni, dociagnij });
+      const i = widoczne[aktywny]; // each version of the strategy can have its own hours
+      wykres = wykresTransakcji(dane, { wysokosc: Math.max(240, Math.round(window.innerHeight * 0.5)), widok, tlo, godziny: zasady(i).godziny, dni: zasady(i).dni, dociagnij });
       wymien(obraz, wykres.wezel);
       obraz.dataset.transakcja = widoczne[aktywny];
       obraz.dataset.swiec = dane.swiece.t.length;

@@ -6,7 +6,7 @@ const zegar = (m) => [m / 60 % 24, m % 60].map((x) => String(Math.floor(x)).padS
 
 /** Minutes in which the versions that played could enter. `null`: the whole day. */
 export function poraWejscia({ okna, warianty }) {
-  const godziny = [...new Set(okna.map((o) => o.wariant))].map((v) => warianty[v]?.definicja.godziny);
+  const godziny = [...new Set(okna.filter((o) => o.n).map((o) => o.wariant))].map((v) => warianty[v]?.definicja.godziny);
   if (!godziny.length || godziny.some((g) => !g?.length)) return null;
   const wolno = new Array(DOBA).fill(false);
   for (const [od, do_] of godziny.flat()) {

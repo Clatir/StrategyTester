@@ -235,7 +235,7 @@ def _grajace(s: dict) -> str:
 
 def _sesja(nazwa: str, s: dict) -> str:
     """The session cut to the hours of the versions that played: „Azja (02:15–03:00)” instead of „(17–3)”."""
-    okna = [s["warianty"][v]["definicja"].get("godziny") for v in {o["wariant"] for o in s["okna"]}]
+    okna = [s["warianty"][v]["definicja"].get("godziny") for v in {o["wariant"] for o in s["okna"] if o["n"]}]
     m = re.fullmatch(r"(.*) \((\d+)–(\d+)\)", nazwa)
     if not m or not all(okna):
         return nazwa
