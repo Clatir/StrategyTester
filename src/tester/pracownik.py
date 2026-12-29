@@ -16,7 +16,7 @@ from .sejf import Przepustka, skrot_definicji
 from .silnik import Koszty, Tasma, Transakcje, Trzymanie, symuluj
 from .silnik.losowe import losowe
 from .strategia import Plan, Rynek, Strategia, maski_kontekstu, wczytaj, zbuduj
-from .swiece import DaneM1
+from .swiece import DaneM1, Gotowe
 
 Zrodlo = Callable[[str], DaneM1]
 ILE_POZIOMOW = 100  # versions of a strategy with random levels
@@ -90,11 +90,13 @@ def policz(zrodlo: Zrodlo, z: Zadanie) -> dict:
     rynek, tasma, dane = Rynek(m1), Tasma.z(m1), skrot_danych(m1)
     # Once per pair, and only next to the random entries: those are counted for the chosen variants alone.
     dni = ocena.zmiennosc_dni(rynek.swiece("D")) if any(p.rodzaj == "losowe" for p in z.prace) else None
+    # A hundred versions ask for the same candles and the same clock.
+    z_pamiecia = Rynek(Gotowe(m1).do(m1.wiedza_do)) if any(p.rodzaj == "poziomy" for p in z.prace) else rynek
     wyniki = []
     for p in z.prace:
         s = wczytaj(p.definicja, ablacja=True)
         if p.rodzaj == "poziomy":
-            wyniki.append(_losowe_poziomy(s, p, z, rynek, tasma))
+            wyniki.append(_losowe_poziomy(s, p, z, z_pamiecia, tasma))
             continue
         if p.rodzaj != "przebieg":
             wyniki.append(_nasladuj(s, p, z, rynek, tasma))

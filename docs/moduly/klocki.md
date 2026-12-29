@@ -27,6 +27,14 @@ Jeden plik na nurt w `src/tester/klocki/`. Pierwsze jedenaście klocków definiu
 - **Porównanie par** (`pary.py`): siła walut i SMT patrzą na inne pary. Pełny opis jest w `docs/runda-2.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_pary.py`. Lista partnerów i koszyk są stałe, żeby nie dało się ich dobrać do wyniku.
 - **Dane spoza wykresu** (`makro.py`): zmiana i poziom różnicy stóp, kurs, który za nią nie nadąża, i skrajne pozycje z COT. Pełny opis jest w `docs/runda-3.md`, a drugie wykonanie, napisane tylko z niego, w `tests/drugie_makro.py`.
 
+## Losowe poziomy
+`Klocek.losowy(s, m1, p, los)` daje te same zdarzenia z poziomem w przypadkowym miejscu (T99, `docs/moduly/badanie.md`).
+- Używa tego samego kodu co zwykłe zdarzenia: unieważnienie, SL i TP liczą się od nowego poziomu, a nie przesuwają po fakcie.
+- Losuj przez `ulamki` (chwila i strona zdarzenia) albo `wczesniejsze` (zdarzenie znane ściśle wcześniej). Losowanie po kolei zależałoby od długości danych.
+- Luka, blok i breaker losują spośród wszystkich wcześniejszych stref, także niedotkniętych, bez tych, które odrzuca `min_sl`. Luka z wejściem na przebiciu przesuwa się, zanim cena ją przebije.
+- Punkty wsparć i Fibo pokazują prawdziwe miejsce. Losowych wersji nikt nie ogląda, więc to nie przeszkadza.
+- Nowy klocek z poziomem dostaje `losowy`, wpis w `Z_POZIOMAMI` w `tests/test_losowe_poziomy.py` i test, że losowanie nie zna przyszłości.
+
 ## Pułapki
 - Wyjście o godzinie nie zależy od cen, więc siatka wyjść sięga 31 dni za ostatnią świecę. Inaczej strażnik przyszłości zgłasza różnicę.
 - Klocek nie może niczego pamiętać między wywołaniami (`lru_cache`, zmienne modułu). Taka pamięć mogłaby trzymać późniejsze świece, a strażnik by tego nie zobaczył.

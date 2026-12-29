@@ -7,14 +7,16 @@ import numpy as np
 import pytest
 from pomoc import bladzenie
 
+from tester import pracownik
 from tester.badanie import Liczenie, Ustawienia, rozwin, zbadaj
 from tester.czas import z_ny
 from tester.klocki import REJESTR
 from tester.klocki.narzedzia import ulamki
 from tester.licznik import Licznik
-from tester.pracownik import ILE_POZIOMOW
+from tester.pracownik import ILE_POZIOMOW, Praca, Zadanie
 from tester.przebieg import Zakres
-from tester.strategia import _moneta
+from tester.silnik.tasma import Tasma
+from tester.strategia import Rynek, _moneta, wczytaj
 
 
 def test_ulamki_sa_rowno_rozlozone_i_zawsze_te_same():
@@ -25,6 +27,12 @@ def test_ulamki_sa_rowno_rozlozone_i_zawsze_te_same():
     assert np.array_equal(x[:50], ulamki(3, t[:50], np.tile([1, -1], 25))), (
         "późniejsze zdarzenia nic nie zmieniają"
     )
+
+
+@pytest.mark.filterwarnings("error")
+def test_losowanie_nie_ostrzega_o_przepelnieniu():
+    """The numbers are meant to wrap around, and a warning for each draw would fill the log."""
+    assert ulamki(0, np.zeros(1, np.int64)).shape == (1,) and ulamki(99, np.arange(3), -1).shape == (3,)
 
 
 def test_kazde_losowanie_strona_i_chwila_daja_inna_liczbe():
@@ -74,7 +82,8 @@ def test_te_same_poziomy_daja_ten_sam_wynik(monkeypatch):
     p = x["poziomy"]
     assert len({o["wariant"] for o in x["okna"]}) > 1, "okna z różnych wariantów"
     assert x["n"] > 50 and p["n"] == x["n"] and p["klocki"] == ["poziom"] and p["ile"] == ILE_POZIOMOW
-    assert p["srednia"] == pytest.approx(x["srednia"]) and p["lepsza_od"] == 0
+    assert p["srednia"] == pytest.approx(x["srednia"])
+    assert p["lepsza_od"] == 50, "remis nie mówi ani że poziomy pomagają, ani że szkodzą"
     assert (p["od"], p["do"]) == pytest.approx((x["srednia"], x["srednia"]))
 
 
@@ -115,3 +124,41 @@ def test_gdy_losowe_poziomy_nie_daja_transakcji(monkeypatch):
     monkeypatch.setitem(REJESTR, "poziom", replace(k, losowy=lambda s, m1, p, los: k.zdarzenia(s, m1, p).wybierz(np.empty(0, int))))  # fmt: skip
     p = zbadana(D)["poziomy"]
     assert p == {"klocki": ["poziom"], "ile": ILE_POZIOMOW, "n": 0.0, "srednia": None, "od": None, "do": None, "lepsza_od": None}  # fmt: skip
+
+
+# --- with the levels that the blocks really draw
+
+Z_POZIOMAMI = ("poziom", "fibo", "okragle", "luka", "blok", "breaker", "ote")
+
+
+def strategia_z(klocek):
+    """The block as the signal, or as the context when it cannot be one."""
+    k = {"klocek": klocek, "interwal": "M15", "ustawienia": {}}
+    if "sygnal" in REJESTR[klocek].role:
+        return {**D, "kontekst": [{"klocek": "trend", "interwal": "D", "ustawienia": {}}], "sygnal": k}
+    return {**D, "kontekst": [{**k, "interwal": "H1"}], "sygnal": {**D["sygnal"], "interwal": "M15"}}
+
+
+def test_porownanie_maja_wszystkie_klocki_z_poziomem():
+    assert {k for k, x in REJESTR.items() if x.losowy} == set(Z_POZIOMAMI)
+    od_harmonicznej = {**D, "sygnal": {"klocek": "harmoniczne", "interwal": "H4", "ustawienia": {}}}
+    fibo = {"klocek": "fibo", "interwal": "H1", "ustawienia": {"pomiar": "xa"}}
+    s = wczytaj({**od_harmonicznej, "kontekst": [], "potwierdzenie": [fibo]})
+    assert not s.z_poziomami, "ten poziom należy do formacji harmonicznej"
+
+
+@pytest.mark.parametrize("klocek", Z_POZIOMAMI)
+def test_prawdziwe_klocki_z_losowym_poziomem(klocek, monkeypatch):
+    """Other trades than in the strategy and in every version, the same with candles from the shared memory."""
+    monkeypatch.setattr(pracownik, "ILE_POZIOMOW", 3)
+    m1, d = zrodlo("EURUSD"), wczytaj(strategia_z(klocek)).slownik()
+    p = Praca("poziomy", d, U.koszty, False)
+    z = Zadanie("EURUSD", (p,), OD, DO, OD, 1)
+    x = pracownik.policz(zrodlo, z)["wyniki"][0]
+    surowe = pracownik._losowe_poziomy(wczytaj(d), p, z, Rynek(m1), Tasma.z(m1))
+    for k, v in x.items():
+        assert np.array_equal(v, surowe[k]), k
+    zwykle = pracownik.policz(zrodlo, replace(z, prace=(replace(p, rodzaj="przebieg"),)))["wyniki"][0]
+    r = [zwykle["kolumny"]["r"], *np.split(x["r"], np.cumsum(x["ile"])[:-1])]
+    assert min(map(len, r)) > 3, [len(y) for y in r]
+    assert len({y.tobytes() for y in r}) == 4

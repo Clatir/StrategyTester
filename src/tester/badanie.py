@@ -692,8 +692,14 @@ def _poziomy(r: np.ndarray, los: dict[int, dict[str, dict]], okna: Sequence[tupl
     od, do = (float(q) for q in np.quantile(s, [0.05, 0.95])) if len(s) else (None, None)
     return {
         "ile": ILE_POZIOMOW, "n": float(np.mean(ile)), "srednia": float(s.mean()) if len(s) else None,
-        "od": od, "do": do, "lepsza_od": float((s < r.mean()).mean() * 100) if len(s) and len(r) else None,
+        "od": od, "do": do, "lepsza_od": _gorsze(s, float(r.mean())) if len(s) and len(r) else None,
     }  # fmt: skip
+
+
+def _gorsze(s: np.ndarray, x: float) -> float:
+    """How many in 100 are below `x`. An equal one is half: a zone as wide as the move has nowhere to go."""
+    rowne = np.isclose(s, x, rtol=0, atol=1e-9)
+    return float(((s < x) & ~rowne).mean() * 100 + rowne.mean() * 50)
 
 
 def _przez_blad(srednia, kwadraty, n):  # type: ignore[no-untyped-def]

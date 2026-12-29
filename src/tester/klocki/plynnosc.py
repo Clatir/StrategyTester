@@ -19,7 +19,7 @@ from ..silnik.stale import BLOK, CENA, NIGDY, R
 from ..swiece import INTERWALY, DaneM1, Swiece, po_minutach, po_swiecach, zloz
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import BUFOR, EPS, ZA_BLISKO, atr, odcinki, odmien, swingi
+from .narzedzia import BUFOR, EPS, ZA_BLISKO, atr, odcinki, odmien, swingi, wczesniejsze
 
 NURT = "Płynność i struktura (ICT)"
 SPREAD_OD, SPREAD_DO = 1425, 60  # 16:45 and 18:00 in minutes after 17:00 New York
@@ -37,6 +37,7 @@ WSTECZ_DO_BLOKU = 5
 MAKS_BLOK = 1.0  # tallest block, in ATR(14)
 CEL_DNI = 28  # targets known longer ago than this are left out
 DLUGO, KROTKO = 120, 24  # candles for which a break of structure and the way back to its gap matter
+ZE_STREFY = ("luka", "blok", "breaker")  # chart points that lie on the edge of a zone and move with it
 
 
 @dataclass(frozen=True)
@@ -485,16 +486,42 @@ def _odbicie(c, h, l, znane, od, do, poziom, kier):
     return w
 
 
+def losowe_miejsca(
+    s: Swiece, x: Czyste, i: np.ndarray, k: np.ndarray, blisko: np.ndarray, los: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Zones with enough earlier ones, and how far each has to move to lie as far from price as one of them.
+
+    The distance counts in ATR from the close of candle `i`, at which the zone becomes known.
+    """
+    odleglosc = k * (s.c[i] - blisko) / x.a[i]
+    j = wczesniejsze(los, s.znane[i], k)
+    m = np.flatnonzero(j >= 0)
+    i, k, blisko = i[m], k[m], blisko[m]
+    return m, s.c[i] - k * odleglosc[j[m]] * x.a[i] - blisko
+
+
 def powroty(
     s: Swiece, m1: DaneM1, x: Czyste, spokojna: np.ndarray, i: np.ndarray, k: np.ndarray, blisko: np.ndarray,
-    daleko: np.ndarray, za: np.ndarray, p: dict, punkty: dict[str, tuple[np.ndarray, np.ndarray]],
+    daleko: np.ndarray, za: np.ndarray, p: dict, punkty: dict[str, tuple[np.ndarray, np.ndarray]], los: int | None = None,
 ) -> Zdarzenia:  # fmt: skip
     """The first return to each zone known at the close of candle `i`. `za`: the stop goes behind it.
 
     Everything but the touch is fixed before the touch, so an order could really wait there.
     With `wejscie` "przebicie" there is no return: the close of candle `i`, the last of `punkty`, is the
     event itself.
+    With `los` the zones first go to random places, so price touches them at other moments. The stop goes
+    along, because a trade with another risk would differ in more than its level.
     """
+    if los is not None:
+        # Zones with a stop too close give no events, and they often lie at other distances than the rest, so
+        # none is drawn from them. An entry on a close comes at a price that is not known yet: all stay.
+        wejscie = (blisko + daleko) / 2 if p["wejscie"] == "srodek" else blisko
+        dosc = k * (wejscie - za) + BUFOR * x.a[i] >= p["min_sl"] * m1.pip - EPS
+        nr = np.flatnonzero(dosc | (p["wejscie"] == "zamkniecie"))
+        m, o_ile = losowe_miejsca(s, x, i[nr], k[nr], blisko[nr], los)
+        m = nr[m]
+        i, k, blisko, daleko, za = i[m], k[m], blisko[m] + o_ile, daleko[m] + o_ile, za[m] + o_ile
+        punkty = {n: (t[m], c[m] + o_ile * (n in ZE_STREFY)) for n, (t, c) in punkty.items()}
     do = niewazne_od(s, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
     if p["wejscie"] == "przebicie":
         m, znane, limit = np.arange(len(i)), s.znane[i], np.full(len(i), np.nan)
@@ -550,13 +577,17 @@ def _w_godzinie_sb(s: Swiece, i: np.ndarray, k: np.ndarray, tylko_pierwsza: bool
     return w
 
 
-def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+def luka(s: Swiece, m1: DaneM1, p: dict, los: int | None = None) -> Zdarzenia:
     spokojna = spokojne(m1)
     x = czyste(s, m1, spokojna)
     i, k, blisko, daleko = luki(s, x, p["korpus"], p["wysokosc"])
     if p["powstanie"] != "zawsze":
         m = _w_godzinie_sb(s, i, k, p["powstanie"] == "sb_pierwsza")
         i, k, blisko, daleko = i[m], k[m], blisko[m], daleko[m]
+    if los is not None and p["wejscie"] == "przebicie":
+        # The break itself is the entry, so the gap has to stand elsewhere before price breaks it.
+        m, o_ile = losowe_miejsca(s, x, i, k, blisko, los)
+        i, k, blisko, daleko, los = i[m], k[m], blisko[m] + o_ile, daleko[m] + o_ile, None
     punkty = {"luka": (s.t[i - 1], daleko)}
     if p["rodzaj"] == "odwrocona":
         q = _zamkniecie_za(s.c, s.znane, i + 1, koniec_waznosci(s, i, p["waznosc"]), daleko, k)
@@ -570,7 +601,7 @@ def luka(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
     za = daleko
     if p["sl"] == "swiece":
         za = k * np.fmin(k * x.wybrany(pierwsza, -k), k * x.wybrany(pierwsza + 1, -k))
-    w = powroty(s, m1, x, spokojna, i, k, blisko, daleko, za, p, punkty)
+    w = powroty(s, m1, x, spokojna, i, k, blisko, daleko, za, p, punkty, los)
     return z_celem(w, w.pkt_c[:, -1], m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
 
 
@@ -805,7 +836,7 @@ def kierunek_dnia(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
 # --- order blocks ---
 
 
-def blok(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+def blok(s: Swiece, m1: DaneM1, p: dict, los: int | None = None) -> Zdarzenia:
     spokojna = spokojne(m1)
     x = czyste(s, m1, spokojna)
     b, _, e, k = przelamania_rynku(s, x, p, 0)
@@ -839,7 +870,7 @@ def blok(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         punkty = {n: (t[m], c[m]) for n, (t, c) in punkty.items()} | {
             "przebicie bloku": (s.t[znany], s.c[znany])
         }
-    return powroty(s, m1, x, spokojna, znany, k, blisko, daleko, za, p, punkty)
+    return powroty(s, m1, x, spokojna, znany, k, blisko, daleko, za, p, punkty, los)
 
 
 # --- registration ---
@@ -1035,7 +1066,7 @@ zarejestruj(Klocek(
         CEL,
         MIN_RR,
     ),
-    luka, _opis_luki, sprawdz=_sprawdz_luke, opis_tp=opis_celu,
+    luka, _opis_luki, sprawdz=_sprawdz_luke, losowy=luka, opis_tp=opis_celu,
     opis_sl=lambda p: "za dalszą krawędzią luki" if p["sl"] == "strefa" else "za świecami ruchu, który zostawił lukę" if p["rodzaj"] == "zwykla" else "za świecami, które przebiły lukę",
 ))  # fmt: skip
 zarejestruj(Klocek(
@@ -1065,7 +1096,7 @@ zarejestruj(Klocek(
         Parametr("waznosc", "Blok działa przez", 120, 1, 500, jednostka="świec", podpowiedz="Większa wartość dopuszcza późniejsze powroty."),
         MIN_SL,
     ),
-    blok, _opis_bloku, opis_sl=lambda p: "za blokiem i początkiem ruchu" if p["rodzaj"] == "zwykly" else "za blokiem", **TP,
+    blok, _opis_bloku, losowy=blok, opis_sl=lambda p: "za blokiem i początkiem ruchu" if p["rodzaj"] == "zwykly" else "za blokiem", **TP,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "kierunek_dnia", NURT, "Kierunek dnia", ("kontekst",), (), kierunek_dnia,

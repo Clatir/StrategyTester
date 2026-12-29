@@ -246,9 +246,9 @@ function losowePoziomy(s, nazwy) {
     el('p', {}, wniosek),
     el('dl', { class: 'miary bez-linii' },
       miara('Twoje poziomy', r(s.srednia, 2, 0), `Średni wynik strategii, ${transakcji(s.n)}.`, 'mniejsza'),
-      miara('Losowe poziomy', r(p.srednia, 2, 0), `Średnio z ${liczba(p.ile)} wersji. W 90 na 100 wersji ${przedzial(p.od, p.do)}.`, 'mniejsza'),
+      miara('Losowe poziomy', r(p.srednia, 2, 0), `Średnio z ${liczba(p.ile)} wersji, w każdej ok. ${transakcji(Math.round(p.n))}. W 90 na 100 wersji ${przedzial(p.od, p.do)}.`, 'mniejsza'),
       miara('Gorsze wersje losowe', `${liczba(p.lepsza_od)}%`, 'Tyle wersji losowych miało niższy średni wynik niż Twoja strategia.', 'mniejsza')),
-    el('p', { class: 'maly cichy' }, `W wersjach losowych zmienia się tylko miejsce poziomu (${klocki}): chwila, strona i szerokość zostają, reszta strategii też. To tylko opis, werdyktu nie zmienia.`));
+    el('p', { class: 'maly cichy' }, `W wersjach losowych zmienia się tylko miejsce poziomu (${klocki}): strona i szerokość zostają, reszta strategii też.${p.klocki.some((k) => ['fibo', 'ote'].includes(k)) ? ' Strefa w innym miejscu ruchu ma inną odległość do SL, więc także inny koszt w R.' : ''} To tylko opis, werdyktu nie zmienia.`));
 }
 
 /** `lista`: the list of trades once it is here; then a bar shows the trades it stands for. */

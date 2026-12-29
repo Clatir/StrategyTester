@@ -11,7 +11,7 @@ from ..silnik.stale import CENA, R
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
 from .fibo import SWING
-from .narzedzia import BUFOR, EPS, odmien
+from .narzedzia import BUFOR, EPS, odmien, ulamki
 from .plynnosc import (
     BRZEGI,
     CEL,
@@ -37,6 +37,7 @@ from .plynnosc import (
 )
 
 OTE_OD, OTE_DO = 62.0, 79.0  # the zone the model is named after, in % of the move
+RUCH_OD, RUCH_DO = 10.0, 99.0  # a random zone lies here: not at the very end of the move nor at the stop
 
 
 def _skraj(x: Czyste, i: np.ndarray, k: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -62,7 +63,7 @@ def _pierwsza_luka(gi, gk, gblisko, gdaleko, b, e, k, blisko, daleko):
     return w
 
 
-def breaker(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+def breaker(s: Swiece, m1: DaneM1, p: dict, los: int | None = None) -> Zdarzenia:
     spokojna = spokojne(m1)
     x = czyste(s, m1, spokojna)
     b, j, e, k = przelamania_rynku(s, x, p, p["okno"])
@@ -101,7 +102,7 @@ def breaker(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
         ok &= (znany == b) | (k * (x.wybrany(znany, -k) - blisko) > EPS)
     znany, k, blisko, daleko, za = (v[ok] for v in (znany, k, blisko, daleko, za))
     punkty = {n: (t[ok], c[ok]) for n, (t, c) in punkty.items()}
-    w = powroty(s, m1, x, spokojna, znany, k, blisko, daleko, za, p, punkty)
+    w = powroty(s, m1, x, spokojna, znany, k, blisko, daleko, za, p, punkty, los)
     w.pominiete.update(pominiete)
     return z_celem(w, w.limit, m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
 
@@ -126,7 +127,7 @@ def _cofniecia(t, h, l, spokojna, t_startu, start, od, do, kier, poziom):
             if not spokojna[i]:
                 continue
             if e >= 0 and t[i] >= od[x]:
-                limit = dobry[e] - poziom * (dobry[e] - start[x])
+                limit = dobry[e] - poziom[x] * (dobry[e] - start[x])
                 if k * (zly[i] - limit) <= EPS:
                     w[x, 0], w[x, 1] = i, e
                     break
@@ -135,24 +136,30 @@ def _cofniecia(t, h, l, spokojna, t_startu, start, od, do, kier, poziom):
     return w
 
 
-def ote(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+def ote(s: Swiece, m1: DaneM1, p: dict, los: int | None = None) -> Zdarzenia:
     spokojna = spokojne(m1)
     x = czyste(s, m1, spokojna)
     b, j, e, k = przelamania_rynku(s, x, p, p["okno"])
     t_startu, start = _skraj(x, e, -k)
     do = niewazne_od(s, b + 1, koniec_waznosci(s, b, p["waznosc"]), start, k)
+    blizej, dalej, o_ile = min(OTE_OD, p["poziom"]), max(OTE_DO, p["poziom"]), np.zeros(len(b))
+    if los is not None:  # the whole zone moves, and the order keeps its place inside
+        miejsce = RUCH_DO - RUCH_OD - (dalej - blizej)
+        o_ile = RUCH_OD + miejsce * ulamki(los, s.znane[b], k) - blizej
     i, i_konca = _cofniecia(
-        m1.t, m1.h, m1.l, spokojna, t_startu, start, s.znane[b], do, k, p["poziom"] / 100
+        m1.t, m1.h, m1.l, spokojna, t_startu, start, s.znane[b], do, k, (p["poziom"] + o_ile) / 100
     ).T  # fmt: skip
     m = i >= 0
-    b, j, k, t_startu, start, do, i, i_konca = (v[m] for v in (b, j, k, t_startu, start, do, i, i_konca))
+    b, j, k, t_startu, start, do, i, i_konca, o_ile = (
+        v[m] for v in (b, j, k, t_startu, start, do, i, i_konca, o_ile)
+    )
     koniec = np.where(k > 0, m1.h[i_konca], m1.l[i_konca])
 
     def zniesienie(procent: float) -> np.ndarray:
-        return koniec - procent / 100 * (koniec - start)
+        return koniec - (procent + o_ile) / 100 * (koniec - start)
 
     limit = zniesienie(p["poziom"])
-    brzegi = zniesienie(min(OTE_OD, p["poziom"])), zniesienie(max(OTE_DO, p["poziom"]))
+    brzegi = zniesienie(blizej), zniesienie(dalej)
     do_konca = p["cel"] == "ruch"
     w = zdarzenia(
         m1.t[i] + 60, k, strefa_od=np.minimum(*brzegi), strefa_do=np.maximum(*brzegi), niewazne=do, limit=limit,
@@ -163,6 +170,10 @@ def ote(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
             "koniec ruchu": (m1.t[i_konca], koniec), "powrót": (m1.t[i], limit),
         },
     )  # fmt: skip
+    if los is not None:
+        # A shallow zone lies far from the stop. Without this, moves too small for the strategy would come in.
+        a, z = (w.pkt_c[:, w.punkty.index(x)] for x in ("początek ruchu", "koniec ruchu"))
+        w = z_dosc_dalekim_sl(w, z - p["poziom"] / 100 * (z - a), m1, p)
     w = z_dosc_dalekim_sl(w, w.limit, m1, p)
     return z_celem(w, w.limit, m1, spokojna, p["min_rr"]) if p["cel"] == "plynnosc" else w
 
@@ -226,7 +237,7 @@ zarejestruj(Klocek(
         NOWY_CEL,
         NOWY_RR,
     ),
-    breaker, _opis_breakera, opis_sl=lambda p: "za nowym dołkiem" if p["sl"] == "dolek" else "za breakerem", opis_tp=_opis_celu,
+    breaker, _opis_breakera, losowy=breaker, opis_sl=lambda p: "za nowym dołkiem" if p["sl"] == "dolek" else "za breakerem", opis_tp=_opis_celu,
 ))  # fmt: skip
 zarejestruj(Klocek(
     "ote", NURT, "Głębokie cofnięcie po zmianie struktury (OTE)", ("sygnal", "kontekst"),
@@ -241,5 +252,5 @@ zarejestruj(Klocek(
         Parametr("odch", "Cel za końcem ruchu o", 0.0, 0, 2, 0.01, jednostka="× ruch", podpowiedz="Działa tylko z celem na końcu ruchu. Popularne wartości: 0,27 i 0,62."),
         NOWY_RR,
     ),
-    ote, _opis_ote, opis_sl="za początkiem ruchu", opis_tp=_opis_celu,
+    ote, _opis_ote, losowy=ote, opis_sl="za początkiem ruchu", opis_tp=_opis_celu,
 ))  # fmt: skip

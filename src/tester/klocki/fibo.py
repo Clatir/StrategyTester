@@ -7,16 +7,17 @@ from numba import njit
 
 from ..swiece import DaneM1, Swiece
 from .baza import Klocek, Parametr, Zdarzenia, zarejestruj, zdarzenia
-from .narzedzia import BUFOR, EPS, atr, pierwsze_zamkniecie_za, ruchy, swingi
+from .narzedzia import BUFOR, EPS, atr, pierwsze_zamkniecie_za, ruchy, swingi, ulamki
 
 NURT = "Fibonacci"
 MAKS_SWIEC = 200  # a move older than this no longer matters
 ROZSZERZENIA = (1.272, 1.618)
+NAJPLYCEJ, NAJGLEBIEJ = 10, 99  # where a zone may lie, % of the move
 
 
 @njit(cache=True)
 def _reakcje(o, h, l, c, h_t, l_t, r, plytko, gleboko):
-    """For each move: candle of the first reaction in the zone, or -1.
+    """For each move: candle of the first reaction in its own zone, or -1.
 
     The move dies when a candle closes beyond the zone or price passes either end of the move.
     """
@@ -24,7 +25,7 @@ def _reakcje(o, h, l, c, h_t, l_t, r, plytko, gleboko):
     for e in range(len(r)):
         a, b, znany, k = r[e]
         start, koniec = (l[a], h[b]) if k > 0 else (h[a], l[b])
-        blizej, dalej = koniec - plytko * (koniec - start), koniec - gleboko * (koniec - start)
+        blizej, dalej = koniec - plytko[e] * (koniec - start), koniec - gleboko[e] * (koniec - start)
         po_koncu = k * (l_t[b] - h_t[b]) >= 0  # the opposite extreme of the last candle came after the end
         if k * (c[b] - dalej) < -EPS or (po_koncu and k * ((l[b] if k > 0 else h[b]) - start) < -EPS):
             continue
@@ -45,11 +46,10 @@ def _ruchy(s: Swiece, p: dict) -> tuple[np.ndarray, np.ndarray]:
     return a, ruchy(s.h, s.l, s.h_t, s.l_t, a, sw, p["swing"] // 2, float(p["min_atr"]))
 
 
-def zniesienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
-    a, r = _ruchy(s, p)
-    plytko, gleboko = p["strefa_od"] / 100, p["strefa_do"] / 100
+def _ze_stref(s: Swiece, a: np.ndarray, r: np.ndarray, plytko: np.ndarray, gleboko: np.ndarray) -> Zdarzenia:
     i = _reakcje(s.o, s.h, s.l, s.c, s.h_t, s.l_t, r, plytko, gleboko)
-    r, i = r[i >= 0], i[i >= 0]
+    jest = i >= 0
+    r, i, plytko, gleboko = r[jest], i[jest], plytko[jest], gleboko[jest]
     k = r[:, 3]
     start = np.where(k > 0, s.l[r[:, 0]], s.h[r[:, 0]])
     koniec = np.where(k > 0, s.h[r[:, 1]], s.l[r[:, 1]])
@@ -65,6 +65,19 @@ def zniesienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
             "początek ruchu": (s.t[r[:, 0]], start), "koniec ruchu": (s.t[r[:, 1]], koniec), "reakcja": (s.t[i], s.c[i]),
         },
     )  # fmt: skip
+
+
+def zniesienie(s: Swiece, m1: DaneM1, p: dict) -> Zdarzenia:
+    a, r = _ruchy(s, p)
+    return _ze_stref(s, a, r, *(np.full(len(r), p[x] / 100) for x in ("strefa_od", "strefa_do")))
+
+
+def losowe_zniesienie(s: Swiece, m1: DaneM1, p: dict, los: int) -> Zdarzenia:
+    a, r = _ruchy(s, p)
+    szerokosc = p["strefa_do"] - p["strefa_od"]
+    # Drawn when the move becomes known, because the reaction already depends on where the zone is.
+    od = NAJPLYCEJ + ulamki(los, s.znane[r[:, 2]], r[:, 3]) * (NAJGLEBIEJ - szerokosc - NAJPLYCEJ)
+    return _ze_stref(s, a, r, od / 100, (od + szerokosc) / 100)
 
 
 def wzgledem_harmonicznej(s: Swiece, p: dict, syg: Zdarzenia) -> np.ndarray | None:
@@ -117,8 +130,8 @@ def _opis(p: dict) -> str:
 zarejestruj(Klocek(
     "fibo", NURT, "Zniesienie Fibonacciego", ("sygnal", "potwierdzenie"),
     (
-        Parametr("strefa_od", "Strefa zniesienia od", 61.8, 10, 99, 0.1, jednostka="%"),
-        Parametr("strefa_do", "Strefa zniesienia do", 78.6, 10, 99, 0.1, jednostka="%"),
+        Parametr("strefa_od", "Strefa zniesienia od", 61.8, NAJPLYCEJ, NAJGLEBIEJ, 0.1, jednostka="%"),
+        Parametr("strefa_do", "Strefa zniesienia do", 78.6, NAJPLYCEJ, NAJGLEBIEJ, 0.1, jednostka="%"),
         Parametr("min_atr", "Najmniejszy ruch", 2.0, 0.5, 20, 0.5, jednostka="× ATR(14)"),
         SWING,
         Parametr("pomiar", "Od czego liczyć, gdy potwierdza harmoniczną", "odbicie", opcje=POMIARY),
@@ -126,5 +139,6 @@ zarejestruj(Klocek(
     zniesienie, _opis, wzgledem_sygnalu=wzgledem_harmonicznej, sprawdz=_strefa,
     wymaga_sygnalu=lambda p: None if p["pomiar"] == "odbicie" else "harmoniczne",
     bez_sygnalu=lambda p: {**p, "pomiar": "odbicie"},
+    losowy=losowe_zniesienie,
     opis_sl="za początkiem ruchu (100%)", opis_tp="połowa na końcu ruchu (0%), reszta na 127,2%",
 ))  # fmt: skip

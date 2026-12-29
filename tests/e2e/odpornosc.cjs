@@ -106,6 +106,7 @@ async function zapiszJakoNowa(strona, { adres, api }) {
   await strona.fill('#szukaj-strategii', '');
   await strona.reload();
   await gotowe(strona);
+  await strona.locator('.lista-strategii .wybrana').waitFor();
   warunek(await strona.evaluate(() => { const [a, b] = ['.lista-strategii', '.lista-strategii .wybrana'].map((x) => document.querySelector(x).getBoundingClientRect()); return b.top >= a.top && b.bottom <= a.bottom; }), 'otwarta strategia jest widoczna na długiej liście');
 
   const kopia = lista.find((s) => s.definicja.nazwa === `${nazwa} (2)`).id;
@@ -310,7 +311,7 @@ async function ekranWyniku(strona, { adres }, wynik) {
     poziomy = pelne;
   }
   const opis = await strona.textContent('#losowe-poziomy');
-  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && !/undefined|NaN|null/.test(opis), 'losowe poziomy: nazwy klocków, przedział i odsetek');
+  warunek(/„Cena na wsparciu lub oporze”, „Zniesienie Fibonacciego”/.test(opis) && /W 90 na 100 wersji od −0,20\sR do \+0,10\sR/.test(opis) && /78%/.test(opis) && /w każdej ok\. 118 transakcji/.test(opis) && /inny koszt w R/.test(opis) && !/undefined|NaN|null/.test(opis), 'losowe poziomy: nazwy klocków, przedział i odsetek');
   await strona.locator('#losowe-poziomy').scrollIntoViewIfNeeded();
   await zrzut(strona, 'losowe-poziomy');
   warunek(/spadek ponad [\d,]+\sR/.test(await strona.locator('.miary div', { hasText: 'Kiedy przestać' }).first().textContent()), 'przy strategii z przewagą obok obsunięcia stoi „Kiedy przestać”');
