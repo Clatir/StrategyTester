@@ -7,6 +7,7 @@ const { KORZEN, TEST_MS, argument, bledy, warunek, policz, nowaStrona, zrzut, za
 
 const ATRAPY = process.env.TESTER_ATRAPY !== '0';
 const S = '6.1-donchian-w-trendzie';
+const S2 = '8.2-supertrend';
 const CZEKAJ = ATRAPY ? 30000 : TEST_MS;
 const PRZYKLAD = JSON.parse(fs.readFileSync(path.join(KORZEN, 'tests', 'szukanie_przyklad.json'), 'utf8'));
 const LATA = PRZYKLAD.lata;
@@ -73,14 +74,14 @@ function zrobWynik({ id = PRZYKLAD.id, ile = 500, jaki = 'dobry', podstawy = PRZ
 
 /** Answers in place of the program, in the shape of docs/moduly/szukanie.md. The test moves the time. */
 async function podstaw(strona) {
-  const a = { pozycje: [], zlecenia: [], podglady: [], wyniki: {}, praca: null, szablony: [...SZABLONY], zapisane: [], bladPodgladu: null };
+  const a = { pozycje: [], zlecenia: [], ruszen: 0, podglady: [], wyniki: {}, praca: null, szablony: [...SZABLONY], zapisane: [], bladPodgladu: null, osie: () => OSIE };
   const znajdz = (id) => a.pozycje.find((p) => p.id === id);
   const nastepna = () => {
     if (a.pozycje.some((p) => p.stan === 'trwa')) return;
     const p = a.pozycje.find((x) => x.stan === 'czeka');
     if (!p) return;
     Object.assign(p, { stan: 'trwa', etap: 'Przesiew', zostalo_s: 360 });
-    a.praca = { stan: 'trwa', rodzaj: 'szukanie', opis: `Przeszukiwanie: ${p.nazwa}`, etap: 'Przesiew', udzial: 0.3, od: 1000 + a.zlecenia.length, sekundy: 60, zostalo_s: 360, mozna_przerwac: true };
+    a.praca = { stan: 'trwa', rodzaj: 'szukanie', opis: `Przeszukiwanie: ${p.nazwa}`, etap: 'Przesiew', udzial: 0.3, od: 1000 + a.ruszen++, sekundy: 60, zostalo_s: 360, mozna_przerwac: true };
   };
   a.postep = (id, policzone, etap = 'Przesiew') => Object.assign(znajdz(id), { policzone, etap });
   a.skoncz = (id, opcje) => {
@@ -102,6 +103,12 @@ async function podstaw(strona) {
     if (!s) { await droga.abort().catch(() => {}); return; }
     await odpowiedz(droga, { ...s, praca: a.praca || s.praca }).catch(() => {});
   });
+  const wstrzymaj = (p) => { Object.assign(p, { stan: 'wstrzymane', zostalo_s: null }); a.praca = { ...a.praca, stan: 'przerwane' }; nastepna(); };
+  await strona.route((u) => u.pathname === '/api/praca/przerwij', async (droga) => {
+    const p = a.pozycje.find((x) => x.stan === 'trwa');
+    if (p) wstrzymaj(p);
+    await odpowiedz(droga, { ok: true });
+  });
   await strona.route((u) => u.pathname.startsWith('/api/szukanie'), async (droga) => {
     const z = droga.request();
     const [id, co, reszta] = new URL(z.url()).pathname.split('/').slice(3).map(decodeURIComponent);
@@ -118,7 +125,7 @@ async function podstaw(strona) {
       if (zle) return odpowiedz(droga, zle, 400);
       const n = cialo.limit.konfiguracje;
       const jedna = Array.isArray(cialo.strategie) && cialo.strategie.length === 1;
-      return odpowiedz(droga, { konfiguracji: n, mozliwych: 41300, nowych_prob: n + 20, sekund: n * 1.2, lata: LATA, ostrzezenia: cialo.pary_osobno ? ['Każda para osobno to 6 razy więcej wpisów w liczniku.'] : [], osie: jedna ? OSIE : [] });
+      return odpowiedz(droga, { konfiguracji: n, mozliwych: 41300, nowych_prob: n + 20, sekund: n * 1.2, lata: LATA, ostrzezenia: cialo.pary_osobno ? ['Każda para osobno to 6 razy więcej wpisów w liczniku.'] : [], osie: jedna ? a.osie(cialo) : [] });
     }
     if (id === 'szablony') {
       if (metoda === 'DELETE') a.szablony = a.szablony.filter((s) => s.id !== co);
@@ -129,7 +136,7 @@ async function podstaw(strona) {
     if (!p && !a.wyniki[id]) return odpowiedz(droga, { blad: 'Nie ma takiego przeszukiwania.', pole: null }, 404);
     if (metoda === 'DELETE') a.pozycje = a.pozycje.filter((x) => x !== p);
     else if (co === 'ukryj') p.ukryte = cialo.ukryty ?? true;
-    else if (co === 'wstrzymaj') { Object.assign(p, { stan: 'wstrzymane', zostalo_s: null }); a.praca = { ...a.praca, stan: 'przerwane' }; nastepna(); }
+    else if (co === 'wstrzymaj') wstrzymaj(p);
     else if (co === 'wznow') { p.stan = 'czeka'; nastepna(); }
     else if (co === 'zapisz-strategie') { a.zapisane.push(cialo.nr); return odpowiedz(droga, { id: S }); }
     else if (co === 'konfiguracje.csv') return droga.fulfill({ contentType: 'text/csv', headers: { 'Content-Disposition': 'attachment; filename="konfiguracje.csv"' }, body: 'nr\n0\n' });
@@ -316,6 +323,21 @@ async function wynikiInaczej(strona, { adres }, a) {
   const id = a.dodaj({ ...DOMYSLNE, strategie: [S] }, 'Turtle soup');
   await strona.goto(`${adres}/#/automat/${id}`);
   await strona.locator('#stan-szukania', { hasText: 'Przesiew: 0 z 2 000' }).waitFor();
+  const naPasku = strona.locator('#praca button', { hasText: 'Wstrzymaj' });
+  await naPasku.waitFor({ timeout: 5000 });
+  warunek(true, 'na ekranie jednego przeszukiwania, gdzie nie ma kolejki, wstrzymuje pasek');
+  await zrzut(strona, 'automat-w-trakcie');
+  await naPasku.focus();
+  await strona.keyboard.press('Enter');
+  await strona.locator('#praca a', { hasText: 'Pokaż kolejkę' }).waitFor({ timeout: 5000 });
+  warunek(await strona.evaluate(() => document.activeElement.textContent) === 'Pokaż kolejkę', 'po wstrzymaniu na pasku fokus stoi na drodze do kolejki');
+  await strona.keyboard.press('Enter');
+  await wiersz(strona, 'Turtle soup').locator('button', { hasText: 'Wznów' }).click();
+  await wiersz(strona, 'Turtle soup').locator('button', { hasText: 'Wstrzymaj' }).waitFor();
+  await strona.locator('#praca progress').waitFor();
+  warunek(!await naPasku.isVisible(), 'obok kolejki z własnymi przyciskami pasek nie ma drugiego „Wstrzymaj”');
+  await strona.goto(`${adres}/#/automat/${id}`);
+  await strona.locator('#stan-szukania').waitFor();
   a.skoncz(id, { jaki: 'zly' });
   await strona.locator('#werdykt-szukania').waitFor();
   warunek(true, 'otwarty ekran sam przechodzi od postępu do wyniku');
@@ -463,6 +485,13 @@ async function nieaktualne(strona, { adres, api }, a) {
   Object.assign(a.pozycje.find((p) => p.id === id), { stan: 'czeka', etap: 'Przesiew', policzone: 800 });
   await wiersz(strona, 'Wznowione').getByText('Czeka na swoją kolej, policzono 800 z 2 000.').waitFor();
   warunek(await wiersz(strona, 'Wznowione').locator('button', { hasText: 'Wstrzymaj' }).isVisible(), 'rozpoczęte i czekające da się wstrzymać (usunąć już nie)');
+  const odNowa = 'Ceny albo zasady liczenia zmieniły się w czasie przerwy, więc liczenie zaczęło się od nowa.';
+  Object.assign(a.pozycje.find((p) => p.id === id), { komunikat: odNowa });
+  await wiersz(strona, 'Wznowione').getByText(`Czeka na swoją kolej, policzono 800 z 2 000. ${odNowa}`).waitFor({ timeout: 5000 });
+  Object.assign(a.pozycje.find((p) => p.id === id), { stan: 'trwa', policzone: 40, zostalo_s: 360 });
+  await wiersz(strona, 'Wznowione').getByText(`Przesiew: 40 z 2 000 · zostało ok. 6 min. ${odNowa}`).waitFor({ timeout: 5000 });
+  warunek(true, 'gdy liczenie ruszyło od nowa, kolejka mówi dlaczego');
+  await obraz(strona, 'automat-od-nowa');
   Object.assign(a.pozycje.find((p) => p.id === id), { stan: 'blad', komunikat: 'Na dysku zabrakło miejsca.' });
   await wiersz(strona, 'Wznowione').locator('button', { hasText: 'Spróbuj ponownie' }).waitFor();
   warunek(await wiersz(strona, 'Wznowione').getByText('Na dysku zabrakło miejsca.').isVisible(), 'błąd w kolejce ma powód i wyjście');
@@ -470,6 +499,172 @@ async function nieaktualne(strona, { adres, api }, a) {
   a.pozycje = a.pozycje.filter((p) => p.id !== id);
   a.praca = null;
   await odPamieci({});
+}
+
+/** Chosen values go to the program as numbers, and a number means something only in one strategy as it was then. */
+async function cudzeWartosci(strona, { adres, api }, a) {
+  await pustaKarta(strona);
+  await zapamietaj(api, { automat: null, automat_jedna: null });
+  const sl = (wartosci) => OSIE.map((o) => (o.klucz === 'sl' ? { ...o, wartosci } : o));
+  a.osie = (z) => (z.strategie[0] === S2 ? sl(['2 × ATR', '3 × ATR', '4 × ATR', '6 × ATR']) : OSIE);
+  const SL = '{"sl":[0,1,2,3]}';
+  const ostatni = () => JSON.stringify(a.podglady.at(-1).osie);
+  const uwaga = strona.locator('#dodano', { hasText: 'nie pasują do tej strategii, więc wróciły domyślne' });
+  const otworz = async (co) => {
+    const n = a.podglady.length;
+    await strona.goto(`${adres}/#/strategie/${S}`);
+    await strona.goto(`${adres}/#/automat${co}`);
+    while (a.podglady.length === n) await strona.waitForTimeout(50);
+    await strona.locator('#podglad-szukania strong').waitFor();
+  };
+  const samSl = async () => {
+    await strona.check('#szablon-wyjscia');
+    await strona.locator('#wiecej').evaluate((d) => { d.open = true; });
+    for (const o of ['sygnal.okres', 'tp', 'dni']) await strona.locator(`[data-os="${o}"]`).uncheck();
+    for (let i = 0; i < 100 && ostatni() !== SL; i++) await strona.waitForTimeout(50);
+    warunek(ostatni() === SL, 'zostaje sam SL');
+  };
+  const saDomyslne = async (co) => {
+    await uwaga.waitFor({ timeout: 5000 });
+    await strona.locator('[data-os="tp"]:checked').waitFor({ state: 'attached', timeout: 5000 });
+    warunek(ostatni() === 'null' && await strona.isChecked('#szablon-wyjscia') && !(await strona.innerText('#zmienione')).includes('wartości'), co);
+  };
+
+  await otworz(`/nowe/${S}`);
+  await samSl();
+  await otworz(`/nowe/${S}`);
+  warunek(ostatni() === SL && !await strona.innerText('#dodano'), 'przy tej samej strategii wybór wartości wraca, bez uwag');
+  await otworz(`/nowe/${S2}`);
+  await saDomyslne('wartości jednej strategii nie przechodzą na drugą: wracają domyślne, szablon zostaje');
+  await obraz(strona, 'automat-cudze-wartosci');
+
+  await otworz(`/nowe/${S}`);
+  await samSl();
+  a.osie = () => sl(['1,5 × ATR', '2 × ATR', '3 × ATR', '4 × ATR']);
+  await otworz(`/nowe/${S}`);
+  await saDomyslne('po zmianie strategii te same numery znaczą co innego, więc też wracają domyślne');
+  await samSl();
+  a.osie = () => OSIE;
+  await strona.goto(`${adres}/#/strategie/${S}`);
+  const ile = a.zlecenia.length;
+  await strona.goto(`${adres}/#/automat/nowe/${S}`);
+  await strona.keyboard.press('Control+Enter'); // before the program has said what these numbers mean now
+  await saDomyslne('start wciśnięty od razu też najpierw sprawdza wartości');
+  warunek(a.zlecenia.length === ile, 'i nie uruchamia niczego, czego nie widać');
+
+  await samSl();
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  let { id } = a.pozycje.at(-1);
+  a.skoncz(id, { zlecenie: a.zlecenia.at(-1) });
+  const powtorz = async () => {
+    await strona.goto(`${adres}/#/automat/${id}`);
+    const n = a.podglady.length;
+    await strona.click('#powtorz-szukanie');
+    while (a.podglady.length === n) await strona.waitForTimeout(50);
+    await strona.locator('#podglad-szukania strong').waitFor();
+  };
+  await powtorz();
+  warunek(ostatni() === SL && !await strona.innerText('#dodano'), '„Powtórz z tymi ustawieniami” przywraca też wybrane wartości');
+  a.osie = () => sl(['1,5 × ATR', '2 × ATR', '3 × ATR', '4 × ATR']);
+  await powtorz();
+  await saDomyslne('„Powtórz” po zmianie strategii: wartości domyślne i zdanie dlaczego');
+  // the user's template keeps the values itself, and the program writes them down in the order as numbers of the full list
+  a.szablony.push({ id: 'moj-2', nazwa: 'Tylko SL', opis: 'Twój szablon', wlasny: true, zlecenie: { szablon: 'wyjscia' } });
+  a.osie = (z) => (z.szablon === 'moj-2' ? OSIE.filter((o) => o.klucz === 'sl') : OSIE);
+  await otworz(`/nowe/${S}`);
+  await strona.check('#szablon-moj-2');
+  await strona.click('#uruchom-szukanie');
+  await strona.locator('#dodano', { hasText: 'Dodano do kolejki' }).waitFor();
+  warunek(ostatni() === 'null', 'szablon z własnymi wartościami idzie do programu bez numerów');
+  id = a.pozycje.at(-1).id;
+  a.skoncz(id, { zlecenie: { ...a.zlecenia.at(-1), szablon: 'wyjscia', osie: JSON.parse(SL) } });
+  await powtorz();
+  warunek(ostatni() === SL && !await strona.innerText('#dodano'), '„Powtórz” przywraca też wartości z własnego szablonu');
+  a.osie = () => OSIE;
+  a.pozycje = a.pozycje.filter((p) => p.stan !== 'gotowe');
+  a.szablony = [...SZABLONY];
+  a.praca = null;
+}
+
+/** What was chosen last and what is no longer there is said, not quietly replaced by something bigger. */
+async function pustyWybor(strona, { adres, api }, a) {
+  await pustaKarta(strona);
+  await zapamietaj(api, { automat: null, automat_jedna: null });
+  await strona.goto(`${adres}/#/automat`);
+  await strona.click('#zmien-strategie');
+  await strona.check('#strategie-wybrane');
+  await strona.goto(`${adres}/#/strategie/${S}`);
+  await strona.goto(`${adres}/#/automat`);
+  warunek(await strona.innerText('#wybrane-strategie') === 'żadna' && await strona.isChecked('#strategie-wybrane'), '„Tylko zaznaczone” bez strategii nie wraca jako „Wszystkie”');
+  warunek(await strona.locator('#uruchom-szukanie').isDisabled() && await strona.innerText('#powod-szukania') === 'Zaznacz co najmniej jedną strategię.', 'i start czeka na wybór');
+
+  a.wyniki.dawny = zrobWynik({ id: 'dawny', zlecenie: { strategie: [S, S2], szablon: 'moj-usuniety' } });
+  await strona.goto(`${adres}/#/automat/dawny`);
+  await strona.click('#powtorz-szukanie');
+  await strona.locator('#brak-szablonu', { hasText: 'Zapamiętanego szablonu nie ma już na liście. Zaznaczony jest „Po trochu wszystkiego”.' }).waitFor({ timeout: 5000 });
+  warunek(await strona.isChecked('#szablon-wszystko'), 'po usunięciu szablonu „Powtórz” mówi, co jest zaznaczone zamiast niego');
+  await obraz(strona, 'automat-brak-szablonu');
+}
+
+/** A key held down repeats itself, about thirty times a second. */
+async function przytrzymane(strona, { adres }, a) {
+  const trzymaj = async (klawisz) => {
+    await strona.keyboard.down('Control');
+    for (let i = 0; i < 20; i++) { await strona.keyboard.down(klawisz); await strona.waitForTimeout(60); }
+    await strona.keyboard.up(klawisz);
+    await strona.keyboard.up('Control');
+    await strona.waitForTimeout(500);
+  };
+  await strona.goto(`${adres}/#/automat/nowe/${S}`);
+  await strona.locator('#podglad-szukania strong').waitFor();
+  const ile = a.zlecenia.length;
+  await trzymaj('Enter');
+  warunek(a.zlecenia.length === ile + 1, `przytrzymane Ctrl+Enter dodaje jedno przeszukiwanie (${a.zlecenia.length - ile})`);
+  a.pozycje = a.pozycje.slice(0, -1);
+  a.praca = null;
+  await strona.reload();
+  await strona.locator('#podglad-szukania strong').waitFor();
+  const przed = a.zlecenia.length;
+  await strona.focus('#uruchom-szukanie');
+  for (let i = 0; i < 20; i++) { await strona.keyboard.down('Enter'); await strona.waitForTimeout(60); }
+  await strona.keyboard.up('Enter');
+  await strona.waitForTimeout(500);
+  warunek(a.zlecenia.length === przed + 1, `przytrzymany Enter na przycisku dodaje jedno przeszukiwanie (${a.zlecenia.length - przed})`);
+  a.pozycje = a.pozycje.slice(0, -1);
+  a.praca = null;
+  let zapisow = 0;
+  const koniec = await zaklocaj(strona, 'POST', '/api/strategie', async (d) => { zapisow++; await d.fulfill({ json: { id: S } }); }, 99);
+  await strona.goto(`${adres}/#/strategie/${S}`);
+  await strona.locator('#nazwa').waitFor();
+  await trzymaj('s');
+  await koniec();
+  warunek(zapisow === 1, `przytrzymane Ctrl+S zapisuje raz (${zapisow})`);
+}
+
+/** The trial mode has no years with wrong prices, so the dates of the real one are put in their place. */
+async function bledneCeny(strona, { adres, api }) {
+  await pustaKarta(strona);
+  await zapamietaj(api, { automat: null, automat_jedna: null });
+  const koniec = await zaklocaj(strona, 'GET', '/api/test', async (d) => {
+    const x = await (await d.fetch()).json();
+    await d.fulfill({ json: { ...x, zakres: { od: '2009-09-25', do: '2021-01-08', min: '2009-09-25', maks: '2023-12-24', skazone_od: '2021-01-07' } } });
+  }, 9);
+  await strona.goto(`${adres}/#/automat`);
+  await strona.locator('#podglad-szukania strong').waitFor();
+  const uwaga = strona.locator('#podglad-szukania .uwaga', { hasText: 'Od 07.01.2021 ceny u dostawcy mają błędy' });
+  warunek(!await uwaga.count(), 'domyślny zakres kończy się przed błędnymi cenami, więc nie ma ostrzeżenia');
+  await strona.click('#wiecej summary');
+  await strona.fill('#data-do', '08.01.2021');
+  await uwaga.waitFor({ timeout: 5000 });
+  warunek((await uwaga.innerText()).includes('do sprawdzianu'), 'zakres z błędnymi cenami: ostrzeżenie mówi, że trafiają do sprawdzianu');
+  await strona.click('#wiecej summary');
+  await obraz(strona, 'automat-bledne-ceny');
+  await strona.click('#wiecej summary');
+  await strona.fill('#data-do', '07.01.2021');
+  await uwaga.waitFor({ state: 'detached', timeout: 5000 });
+  warunek(true, 'powrót do domyślnej daty zdejmuje ostrzeżenie');
+  await koniec();
 }
 
 /** The result of a finalist says that it was picked out of many. */
@@ -527,7 +722,7 @@ module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const a = ATRAPY ? await podstaw(strona) : null;
   await zapamietaj(serwer.api, { automat: null, automat_jedna: null });
   const wybrany = argument('--przypadek');
-  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, zdanieWWyniku] : []), waskoIciemno];
+  const kroki = [drogaNaNoc, kolejka, drogaJednejStrategii, czytanieWyniku, ...(ATRAPY ? [wynikiInaczej, duzaTabela, ustawienia, nieaktualne, cudzeWartosci, pustyWybor, przytrzymane, bledneCeny, zdanieWWyniku] : []), waskoIciemno];
   if (a) { a.wyniki.gotowy = zrobWynik({ id: 'gotowy' }); wspolny.szukanie = '/automat/gotowy'; }
   for (const f of kroki) {
     if (wybrany && wybrany !== f.name) continue;

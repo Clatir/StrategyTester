@@ -3,11 +3,12 @@ import { el, wymien, pole, raz, dialog, ogloś } from '../dom.js';
 import { liczba, r, procent, przedzial, okres, dzienGranicy, chwila, doPola, odmien, zostalo } from '../format.js';
 import { przedzialObraz, zakresOsi } from '../wykresy.js';
 import { MIARY, znak, opisDanych } from '../miary.js';
-import { zapamietaj } from '../pamiec.js';
+import { wspomnij, zapamietaj } from '../pamiec.js';
 import { pasuje } from '../szukaj.js';
 
 const WIERSZ = 30;
 const PROG_PRZYPADKU = 0.05; // the same level at which the verdict stops blaming chance
+export const WYBRANE = 'automat_wybrane'; // per search: the mark of the values chosen for it, made by the form
 const zapisane = new Map(); // finalist -> strategy made of it; a second click must not make another copy
 
 // --- words shared with the form
@@ -32,14 +33,15 @@ function zdania(t) {
 }
 const ilePoliczono = (p) => `${liczba(p.policzone)} z ${liczba(p.wszystkich)}`;
 export function opisPozycji(p) {
-  if (p.stan === 'czeka') return `Czeka na swoją kolej${p.policzone ? `, policzono ${ilePoliczono(p)}` : ''}.`;
+  const dopisek = p.komunikat ? ` ${p.komunikat}` : '';
+  if (p.stan === 'czeka') return `Czeka na swoją kolej${p.policzone ? `, policzono ${ilePoliczono(p)}` : ''}.${dopisek}`;
   if (p.stan === 'wstrzymane') return `Wstrzymane, policzono ${ilePoliczono(p)}. ${p.komunikat || 'Ruszy od tego miejsca.'}`;
   if (p.stan === 'blad') return p.komunikat || 'Nie udało się policzyć.';
   if (p.stan === 'gotowe') return zdania(p.naglowek || 'Gotowe.')[0];
   // only this stage counts configurations; the check before it and the final test have nothing to count
   const czesci = [p.etap.startsWith('Przesiew') && p.policzone < p.wszystkich ? `${p.etap}: ${ilePoliczono(p)}` : p.etap];
   if (Number.isFinite(p.zostalo_s)) czesci.push(p.zostalo_s < 5400 ? zostalo(p.zostalo_s) : `zostało ${dlugo(p.zostalo_s)}`);
-  return czesci.join(' · ');
+  return `${czesci.join(' · ')}${dopisek && '.'}${dopisek}`;
 }
 export const ileProcent = (p) => (p.wszystkich ? Math.floor((p.policzone / p.wszystkich) * 100) : 0);
 
@@ -70,7 +72,7 @@ export async function pokazWynik(miejsce, id, ctx) {
       el('p', { class: 'cichy', id: 'ile-szukania' }, [
         w.policzono < w.planowano ? `Policzono ${liczba(w.policzono)} z ${liczba(w.planowano)} konfiguracji` : konfiguracji(w.policzono),
         `przesiew ${przesiew}`, `sprawdzian ${sprawdzian}`, opisDanych(w.dane), chwila(w.kiedy)].join(' · ')),
-      el('div', { class: 'przyciski' }, el('button', { type: 'button', id: 'powtorz-szukanie', onclick: () => powtorz(w.zlecenie, ctx) }, 'Powtórz z tymi ustawieniami'))),
+      el('div', { class: 'przyciski' }, el('button', { type: 'button', id: 'powtorz-szukanie', onclick: () => powtorz(w, ctx) }, 'Powtórz z tymi ustawieniami'))),
     sekcja('finalisci', 'Finaliści', finalisci()),
     sekcja('przypadek', 'Czy to przypadek', przypadek(w.przypadek)),
     sekcja('konfiguracje', `Wszystkie konfiguracje (${liczba(k.nr.length)})`, tabela()),
@@ -283,9 +285,9 @@ function ustawienia(w) {
 }
 
 /** The form opens with the settings of this search; nothing starts by itself. */
-function powtorz(z, ctx) {
+function powtorz({ id, zlecenie: z }, ctx) {
   zapamietaj('automat', {
-    strategie: z.strategie, szablon: z.szablon, osie: z.osie, limit: z.limit, pary: z.pary, pary_osobno: z.pary_osobno,
+    strategie: z.strategie, szablon: z.szablon, osie: z.osie, odcisk: wspomnij(WYBRANE)?.[id], limit: z.limit, pary: z.pary, pary_osobno: z.pary_osobno,
     od: z.od, do: z.do, koszty: Object.keys(z.koszty || {}).length ? z.koszty : null, finalistow: z.finalistow,
   });
   ctx.idz('#/automat');

@@ -170,12 +170,17 @@ def _gotowe_szablony() -> dict:
 
 
 def dodaj_szablon(nazwa: object, z: object, *, probny: bool) -> str:
-    """Keeps only what differs from the usual order, so that it stays good when new years of prices come."""
+    """Keeps only what differs from the usual order, so that it stays good when new years of prices come.
+
+    The size is always kept: for a single strategy the screen has a smaller usual one.
+    """
     if not isinstance(nazwa, str) or not 1 <= len(nazwa := nazwa.strip()) <= 80:
         raise ZleSzukanie("Podaj nazwę szablonu, najwyżej 80 znaków.", "nazwa")
     x = zloz(z, probny=probny)
     zwykle = domyslne(probny)
-    moje = {k: v for k, v in x.podane.items() if k != "osie" and v != zwykle[k]} | {"szablon": x.szablon}
+    moje = {k: v for k, v in x.podane.items() if k == "limit" or (k != "osie" and v != zwykle[k])} | {
+        "szablon": x.szablon
+    }
     with _ZAMEK_SZABLONOW:
         wlasne, znane = wlasne_szablony(), szablony()[0]
         if nazwa in {s["nazwa"] for s in znane}:

@@ -394,7 +394,11 @@ def test_wlasny_szablon_pamieta_wartosci_slowami(k, szukanie):
     id_ = k.post("/api/szukanie/szablony", json={"nazwa": "Mój: wolniej", "zlecenie": z}).json()["id"]
     s = k.get("/api/szukanie").json()["szablony"][-1]
     assert (s["id"], s["nazwa"], s["wlasny"]) == (id_, "Mój: wolniej", True) and "Dostrój" in s["opis"]
-    assert s["zlecenie"] == {"strategie": [a], "szablon": "ustawienia", "pary": ["EURUSD"], "finalistow": 2}
+    # The size stays also when it is the usual one: for a single strategy the screen starts with a smaller.
+    assert s["zlecenie"] == {
+        "strategie": [a], "szablon": "ustawienia", "pary": ["EURUSD"], "finalistow": 2,
+        "limit": {"konfiguracje": 2000, "minuty": None},
+    }  # fmt: skip
     p = k.post("/api/szukanie/podglad", json={"strategie": [a], "szablon": id_}).json()
     assert p["konfiguracji"] == 2 and p["osie"][0]["wartosci"] == ["25"]
     # The slow average of the other strategy is 30, so the same number would mean another value there.

@@ -117,10 +117,12 @@ async function pokaz() {
 // --- the job that runs in the background
 
 const panel = panelPostepu({ krotki: true });
-const swojPanel = (p) => (p.rodzaj === 'test' && nazwaEkranu === 'test') || (p.rodzaj === 'dane' && nazwaEkranu === 'dane') || (p.rodzaj === 'szukanie' && nazwaEkranu === 'automat');
+// The screen of one search has no buttons for the queue, so there the bar keeps its own.
+const widacKolejke = () => nazwaEkranu === 'automat' && Boolean($('kolejka'));
+const swojPanel = (p) => (p.rodzaj === 'test' && nazwaEkranu === 'test') || (p.rodzaj === 'dane' && nazwaEkranu === 'dane') || (p.rodzaj === 'szukanie' && widacKolejke());
 const adresWyniku = (p) => (p.rodzaj === 'szukanie' ? `#/automat/${p.wynik}` : `#/wynik/${p.wynik}/0`);
 // a search that stopped is shown by its own queue
-const obejrzany = (p) => (p.stan === 'gotowe' ? p.wynik && biezacyHash.startsWith(adresWyniku(p).replace(/\/0$/, '')) : p.rodzaj === 'szukanie' && p.stan !== 'trwa' && nazwaEkranu === 'automat');
+const obejrzany = (p) => (p.stan === 'gotowe' ? p.wynik && biezacyHash.startsWith(adresWyniku(p).replace(/\/0$/, '')) : p.rodzaj === 'szukanie' && p.stan !== 'trwa' && widacKolejke());
 let pokazanaPraca = '';
 
 function tytulKarty() {
@@ -154,10 +156,12 @@ function pasekPracy(p) {
   }
   if (!nowa && miejsce.firstChild) return;
   const szukanie = p.rodzaj === 'szukanie';
+  const fokus = miejsce.contains(document.activeElement); // on the button that has just stopped the job
   const tekst = p.stan === 'gotowe' ? 'Gotowe.' : p.stan === 'przerwane' ? (szukanie ? 'Wstrzymano przeszukiwanie.' : 'Przerwano.') : `Nie udało się: ${p.komunikat}`;
   wymien(miejsce, el('span', { class: p.stan === 'blad' ? 'opis-pracy blad' : 'opis-pracy', title: `${p.opis}. ${tekst}` }, tekst),
     p.stan === 'gotowe' && p.wynik ? el('a', { href: adresWyniku(p) }, 'Zobacz wynik') : szukanie ? el('a', { href: '#/automat' }, 'Pokaż kolejkę') : null,
     el('button', { type: 'button', class: 'maly', 'aria-label': 'Ukryj wiadomość o pracy', onclick: () => schowajPrace(p.od) }, '×'));
+  if (fokus) miejsce.querySelector('a, button').focus();
   if (nowa) ogloś(`${p.opis}. ${tekst}`);
 }
 
@@ -267,12 +271,14 @@ $('skroty').addEventListener('click', pokazSkroty);
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') schowajLicznik();
+  // a key held down repeats itself, and every repeat would save or start the same thing again
+  if (e.repeat && e.key === 'Enter' && e.target.closest('button')) e.preventDefault();
   if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
   const k = e.key.toLowerCase();
-  if (ctrl && k === 's' && ekran.zapisz) { e.preventDefault(); ekran.zapisz(); }
+  if (ctrl && k === 's' && ekran.zapisz) { e.preventDefault(); if (!e.repeat) ekran.zapisz(); }
   else if (ctrl && k === 'z' && !e.shiftKey && ekran.cofnij && !pisze(e)) { e.preventDefault(); ekran.cofnij(); }
-  else if (ctrl && k === 'enter' && ekran.uruchom) { e.preventDefault(); ekran.uruchom(); }
+  else if (ctrl && k === 'enter' && ekran.uruchom) { e.preventDefault(); if (!e.repeat) ekran.uruchom(); }
   else if (e.key === '?' && !ctrl && !pisze(e)) { e.preventDefault(); pokazSkroty(); }
 });
 

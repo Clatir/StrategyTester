@@ -4,12 +4,13 @@ import { liczba, naLiczbe, naDate, doPola, dzienIso, przesunDzien, odmien, strat
 import { wspomnij, zapamietaj } from '../pamiec.js';
 import { pasuje, wedlugNurtu } from '../szukaj.js';
 import { nieczytelne } from '../bledy.js';
-import { pokazWynik, konfiguracji, lata, dlugo, opisPozycji, ileProcent } from './automat_wynik.js';
+import { pokazWynik, konfiguracji, lata, dlugo, opisPozycji, ileProcent, WYBRANE } from './automat_wynik.js';
 
 const NAJWYZSZY_KOSZT = 50;
 const NAJMNIEJSZY_SPREAD = 0.1;
 const NAJDLUZEJ_GODZIN = 168; // a week
 const NAJWIECEJ_FINALISTOW = 5;
+const PAMIETANYCH_WYBOROW = 200; // everything the screens remember has to fit in 64 KB
 const GRUPY = { ustawienia: 'Ustawienia klocków', interwaly: 'Interwały', wyjscia: 'SL, TP i czas trzymania', pora: 'Godziny i dni', klocki: 'Dodawanie i podmiana klocków' };
 let widok = null; // what was shown here last: 'formularz' or the id of a search
 
@@ -41,12 +42,15 @@ async function formularz(miejsce, wskazana, ctx) {
   };
   const z = wspomnij(jedna ? 'automat_jedna' : 'automat') || {};
   // A remembered choice that is partly gone stays smaller. Turning it into „all” would order fifty strategies in place of one.
-  const zapamietane = !jedna && Array.isArray(z.strategie) ? z.strategie : [];
-  const brakuje = zapamietane.length - zapamietane.filter(jest).length;
+  // An empty choice stays empty for the same reason.
+  const zapamietane = !jedna && Array.isArray(z.strategie) ? z.strategie : null;
+  const brakuje = (zapamietane || []).filter((x) => !jest(x)).length;
+  const brakSzablonu = Boolean(z.szablon) && !sz.szablony.some((s) => s.id === z.szablon);
   const w = {
-    strategie: jedna ? new Set([jedna]) : zapamietane.length ? new Set(zapamietane.filter(jest)) : 'wszystkie',
-    szablon: sz.szablony.some((s) => s.id === z.szablon) ? z.szablon : dom.szablon,
-    osie: z.osie ?? null,
+    strategie: jedna ? new Set([jedna]) : zapamietane ? new Set(zapamietane.filter(jest)) : 'wszystkie',
+    szablon: brakSzablonu ? dom.szablon : z.szablon || dom.szablon,
+    osie: brakSzablonu ? null : z.osie ?? null,
+    odcisk: z.odcisk ?? null, // of the values behind the numbers in `osie`
     ile: Number.isInteger(z.limit?.konfiguracje) ? z.limit.konfiguracje : dom.limit.konfiguracje,
     minuty: Number.isFinite(z.limit?.minuty) ? z.limit.minuty : dom.limit.minuty ?? null,
     odznaczone: new Set(z.odznaczone || (Array.isArray(z.pary) ? ust.pary.map((p) => p.para).filter((p) => !z.pary.includes(p)) : [])),
@@ -116,7 +120,7 @@ async function formularz(miejsce, wskazana, ctx) {
     }
     zapamietaj(jedna ? 'automat_jedna' : 'automat', {
       ...(jedna ? {} : { strategie: wszystkie() ? null : [...w.strategie] }),
-      szablon: w.szablon, osie: w.osie, limit: { konfiguracje: w.ile, minuty: w.minuty }, odznaczone: [...w.odznaczone], pary_osobno: w.osobno,
+      szablon: w.szablon, osie: w.osie, odcisk: w.osie && w.odcisk, limit: { konfiguracje: w.ile, minuty: w.minuty }, odznaczone: [...w.odznaczone], pary_osobno: w.osobno,
       od: w.od === dom.od ? null : w.od, do: w.do === dom.do ? null : w.do, koszty: inneKoszty() ? w.koszty : null, finalistow: w.finalistow,
     });
     const inne = zmienione();
@@ -134,36 +138,45 @@ async function formularz(miejsce, wskazana, ctx) {
     else zegar = setTimeout(podglad, 250);
   }
 
+  /** True when an answer came and it is about what is chosen on the screen. */
   async function podglad() {
     const moje = ++pytanie;
     let o;
     const dlugoTrwa = setTimeout(() => { if (moje === pytanie) wymien(podsumowanie, el('p', { class: 'cichy' }, 'Sprawdzam, ile to potrwa…')); }, podsumowanie.firstChild ? 1000 : 0);
     try { o = await wyslij('/api/szukanie/podglad', zlecenie()); } catch (e) {
       clearTimeout(dlugoTrwa);
-      if (moje !== pytanie || !ctx.zywy()) return;
+      if (moje !== pytanie || !ctx.zywy()) return false;
       wymien(podsumowanie);
-      if (e.pole === 'osie' && w.osie && Object.keys(w.osie).length) { // remembered numbers of values that this strategy no longer has
-        w.osie = null;
-        zmieniono();
-        dodano.textContent = 'Lista wartości tej strategii się zmieniła, więc wróciły domyślne.';
-        return;
-      }
+      if (e.pole === 'osie' && w.osie && Object.keys(w.osie).length) return domyslneWartosci(); // numbers that this strategy does not have
       if (e.status > 0) { przyPolu(e); stanStartu(); }
-      return;
+      return false;
     }
     clearTimeout(dlugoTrwa);
-    if (moje !== pytanie || !ctx.zywy()) return;
+    if (moje !== pytanie || !ctx.zywy()) return false;
+    if (w.osie && w.odcisk !== odcisk(w.osie, o.osie)) return domyslneWartosci();
+    osieDla = kogo();
     policzono = o;
     if (!o.konfiguracji) zServera = 'Przy tych ustawieniach nie ma czego zmieniać. Wybierz inny szablon.';
     stanStartu();
     const teraz = ctx.stan?.proby;
     const wiecej = o.mozliwych > o.konfiguracji;
+    // the usual range ends where the wrong prices begin
+    const bledne = ust.zakres.skazone_od && w.do > ust.zakres.do ? `Od ${dzienIso(ust.zakres.skazone_od)} ceny u dostawcy mają błędy, a ten okres trafia do sprawdzianu. Domyślna data „Do” go omija.` : null;
+    const uwagi = [bledne, ...o.ostrzezenia].filter(Boolean);
     wymien(podsumowanie,
       el('p', { class: 'ile-szukania' }, el('strong', {}, `${konfiguracji(o.konfiguracji)}, ${dlugo(o.sekund)}`), wiecej ? el('span', { class: 'cichy' }, ` Możliwych jest ${liczba(o.mozliwych)}.`) : null),
       el('p', {}, `Przesiew: ${lata(o.lata.przesiew)}. Sprawdzian: ${lata(o.lata.sprawdzian)}.`),
       el('p', {}, `Licznik prób wzrośnie o ok. ${liczba(o.nowych_prob)}${Number.isFinite(teraz) ? ` (teraz ${liczba(teraz)})` : ''} i już nie spadnie.`),
-      o.ostrzezenia.length ? el('div', { class: 'uwaga' }, o.ostrzezenia.map((t) => el('p', {}, t))) : null);
+      uwagi.length ? el('div', { class: 'uwaga' }, uwagi.map((t) => el('p', {}, t))) : null);
     rysujOsie(o.osie);
+    return true;
+  }
+  /** The numbers were chosen in another strategy, or in this one before it was changed. */
+  function domyslneWartosci() {
+    w.osie = rysunekOsi = null;
+    zmieniono();
+    dodano.textContent = 'Zaznaczone wcześniej wartości nie pasują do tej strategii, więc wróciły domyślne.';
+    return false;
   }
 
   function przyPolu(e) {
@@ -293,7 +306,16 @@ async function formularz(miejsce, wskazana, ctx) {
 
   const osieMiejsce = el('div', { id: 'osie', 'data-droga': 'osie' });
   let osie = [];
+  let osieDla = null; // the template and the strategies that `osie` is about
   let rysunekOsi = null;
+  const kogo = () => JSON.stringify([w.szablon, zlecenie().strategie]);
+  /** A short mark of the strategy and of the chosen values in words: under the same number another strategy has another value. */
+  function odcisk(numery, zListy = osie) {
+    const slowa = zListy.filter((o) => numery[o.klucz]?.length).map((o) => [o.klucz, numery[o.klucz].map((i) => o.wartosci[i])]);
+    let h = 0;
+    for (const znak of JSON.stringify([zlecenie().strategie, slowa])) h = Math.imul(h ^ znak.codePointAt(0), 16777619);
+    return h;
+  }
   /** Rebuilt only when there are other things to change; the answer that follows a click must not take the focus away. */
   function rysujOsie(nowe) {
     const klucz = JSON.stringify([w.szablon, wszystkie() ? '' : [...w.strategie], nowe.map((o) => [o.klucz, o.wartosci, o.domyslnie])]);
@@ -316,6 +338,7 @@ async function formularz(miejsce, wskazana, ctx) {
   function ustawOs(o, ktore) {
     const pelne = Object.fromEntries(osie.map((x) => [x.klucz, x === o ? [...ktore].sort((a, b) => a - b) : [...wlaczone(x)]]));
     w.osie = osie.every((x) => pelne[x.klucz].length === domyslne(x).length) ? null : Object.fromEntries(Object.entries(pelne).filter(([, v]) => v.length));
+    w.odcisk = w.osie && odcisk(w.osie);
     zmieniono();
   }
   function jednaOs(o) {
@@ -434,8 +457,16 @@ async function formularz(miejsce, wskazana, ctx) {
   async function rozpocznij(e) {
     if (e?.detail > 1 || powodStartu()) return; // the second half of a double click would add the same search again
     blad.textContent = dodano.textContent = '';
+    // The user's template keeps values too, and the program writes both down in the order as numbers.
+    const wartosci = wybrane().length === 1 && (w.osie || szablony.find((s) => s.id === w.szablon)?.wlasny);
+    if (wartosci && osieDla !== kogo()) { // nobody has said yet what the remembered numbers mean now
+      clearTimeout(zegar);
+      if (!await podglad() || powodStartu()) return;
+    }
+    const slad = wartosci && odcisk(w.osie || Object.fromEntries(osie.map((o) => [o.klucz, [...o.wartosci.keys()]])));
     try {
       const { id } = await wyslij('/api/szukanie', zlecenie());
+      if (wartosci) zapamietaj(WYBRANE, Object.fromEntries([...Object.entries(wspomnij(WYBRANE) || {}), [id, slad]].slice(-PAMIETANYCH_WYBOROW)));
       if (!ctx.zywy()) return;
       await Promise.all([kolejka.odswiez(true), ctx.odswiez()]);
       dodano.textContent = `Dodano do kolejki: ${kolejka.nazwa(id) || 'przeszukiwanie'}.`;
@@ -468,6 +499,7 @@ async function formularz(miejsce, wskazana, ctx) {
     el('h1', { tabindex: -1 }, 'Automat'),
     zniknela ? el('p', { class: 'uwaga', role: 'status' }, 'Nie ma już tej strategii na liście. Wybierz inną.') : null,
     brakuje ? el('p', { class: 'uwaga', role: 'status', id: 'brakuje-strategii' }, `${brakuje === 1 ? 'Jednej' : liczba(brakuje)} strategii z ostatniego wyboru nie ma już na liście. ${wybrane().length ? 'Zaznaczone są pozostałe.' : 'Zaznacz inne.'}`) : null,
+    brakSzablonu ? el('p', { class: 'uwaga', role: 'status', id: 'brak-szablonu' }, `Zapamiętanego szablonu nie ma już na liście. Zaznaczony jest „${sz.szablony.find((s) => s.id === w.szablon).nazwa}”.`) : null,
     nieczytelne(sz.nieczytelne || [], { co: 'wyniki', jeden: 'Nie wczytano 1 przeszukiwania.', wiele: 'Nie wczytano przeszukiwań', uwaga: 'Pozostałe działają. Próby z tych przeszukiwań zostają w liczniku.' }),
     dobre.length ? null : el('p', { class: 'pusto' }, 'Nie ma jeszcze żadnej strategii. ', el('a', { href: '#/strategie/nowa' }, 'Ułóż pierwszą na ekranie „Strategie”'), '.'),
     el('p', { class: 'wstep' }, 'Program sam układa konfiguracje i liczy je na wcześniejszych latach (przesiew). Kilka najlepszych testuje potem na latach, których do wyboru nie używał (sprawdzian).'),
