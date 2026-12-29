@@ -154,15 +154,14 @@ async function formularz(miejsce, wskazana, ctx) {
       if (moje !== pytanie || !ctx.zywy()) return false;
       wymien(podsumowanie);
       // numbers that this strategy does not have, or an axis that it no longer has
-      if ((e.pole === 'osie' && w.osie && Object.keys(w.osie).length) || (maWlasne() && String(e.pole).startsWith('wlasne') && (e.pole === 'wlasne' || osieDla !== kogo()))) return domyslneWartosci();
+      const cudze = (e.pole === 'osie' && w.osie && Object.keys(w.osie).length) || (e.pole === 'wlasne' && maWlasne());
+      if (cudze || (e.osie && !przyjmijOsie(e.osie))) return domyslneWartosci();
       if (e.status > 0) { przyPolu(e); stanStartu(); }
       return false;
     }
     clearTimeout(dlugoTrwa);
     if (moje !== pytanie || !ctx.zywy()) return false;
-    if (w.odcisk === Z_SZABLONU) w.odcisk = odcisk(w.osie, o.osie);
-    if ((w.osie || maWlasne()) && o.osie.length && w.odcisk !== odcisk(w.osie, o.osie)) return domyslneWartosci();
-    osieDla = kogo();
+    if (!przyjmijOsie(o.osie)) return domyslneWartosci();
     policzono = o;
     if (!o.konfiguracji) zServera = 'Przy tych ustawieniach nie ma czego zmieniać. Wybierz inny szablon.';
     stanStartu();
@@ -176,7 +175,14 @@ async function formularz(miejsce, wskazana, ctx) {
       el('p', {}, `Przesiew: ${lata(o.lata.przesiew)}. Sprawdzian: ${lata(o.lata.sprawdzian)}.`),
       el('p', {}, `Licznik prób wzrośnie o ok. ${liczba(o.nowych_prob)}${Number.isFinite(teraz) ? ` (teraz ${liczba(teraz)})` : ''} i już nie spadnie.`),
       uwagi.length ? el('div', { class: 'uwaga' }, uwagi.map((t) => el('p', {}, t))) : null);
-    rysujOsie(o.osie);
+    return true;
+  }
+  /** Draws what the program says can be changed. False: the values on the screen are about something else. */
+  function przyjmijOsie(nowe) {
+    if (w.odcisk === Z_SZABLONU) w.odcisk = odcisk(w.osie, nowe);
+    if ((w.osie || maWlasne()) && nowe.length && w.odcisk !== odcisk(w.osie, nowe)) return false;
+    osieDla = kogo();
+    rysujOsie(nowe);
     return true;
   }
   /** The numbers were chosen in another strategy, or in this one before it was changed. */
@@ -365,14 +371,16 @@ async function formularz(miejsce, wskazana, ctx) {
   }
   function jednaOs(o) {
     const id = nowyId('os');
+    const zapisz = (liczby) => liczby.map(doPola).join(' ');
     const calosc = el('input', { type: 'checkbox', id: `${id}-cala`, 'data-os': o.klucz, onchange: () => {
-      if (!calosc.checked && wlasne) { wlasne.value = ''; bladPola(wlasne, ''); wpisane(); }
+      const liczby = calosc.checked ? wlasneSzablonu()[o.klucz] : []; // what the user's template has here comes back
+      if (wlasne && liczby) { wlasne.value = zapisz(liczby); bladPola(wlasne, ''); wpisane(); }
       ustawOs(o, calosc.checked ? new Set(o.wartosci.keys()) : new Set());
       pokazStan();
     } });
     const pojedyncze = o.wartosci.map((t, i) => wybor(t, { onchange: (e) => { const x = wlaczone(o); if (e.target.checked) x.add(i); else x.delete(i); ustawOs(o, x); pokazStan(); } }));
     const wlasne = o.pole ? el('input', {
-      id: `${id}-wlasne`, autocomplete: 'off', placeholder: przyklad(o.pole), value: (w.wlasne[o.klucz] || []).map(doPola).join(' '), 'data-droga': `wlasne.${o.klucz}`,
+      id: `${id}-wlasne`, autocomplete: 'off', placeholder: przyklad(o.pole), value: zapisz(w.wlasne[o.klucz] || []), 'data-droga': `wlasne.${o.klucz}`,
       oninput: () => { if (!wpisane()) bladPola(wlasne, ''); zmieniono(); pokazStan(); },
       onchange: () => { const zle = wpisane(); if (zle) bladPola(wlasne, zle); },
     }) : null;
@@ -383,8 +391,9 @@ async function formularz(miejsce, wskazana, ctx) {
       ustawWlasne(o, x.liczby);
       return x.zle;
     }
-    // written like the values of the list, where some have the unit in them
-    const zJednostka = o.pole?.jednostka && o.wartosci[0].endsWith(` ${o.pole.jednostka}`) ? ` ${o.pole.jednostka}` : '';
+    // written like the values of the list, where some have the unit in them; the list may be empty in the user's template
+    const jednostka = (o.pole?.jednostka || '').replace(/^(?=[^%])/, ' ');
+    const zJednostka = !o.wartosci.length || o.wartosci[0].endsWith(jednostka) ? jednostka : '';
     const poleWlasnych = wlasne ? pole('Własne wartości', wlasne) : null;
     poleWlasnych?.append(el('p', { class: 'pomoc' }, `Od ${doPola(o.pole.min)} do ${doPola(o.pole.maks)}, co ${doPola(o.pole.krok)}${o.pole.jednostka ? ` (${o.pole.jednostka})` : ''}. Dojdą do zaznaczonych.`));
     const lista_ = el('div', { class: 'wartosci', id: `${id}-wartosci`, hidden: true }, el('div', { class: 'formacje' }, pojedyncze), poleWlasnych);
@@ -644,6 +653,15 @@ function listaSzukan(poczatkowe, ctx) {
     przywroc.focus();
   }
 
+  /** Only what is out of its place moves. */
+  function uloz(lista, wezly) {
+    let nastepny = lista.firstChild;
+    for (const x of wezly) {
+      if (x === nastepny) nastepny = x.nextSibling;
+      else lista.insertBefore(x, nastepny);
+    }
+  }
+
   function rysuj(wszystkie) {
     ostatnie = wszystkie;
     const ilu = wszystkie.filter((p) => p.ukryty).length;
@@ -661,15 +679,13 @@ function listaSzukan(poczatkowe, ctx) {
       wiersze.delete(id);
       if (fokus) tytul.focus();
     }
-    for (const p of pozycje) {
-      if (!wiersze.has(p.id)) wiersze.set(p.id, wiersz(p));
-      const x = wiersze.get(p.id);
-      const cel = p.stan === 'gotowe' ? gotowe : kolejka;
-      const fokus = x.wezel.contains(document.activeElement);
-      if (x.wezel.parentElement !== cel) { if (cel === gotowe) cel.prepend(x.wezel); else cel.append(x.wezel); }
-      x.pokaz(p);
-      if (fokus && !x.wezel.contains(document.activeElement)) (x.wezel.querySelector('a, button') || tytul).focus(); // moving a node drops the focus
-    }
+    for (const p of pozycje) if (!wiersze.has(p.id)) wiersze.set(p.id, wiersz(p));
+    const zFokusem = pozycje.map((p) => wiersze.get(p.id).wezel).find((x) => x.contains(document.activeElement));
+    const wezly = (saGotowe) => pozycje.filter((p) => (p.stan === 'gotowe') === saGotowe).map((p) => wiersze.get(p.id).wezel);
+    uloz(gotowe, wezly(true).reverse()); // the program gives the oldest first
+    uloz(kolejka, wezly(false));
+    for (const p of pozycje) wiersze.get(p.id).pokaz(p);
+    if (zFokusem && !zFokusem.contains(document.activeElement)) (zFokusem.querySelector('a, button') || tytul).focus(); // moving a node drops the focus
     pustaKolejka.hidden = Boolean(kolejka.firstChild);
     blokGotowych.hidden = !gotowe.firstChild && !blokGotowych.contains(ukryte);
   }

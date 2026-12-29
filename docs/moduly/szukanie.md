@@ -16,7 +16,7 @@ Pola `strategie`, `pary`, `od`, `do`, `koszty`, `ziarno` mają ten sam zapis i t
 | Zapytanie | Odpowiedź |
 |---|---|
 | `GET /api/szukanie` | `{"szablony": [{"id", "nazwa", "opis", "wlasny": bool}], "domyslne": ZLECENIE, "limity": {"konfiguracje": [500, 2000], "maks": 5000}, "pozycje": [POZYCJA], "nieczytelne": [...]}`, najnowsze na końcu. Własny szablon ma też `zlecenie`, a `nieczytelne` to uszkodzone pliki przeszukiwań |
-| `POST /api/szukanie/podglad` | `{"konfiguracji", "mozliwych", "nowych_prob", "sekund", "lata": {"przesiew": [od, do], "sprawdzian": [od, do]}, "ostrzezenia": [str], "osie": [{"klucz", "nazwa", "grupa", "wartosci": [str], "domyslnie": bool}]}`; `osie` tylko dla jednej strategii, inaczej `[]`. `domyslnie: false`: szablon jej nie rusza, ale użytkownik może ją włączyć |
+| `POST /api/szukanie/podglad` | `{"konfiguracji", "mozliwych", "nowych_prob", "sekund", "lata": {"przesiew": [od, do], "sprawdzian": [od, do]}, "ostrzezenia": [str], "osie": [{"klucz", "nazwa", "grupa", "wartosci": [str], "domyslnie": bool}]}`; `osie` tylko dla jednej strategii, inaczej `[]`. `domyslnie: false`: szablon jej nie rusza, ale użytkownik może ją włączyć. Zła wartość to błąd 422, który też ma `osie` |
 | `POST /api/szukanie` | `{"id": str}` |
 | `POST /api/szukanie/{id}/wstrzymaj`, `/wznow`, `/ukryj` | `{"ok": true}` |
 | `DELETE /api/szukanie/{id}` | tylko pozycja, która jeszcze nie ruszyła |
@@ -62,6 +62,8 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 ## Pułapki
 - Numer wartości znaczy coś tylko w jednej strategii i w jednej jej wersji. Ekran trzyma więc przy numerach odcisk strategii i wartości zapisanych słowami (`odcisk` w `automat.js`), a dla uruchomionych przeszukiwań w `automat_wybrane`. Gdy odcisk się nie zgadza, wracają domyślne wartości. Start czeka na to sprawdzenie.
 - Odcisk obejmuje też własne liczby i nazwę ich osi. Brak numerów znaczy w nim „wartości domyślne”, bo tak zapisuje je serwer. Własny szablon przynosi swoje liczby i zabiera je, gdy wybiera się inny.
+- Zła liczba nie kasuje reszty. Wartości wracają do domyślnych tylko wtedy, gdy odcisk się nie zgadza albo strategia nie ma już takiej osi. Dlatego błąd wartości podaje też `osie`: bez nich ekran nie narysuje pola, przy którym ma stanąć.
+- Lista przeszukiwań stoi w kolejności z serwera (gotowe od najnowszego). Przestawiany jest tylko wiersz, który nie stoi na swoim miejscu, bo przestawiony traci fokus.
 - Listę liczb czyta `liczby.js`: spacja albo średnik rozdziela, przecinek w środku liczby to ułamek, `10-50 co 10` to zakres. Zakres i krok sprawdza serwer, błąd staje przy tym samym polu.
 - Własny szablon zawsze zapisuje `limit`, bo dla jednej strategii ekran zaczyna od mniejszej liczby niż serwer.
 - `OPENBLAS` z czterema wątkami na zajętej maszynie liczy `przypadek` kilka razy dłużej niż z jednym.
@@ -72,7 +74,7 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - `plan.json` trzyma pełne definicje, więc wznowienie nie zależy od `uloz`. „Policzone” liczy tylko pełne transze, bo reszta policzy się jeszcze raz.
 - Zmiana cen albo zasad w przerwie: liczenie rusza od nowa, z komunikatem.
 - `wlasne`: `{klucz osi: [liczby]}` dodaje liczby użytkownika do wybranych wartości. Oś przyjmuje je, gdy podgląd podaje przy niej `pole` (`min`, `maks`, `krok`, `jednostka`). Przy jednej strategii zła liczba to błąd, a przy wielu (z własnego szablonu) jest pomijana. Liczba, która pasuje dopiero razem z inną zmianą, zostaje na osi, a niepoprawne połączenia odrzuca `uloz`.
-- Własny szablon pamięta wartości słowami, bo ten sam numer w innej strategii znaczy co innego.
+- Własny szablon pamięta wartości słowami, bo ten sam numer w innej strategii znaczy co innego. Oś z własnymi liczbami jest w podglądzie zawsze, także z pustą listą `wartosci`: nic nie może liczyć się niewidocznie. Przy wielu strategiach własne liczby z szablonu wymienia zdanie w `ostrzezenia`.
 - Finaliści jeszcze niepoliczeni wchodzą do poprawki Holma jako p = 1 (`wykonaj(..., inne=…)`).
 - Stan trwającego przeszukiwania jest w pamięci, a na dysk trafia co 5 s. Zajęty plik nie kończy liczenia, zapis powtarza się przy następnym postępie.
 - `/ukryj` przyjmuje też `{"ukryty": false}`. Lista podaje wszystkie przeszukiwania z polem `ukryty`, a ukryte chowa ekran.

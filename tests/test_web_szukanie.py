@@ -465,6 +465,66 @@ def test_wlasne_wartosci_w_zleceniu_i_w_szablonie(k, szukanie):
     assert plan() == 2 * (1 + 2 + 2), "25 jest na obu listach programu"
 
 
+def test_wlasne_liczby_widac_zawsze_gdy_sa_liczone(k, szukanie):
+    """Nothing chosen from the list of an axis, only the user's own numbers: from the screen, the template and again."""
+    a, b, os_ = dodaj_strategie(k), dodaj_strategie(k, DRUGA), "sygnal.ustawienia.wolna"
+
+    def podglad(**x):
+        o = k.post("/api/szukanie/podglad", json={"pary": ["EURUSD"], **x})
+        assert o.status_code == 200, o.text
+        w = o.json()
+        return {o["klucz"]: o["wartosci"] for o in w["osie"]}, w["konfiguracji"], w["ostrzezenia"]
+
+    def zapisz(nazwa, **x):
+        return k.post("/api/szukanie/szablony", json={"nazwa": nazwa, "zlecenie": x}).json()["id"]
+
+    moje = {"tp": [1.25, 1.75]}
+    ekran = {"strategie": [a], "szablon": "wszystko", "osie": {"trzymanie": [0]}, "wlasne": moje}
+    assert podglad(**ekran)[1] == 1 + 1 + 2
+    z = {"strategie": [a], "szablon": zapisz("Moje TP", **ekran)}
+    assert podglad(**z, wlasne=moje) == ({"tp": [], "trzymanie": ["20 dni"]}, 1 + 1 + 2, [])
+    assert podglad(**z)[:2] == ({"tp": [], "trzymanie": ["20 dni"]}, 1 + 1), (
+        "puste na chwilę pole nie znika spod palców"
+    )
+    zlecenia = []
+    for x in (ekran, {**z, "wlasne": moje}):
+        id_ = zamow(k, id=a, **{pole: v for pole, v in x.items() if pole != "strategie"})
+        az_stan(k, id_, "gotowe")
+        zlecenia.append(k.get(f"/api/szukanie/{id_}").json()["zlecenie"])
+    assert zlecenia[0] == zlecenia[1], "z szablonu powstaje to samo zlecenie co z ekranu"
+
+    same = {"strategie": [a], "szablon": zapisz("Tylko TP", **{**ekran, "osie": {}})}
+    assert podglad(**same, wlasne=moje)[:2] == ({"tp": []}, 1 + 2)
+    bez = {"strategie": [a], "szablon": zapisz("Bez TP", **{**ekran, "wlasne": {}})}
+    assert podglad(**bez, wlasne=moje)[:2] == ({"tp": [], "trzymanie": ["20 dni"]}, 1 + 1 + 2)
+    # The value kept in words, 15, is not on the list of the other strategy, but 60 fits there.
+    liczby = {"szablon": "ustawienia", "osie": {os_: [0]}, "wlasne": {os_: [60]}}
+    z = {"szablon": zapisz("Wolna", strategie=[a], **liczby), "wlasne": {os_: [60]}}
+    assert podglad(strategie=[a], **z)[:2] == ({os_: ["15"]}, 1 + 1 + 1)
+    assert podglad(strategie=[b], **z)[:2] == ({os_: []}, 1 + 1)
+
+    # There are no fields for many strategies at once, so a sentence says what the template adds.
+    osie, ile, uwagi = podglad(strategie=[a, b], szablon=same["szablon"], wlasne=moje)
+    assert (osie, ile) == ({}, 2 * (1 + 2)) and uwagi == [
+        "Własne liczby z szablonu, użyte tam, gdzie pasują: Take profit 1,25 × ryzyko, 1,75 × ryzyko."
+    ]
+    assert podglad(strategie=[a, b], szablon="wszystko")[2] == []
+
+
+def test_blad_wartosci_mowi_tez_co_jest_do_wyboru(k, szukanie):
+    """Without the axes the screen could not draw the field with the wrong number."""
+    z = {"strategie": [dodaj_strategie(k)], "szablon": "wszystko", "pary": ["EURUSD"]}
+    osie = k.post("/api/szukanie/podglad", json=z).json()["osie"]
+    for zle, pole in (
+        ({"wlasne": {"tp": [1.07]}}, "wlasne.tp"),
+        ({"wlasne": {"tp": [1.07]}, "osie": {"trzymanie": [0]}}, "wlasne.tp"),
+        ({"osie": {}}, "osie"),
+        ({"osie": {}, "wlasne": {"tp": []}}, "osie"),
+    ):
+        o = k.post("/api/szukanie/podglad", json={**z, **zle})
+        assert (o.status_code, o.json()["pole"], o.json()["osie"]) == (422, pole, osie) and o.json()["blad"]
+
+
 def test_uszkodzone_szablony_nie_sa_nadpisane(k, szukanie):
     plik = sciezki.wyniki() / "szukania" / "szablony.json"
     for tresc, czego in (("{", "uszkodzony"), ('{"format": 2, "szablony": []}', "nowsza wersja programu")):

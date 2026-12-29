@@ -478,11 +478,13 @@ def test_mala_siatka_wychodzi_cala():
     poprawne = [x for x in mozliwe if x]
     assert len(p) == len(poprawne) == len({skrot_definicji(x) for x in poprawne})
     assert {skrot_definicji(k.definicja) for k in p} == {skrot_definicji(x) for x in poprawne}
-    # What falls out: a threshold of 1 R together with TP 1 R, alone or with changes of the other axes.
+    # What falls out: a threshold of 1 R together with TP 1 R, alone or with changes of the other axes. With
+    # "at least 20 pips" TP may stand further than 1 R, so those stay.
     zle = {"tp": {"typ": "r", "razy": 1}}, [{"zarzadzanie": z} for z in ZARZADZANIE[:4]]
-    inne = [len(x.wartosci) for x in o if x.klucz not in ("tp", "zarzadzanie")]
+    inne = [len(x.wartosci) for x in o if x.klucz not in ("tp", "tp.granice", "zarzadzanie")]
     ile = 1 + sum(inne) + sum(a * b for a, b in itertools.combinations(inne, 2))
     assert all(zmien(wczytaj(d).slownik(), zle[0] | z) is None for z in zle[1])
+    assert all(zmien(wczytaj(d).slownik(), zle[0] | z | {"tp.granice": {"min": 20}}) for z in zle[1])
     assert len(mozliwe) - len(p) == 4 * ile and len(mozliwe) == siatka.ile_mozliwych([o], pary=1)
     assert siatka.ile_mozliwych([o, o], pary=6) == 12 * len(mozliwe)
 

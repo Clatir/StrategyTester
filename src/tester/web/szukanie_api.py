@@ -40,6 +40,10 @@ def dolacz(app: FastAPI, praca: Praca, *, probny: bool) -> szukania.Kolejka:
             )
         return JSONResponse({"blad": tekst, "pole": None}, 409)
 
+    @app.exception_handler(szukania.ZleWartosci)
+    async def zle_wartosci(_: Request, e: szukania.ZleWartosci) -> JSONResponse:
+        return JSONResponse({"blad": po_ludzku(e), "pole": e.pole, "osie": e.osie}, 422)
+
     @app.get("/api/szukanie")
     def ekran() -> dict:
         return kolejka.ekran()

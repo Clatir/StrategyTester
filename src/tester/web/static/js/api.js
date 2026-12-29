@@ -1,8 +1,9 @@
 export class BladApi extends Error {
-  constructor(tekst, status, pole = null) {
+  constructor(tekst, status, dane = null) {
     super(tekst);
     this.status = status; // 0: nobody answered
-    this.pole = pole;
+    this.pole = dane?.pole ?? null;
+    this.osie = dane?.osie ?? null; // only „Automat”: what can be changed, when a value chosen there is wrong
   }
 }
 
@@ -23,7 +24,7 @@ async function zapytaj(metoda, adres, cialo, { surowe, przyZamykaniu } = {}) {
     throw new BladApi('Program nie odpowiada. Sprawdź, czy jest uruchomiony.', 0);
   }
   const dane = await o.json().catch(() => null);
-  if (!o.ok) throw new BladApi(dane?.blad || `Program odpowiedział błędem ${o.status}. Szczegóły są w pliku tester.log.`, o.status, dane?.pole ?? null);
+  if (!o.ok) throw new BladApi(dane?.blad || `Program odpowiedział błędem ${o.status}. Szczegóły są w pliku tester.log.`, o.status, dane);
   return dane;
 }
 
