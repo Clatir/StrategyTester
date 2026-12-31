@@ -454,3 +454,18 @@ Wybór strategii 7.x opiera się na pracach i publicznych testach, z których cz
 - Strategii z zarządzaniem to badanie nie oceniało. Są do własnych testów, z tym samym licznikiem prób i werdyktem.
 
 **Aneks 2 (29.12.2026, wersja 1.5.0): losowe poziomy obok werdyktu.** Strategia z klockiem, który mówi „cena jest na tym poziomie”, dostaje porównanie ze stu wersjami o poziomach w przypadkowych miejscach (T99). Reguły losowania zapisaliśmy przed pierwszym liczeniem. Silnik, okna, koszty, statystyka i werdykt zostają bez zmian, a zwykłe klocki dają te same zdarzenia co do bitu. Losowe wersje nie są próbami, bo żadnej nie da się wybrać.
+
+**Aneks 3 (31.12.2026, wersja 1.8.0): dni z wejściem i odmiana słów.** Zmieniły się `ocena.py` i `strategia.py`. Reguły badania, strategie, okna, koszty, statystyka i warunki werdyktu zostają bez zmian.
+- „Rozłożenie w czasie” liczy daty wejścia w Nowym Jorku zamiast dni rynku od 17:00 (T105). Ta liczba stoi obok werdyktu i nie bierze w nim udziału.
+- Powody werdyktu i opis strategii odmieniają liczby („1 transakcja”, „po 1 dniu”), a dla równych godzin „od” i „do” jest osobny komunikat.
+- Porównanie: pięć strategii z wariantami na tych samych sztucznych cenach, wersja 1.7.1 i 1.8.0. Wszystkie 419 transakcji, przedziały i werdykty są takie same. Różnią się tylko odcisk kodu, liczba dni i odmiana słów.
+- Kalibracja od nowa, na kodzie wersji 1.8.0, tylko sztuczne ceny:
+
+| Próba | Zestawy | „Obiecująca” | Kontrola |
+|---|---|---|---|
+| szum bez kosztów | 200 | 1,5% | przeszła |
+| szum z kosztami | 200 | 0% | przeszła |
+| dodana przewaga | 50 | 100% | przeszła |
+| metoda zepsuta celowo | 200 | 4% | nie przeszła, tak jak powinna |
+
+- Kod ma inny odcisk. Test powtórzony w 1.8.0 jest nową próbą, a badanie i rundy 1–3 odtwarza się na ich własnych commitach. Odcisku nowej metody celowo tu nie ma: jego wpisanie pozwoliłoby policzyć zamknięte badanie od nowa (`cli.badanie`).
