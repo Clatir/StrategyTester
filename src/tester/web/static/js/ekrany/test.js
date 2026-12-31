@@ -116,6 +116,7 @@ export async function pokaz(miejsce, [wskazana], ctx) {
       el('p', {}, el('strong', {}, ile)),
       el('p', { id: 'ile-potrwa' }, `Szacowany czas: ${dlugo(o.sekund)}`.replace(/\.?$/, '.'),
         o.pierwszy_szacunek ? el('span', { class: 'cichy' }, ' To pierwszy szacunek na tym komputerze i może się mocno różnić. Po pierwszym dłuższym teście będzie dokładniejszy.') : null),
+      (o.uwagi || []).map((x) => el('p', { class: 'uwaga', 'data-uwaga': '' }, x)),
       o.juz_liczony ? el('p', {}, 'Ten sam test ma już wynik. ', el('a', { href: `#/wynik/${o.juz_liczony}/0`, id: 'gotowy-wynik' }, 'Otwórz go')) : null,
       el('p', { class: 'maly cichy' }, `${strategii(o.strategie ?? wybrane().length)}, ${liczba(pary().length)} ${odmien(pary().length, 'para', 'pary', 'par')}. Próby to także wersje kontrolne, na przykład bez jednego z klocków.${dokladnie ? '' : ' Ile dokładnie, zależy od tego, które warianty okażą się najlepsze.'}`));
   }
@@ -285,7 +286,8 @@ export async function pokaz(miejsce, [wskazana], ctx) {
         el('fieldset', {}, el('legend', {}, 'Zakres dat'),
           el('div', { class: 'rzad od-gory' }, data('od', 'Od'), data('do', 'Do'),
             el('button', { type: 'button', class: 'maly do-pola', onclick: calyZakres }, 'Cały zakres')),
-          el('p', { class: 'maly cichy' }, wyjasnienie))),
+          el('p', { class: 'maly cichy' }, wyjasnienie),
+          el('p', { class: 'maly cichy', id: 'polnoc-utc' }, 'Dni testu liczą się od północy UTC, czyli od 1:00 w Polsce, a latem od 2:00. Lista transakcji podaje czas nowojorski.'))),
       el('div', {},
         el('div', { class: 'blok' },
           el('h2', {}, 'Koszty'),

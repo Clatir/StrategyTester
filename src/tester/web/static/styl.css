@@ -224,6 +224,7 @@ fieldset h3 { margin: .6rem 0 .1rem; color: var(--cichy); font-size: .9rem; font
 .opis-calosci h2 { margin-bottom: .2rem; }
 .opis-tekst { max-height: 20vh; overflow-y: auto; margin-bottom: .4rem; }
 .opis-tekst p { margin: 0 0 .25rem; }
+.opis-tekst .uwaga { margin: .25rem 0; }
 #usun { margin-left: auto; }
 .ostatnia-zmiana { margin-top: .4rem; }
 .ostatnia-zmiana span { min-width: 0; overflow-wrap: anywhere; flex: 1; }
@@ -399,6 +400,9 @@ dialog { background: var(--panel); color: var(--tekst); border: 1px solid var(--
 dialog:focus-visible { outline: none; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 dialog.srednie { width: min(44rem, 94vw); }
+dialog.dwie-wersje { width: min(60rem, 94vw); }
+.dwie-wersje .dwie { grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); margin-bottom: .6rem; }
+.dwie-wersje .opis-tekst { max-height: 40vh; }
 dialog.szerokie { width: 96vw; max-width: 110rem; max-height: 96vh; }
 .dialog-gora { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .5rem 1rem; }
 

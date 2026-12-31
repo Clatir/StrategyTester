@@ -1,13 +1,15 @@
 """Strategy files: nothing the user made is lost, and a new version of the program adds only what is new."""
 
 import json
+import re
 
 import pytest
-from program import PROSTA, klient, ustaw_foldery
+from program import PROSTA, klient, maly_wynik, ustaw_foldery
 
 from tester import sciezki
+from tester.badanie import rozwin
 from tester.klocki import REJESTR
-from tester.web import strategie
+from tester.web import strategie, wyniki
 
 GOTOWE = list(sciezki.wbudowane().glob("[0-9]*.json"))
 
@@ -169,6 +171,10 @@ def test_nazwy_plikow_gotowych_strategii_sa_rozne():
         ),
         ({"warianty": [{"dni": ["wt"]}, {"dni": ["wt"]}]}, "definicja.warianty.1"),
         ({"dni": ["so"]}, "definicja.dni"),
+        ({"godziny": [["02:00", "04:40"], ["03:00", "03:00"]]}, "definicja.godziny.1.1"),
+        ({"godziny": [["7:00", "10:00"]]}, "definicja.godziny.0.0"),
+        ({"godziny": [["07:00", "25:00"]]}, "definicja.godziny.0.1"),
+        ({"godziny": [["07:00"]]}, "definicja.godziny"),
         ({"warianty": [{"dni": ["so"]}]}, "definicja.warianty.0"),
         ({"zarzadzanie": {"nic": 1}}, "definicja.zarzadzanie"),
         ({"zarzadzanie": {"czesc": {"po": 0, "procent": 50}}}, "definicja.zarzadzanie"),
@@ -221,3 +227,133 @@ def test_kazdy_parametr_ma_opis_gdy_klocek_go_ma(k):
         for y in k.get("/api/klocki").json()["klocki"]
     }
     assert x == {i: {p.klucz: p.podpowiedz or None for p in kl.parametry} for i, kl in REJESTR.items()}
+
+
+# --- the same strategy open in two cards of the browser
+
+
+def _zapisz(k, id_, slad, **zmiany):
+    return k.post("/api/strategie", json={"id": id_, "slad": slad, "definicja": {**PROSTA, **zmiany}})
+
+
+def test_druga_karta_nie_nadpisuje_cudzych_zmian_bez_pytania(k):
+    """The older card saved its old rules over the newer ones and said „Zapisane”."""
+    id_ = _dodaj(k)
+    stary = _lista(k)[id_]["slad"]
+    nowy = _zapisz(k, id_, stary, uzasadnienie="z karty B").json()
+    assert nowy["id"] == id_ and nowy["slad"] == _lista(k)[id_]["slad"] != stary
+    o = _zapisz(k, id_, stary, uzasadnienie="z karty A")
+    assert o.status_code == 409 and "w innej karcie" in o.json()["blad"]
+    assert o.json()["strategia"] == _lista(k)[id_], "strona musi mieć co pokazać do wyboru"
+    assert _lista(k)[id_]["definicja"]["uzasadnienie"] == "z karty B", "niczego nie zapisano"
+    # The user has chosen the version of card A, knowing what is in the file.
+    assert _zapisz(k, id_, o.json()["strategia"]["slad"], uzasadnienie="z karty A").status_code == 200
+    assert _lista(k)[id_]["definicja"]["uzasadnienie"] == "z karty A"
+    assert k.post(f"/api/strategie/{id_}/poprzednia").json()["definicja"]["uzasadnienie"] == "z karty B"
+
+
+def test_ta_sama_tresc_z_dwoch_kart_nie_wymaga_wyboru(k):
+    id_ = _dodaj(k)
+    stary = _lista(k)[id_]["slad"]
+    for _ in range(2):
+        assert _zapisz(k, id_, stary, uzasadnienie="to samo").status_code == 200
+    assert _zapisz(k, id_, None, uzasadnienie="strona sprzed aktualizacji programu").status_code == 200
+    assert _zapisz(k, None, stary, nazwa="Kopia").status_code == 200, (
+        "nowa strategia nie ma poprzedniej wersji"
+    )
+
+
+def test_slad_obejmuje_nazwe_i_warianty_a_nie_kolejnosc_pol(k):
+    a, b = _dodaj(k), _dodaj(k, nazwa="Inna")
+    slady = {x["slad"] for x in _lista(k).values()}
+    assert len(slady) == len(_lista(k)) and _lista(k)[a]["slad"] != _lista(k)[b]["slad"]
+    p = sciezki.strategie() / f"{a}.json"
+    d = json.loads(p.read_text(encoding="utf-8"))
+    przed = _lista(k)[a]["slad"]
+    p.write_text(json.dumps(dict(reversed(d.items()))), encoding="utf-8")
+    assert _lista(k)[a]["slad"] == przed
+    p.write_text(json.dumps({**d, "warianty": []}), encoding="utf-8")
+    assert _lista(k)[a]["slad"] != przed
+
+
+# --- the file with rules from a result
+
+
+@pytest.mark.parametrize("nr", range(len(GOTOWE)))
+def test_plik_z_wyniku_ma_warianty_jak_plik_z_edytora(k, nr):
+    """The file from the screen „Wynik” had only the basic version, although the result was of all of them."""
+    d = json.loads(GOTOWE[nr].read_text(encoding="utf-8"))
+    dodatkowe = [{"dni": ["wt", "sr"]}, {"waznosc.swiece": 7, "trzymanie": {"dni": 2, "weekend": False}}, {"zarzadzanie": {"czesc": {"po": 0.5, "procent": 40}}}]  # fmt: skip
+    b = rozwin(d, [*d.get("warianty", []), *dodatkowe] if not {"dni", "trzymanie", "zarzadzanie"} & d.keys() else None)  # fmt: skip
+    w = maly_wynik((20, 0.5))
+    s = w["strategie"][0]
+    s["definicja"] = b.warianty[0]
+    s["warianty"] = [{**s["warianty"][0], "opis": o, "definicja": v} for o, v in zip(b.opisy, b.warianty, strict=True)]  # fmt: skip
+    plik = k.get(f"/api/wyniki/{wyniki.zapisz(w)}/0/strategia.json").json()
+    assert rozwin(plik).warianty == b.warianty
+    # A setting that a variant repeats after the basic version is the only thing left out.
+    z_pliku, moje = ([set(re.split("[;,:] ", o)) for o in x] for x in (rozwin(plik).opisy, b.opisy))
+    assert all(x <= y for x, y in zip(z_pliku, moje, strict=True))
+    assert len(k.post("/api/opis", json=plik).json()["warianty"]) == len(b.warianty)
+
+
+def test_plik_z_wyniku_cofa_ustawienia_wylaczone_w_wariancie(k):
+    d = {**PROSTA, "dni": ["wt"], "trzymanie": {"dni": 2, "weekend": False}, "zarzadzanie": {"na_zero": {"po": 1}},
+         "warianty": [{"dni": []}, {"trzymanie": None}, {"zarzadzanie": None}, {"godziny": [["07:00", "10:00"]], "sygnal.interwal": "M15"}]}  # fmt: skip
+    b = rozwin(d)
+    warianty = [{"definicja": v} for v in b.warianty]
+    assert (
+        rozwin(strategie.z_wyniku({"definicja": b.warianty[0], "warianty": warianty})).warianty == b.warianty
+    )
+
+
+# --- what is said about a file and about hours
+
+
+@pytest.mark.parametrize("x", [[1, 2], 5, "abc", None, True, []])
+def test_plik_ktory_nie_jest_strategia_jest_nazwany_po_imieniu(k, x):
+    o = k.post("/api/opis", json=x)
+    assert o.status_code == 200 and o.json()["blad"] == "To nie jest plik strategii z tego programu."
+
+
+@pytest.mark.parametrize(
+    ("zmiany", "nigdy"),
+    [
+        ({"godziny": [["16:45", "18:00"]]}, True),
+        ({"godziny": [["16:44", "18:00"]]}, False),
+        ({"godziny": [["17:00", "17:30"], ["16:50", "17:10"]]}, True),
+        ({"godziny": [["17:00", "18:01"]]}, False),
+        ({"godziny": [["17:00", "18:30"]], "dni": ["pt"]}, True),
+        ({"godziny": [["16:00", "20:00"]], "dni": ["pt"]}, True),
+        ({"godziny": [["15:59", "20:00"]], "dni": ["pt"]}, False),
+        ({"godziny": [["07:00", "10:00"]], "dni": ["nd"]}, True),
+        ({"godziny": [["20:00", "02:00"]], "dni": ["nd"]}, False),
+        ({"dni": ["nd"]}, False),
+        ({}, False),
+    ],
+)
+def test_godziny_bez_wejsc_sa_wytkniete_zanim_test_zuzyje_proby(k, zmiany, nigdy):
+    d = {**PROSTA, "warianty": [], **zmiany}
+    uwagi = k.post("/api/opis", json=d).json()["uwagi"]
+    assert bool(uwagi) == nigdy
+    assert k.post("/api/strategie", json={"definicja": d}).status_code == 200, "ostrzega, nie blokuje"
+    if nigdy:
+        assert "ani jednej transakcji" in uwagi[0] and "16:45" in uwagi[0]
+
+
+def test_uwaga_o_godzinach_wymienia_wariant(k):
+    d = {**PROSTA, "warianty": [{"dni": ["wt"]}, {"godziny": [["17:00", "18:00"]]}]}
+    uwagi = k.post("/api/opis", json=d).json()["uwagi"]
+    assert len(uwagi) == 1 and uwagi[0].startswith("Wariant 2: ")
+
+
+def test_wynik_bez_transakcji_mowi_ze_winne_sa_godziny(k):
+    """The screen advised to loosen the conditions, which could not have helped."""
+    w = maly_wynik((20, 0.5), (30, 0.5), (40, 0.5))
+    for s, n, godziny in zip(
+        w["strategie"], (0, 0, 5), ([["16:45", "18:00"]], [], [["16:45", "18:00"]]), strict=True
+    ):
+        s["n"] = n
+        s["warianty"][0]["definicja"]["godziny"] = godziny
+    x = k.get(f"/api/wyniki/{wyniki.zapisz(w)}").json()["strategie"]
+    assert "16:45" in x[0]["bez_wejsc"] and [s["bez_wejsc"] for s in x[1:]] == ["", ""]

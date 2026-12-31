@@ -8,8 +8,8 @@ from random import Random
 
 from ..badanie import opis_zmian
 from ..klocki import REJESTR
-from ..sejf import skrot_definicji
 from ..strategia import wczytaj
+from .bez_skutku import bezczynne, skutek
 from .umowa import MAKS, Konfiguracja, Os
 from .zakresy import zmien
 
@@ -65,8 +65,10 @@ def uloz(
         baza = wczytaj(podstawa).slownik()  # without its own variants
         for zmiany in _kolejnosc(osie, Random(f"{ziarno}/{nr}")):
             d = zmien(baza, zmiany)
-            if d and (skrot := skrot_definicji(d)) not in znane:
-                znane.add(skrot)
+            if not d or bezczynne(d) & zmiany.keys():  # the same without that change is in the plan as well
+                continue
+            if (s := skutek(d)) not in znane:  # by orders, not by words: a repeated trial counts for good
+                znane.add(s)
                 yield nr, zmiany, d, opis(d, zmiany, baza)
 
     zestawy = zestawy_par(pary, pary_osobno)

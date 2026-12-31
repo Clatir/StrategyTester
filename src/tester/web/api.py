@@ -10,7 +10,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import Body, FastAPI, Request
@@ -290,16 +290,23 @@ def utworz(
         return strategie.lista({})[1]
 
     @app.post("/api/opis")
-    def opis(d: Cialo) -> dict:
+    def opis(d: Annotated[Any, Body()] = None) -> dict:  # a file of the user may hold anything
         try:
             pelna, b = strategie.pelna(d)
         except ZlaStrategia as e:
             return {"blad": str(e), "pole": getattr(e, "pole", None)}
-        return {"opis": opisz(wczytaj(pelna)), "warianty": list(b.opisy)}
+        return {"opis": opisz(wczytaj(pelna)), "warianty": list(b.opisy), "uwagi": strategie.uwagi(b)}
 
-    @app.post("/api/strategie")
-    def zapisz_strategie(z: Cialo) -> dict:
-        return {"id": strategie.zapisz(z.get("definicja") or {}, z.get("id") or None)}
+    @app.post("/api/strategie", response_model=None)
+    def zapisz_strategie(z: Cialo) -> dict | JSONResponse:
+        id_ = z.get("id") or None
+        try:
+            id_ = strategie.zapisz(z.get("definicja") or {}, id_, z.get("slad") or None)
+        except strategie.ZmienionaObok as e:
+            return JSONResponse(
+                {"blad": str(e), "pole": None, "strategia": strategie.jedna(str(id_), _ostatnie())}, 409
+            )
+        return {"id": id_, "slad": strategie.jedna(id_, {})["slad"]}
 
     @app.post("/api/strategie/przywroc-gotowe")
     def przywroc_gotowe() -> dict:
@@ -367,7 +374,10 @@ def utworz(
         return {
             **{k: v for k, v in w.items() if k not in ("strategie", "badane")}, "id": id_,
             "sejf_mozliwy": powod is None, "bez_sejfu": powod,
-            "strategie": [{k: v for k, v in s.items() if k != "transakcje"} for s in w["strategie"]],
+            "strategie": [
+                {k: v for k, v in s.items() if k != "transakcje"} | {"bez_wejsc": strategie.wynik_bez_wejsc(s)}
+                for s in w["strategie"]
+            ],
         }  # fmt: skip
 
     @app.post("/api/wyniki/{id_}/ukryj")
@@ -396,7 +406,7 @@ def utworz(
     @app.get("/api/wyniki/{id_}/{nr}/strategia.json")
     def strategia_wyniku(id_: str, nr: int) -> Response:
         s = _strategia(id_, nr)
-        tresc = json.dumps(s["definicja"], ensure_ascii=False, indent=2)
+        tresc = json.dumps(strategie.z_wyniku(s), ensure_ascii=False, indent=2)
         return _do_pobrania(tresc, f"{strategie.id_z_nazwy(s['nazwa'])}.json", "application/json")
 
     @app.get("/api/wyniki/{id_}/plik")

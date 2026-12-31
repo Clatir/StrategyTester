@@ -172,6 +172,7 @@ async function wersje(strona, { adres }) {
 
 async function plikiStrategii(strona, { adres, folder }) {
   const zly = path.join(folder, 'strategie', 'uszkodzona.json');
+  fs.mkdirSync(path.dirname(zly), { recursive: true }); // run alone, this case comes before the program has made its folder
   fs.writeFileSync(zly, '{"nazwa": "uci');
   await strona.goto(`${adres}/#/strategie/nie-ma-takiej`);
   await strona.locator('[data-nieczytelne="strategie"]', { hasText: 'uszkodzona.json' }).waitFor();
@@ -187,6 +188,116 @@ async function plikiStrategii(strona, { adres, folder }) {
   warunek(true, 'plik strategii otwiera się jako niezapisana kopia z wolną nazwą');
   await strona.click('#cofnij');
   warunek(await strona.inputValue('#nazwa') === '', 'wczytanie pliku da się cofnąć');
+  for (const tresc of ['[1,2]', '5', 'to nie json']) {
+    fs.writeFileSync(dobry, tresc);
+    await strona.setInputFiles('#plik-strategii', dobry);
+    await strona.locator('.blad', { hasText: /z-pliku\.json.*nie jest plik.*strategii z tego programu|z-pliku\.json: To nie jest plik strategii/ }).waitFor();
+    warunek(!/Odśwież stronę/.test(await strona.textContent('main')), `plik, który nie jest strategią, jest nazwany po imieniu: ${tresc}`);
+  }
+}
+
+/** The same strategy in two cards: neither takes the other's changes away without asking, and the test runs what is seen. */
+async function dwieKarty(strona, { adres, api }) {
+  const id = '6.3-rsi-w-trendzie';
+  const wPliku = async () => (await api('strategie')).find((s) => s.id === id).definicja;
+  const przed = await wPliku();
+  const otworz = async (karta) => { await karta.goto(`${adres}/#/strategie/${id}`); await karta.reload(); await karta.locator('#nazwa').waitFor(); };
+  const druga = await strona.context().newPage();
+  const zmien = async (karta, tekst) => { await karta.fill('#uzasadnienie', tekst); await karta.click('#zapisz'); };
+  const wybierz = async (guzik) => { await strona.locator('dialog', { hasText: 'zmieniła się poza tą kartą' }).waitFor(); await strona.click(guzik); await strona.locator('dialog').waitFor({ state: 'detached' }); };
+  await otworz(strona);
+  await otworz(druga);
+  await zmien(druga, 'Z drugiej karty.');
+  await zapisana(druga);
+
+  await zmien(strona, 'Z pierwszej karty.');
+  await strona.locator('#te-same-zasady').waitFor();
+  warunek((await wPliku()).uzasadnienie === 'Z drugiej karty.', 'zapis z pierwszej karty pyta, zanim coś nadpisze');
+  await wybierz('dialog button:has-text("Anuluj")');
+  warunek((await wPliku()).uzasadnienie === 'Z drugiej karty.' && await strona.inputValue('#uzasadnienie') === 'Z pierwszej karty.', '„Anuluj” zostawia obie wersje tam, gdzie były');
+  await strona.click('#zapisz');
+  await wybierz('#wez-z-dysku');
+  warunek(await strona.inputValue('#uzasadnienie') === 'Z drugiej karty.' && await strona.textContent('#stan-zapisu') === 'Zapisane', '„Weź wersję z dysku” wczytuje ją do edytora');
+  await strona.click('#cofnij');
+  warunek(await strona.inputValue('#uzasadnienie') === 'Z pierwszej karty.', 'a „Cofnij” oddaje wersję z karty');
+  await strona.click('#zapisz');
+  await zapisana(strona);
+  warunek((await wPliku()).uzasadnienie === 'Z pierwszej karty.', 'po wyborze zapis już nie pyta');
+
+  // the second card knows nothing of it and looks saved, so its test would have run other rules than it shows
+  await druga.selectOption('#sl-typ', 'atr');
+  await druga.click('#zapisz');
+  await druga.locator('dialog .obie-wersje').waitFor();
+  await zrzut(druga, 'dwie-karty');
+  await druga.click('#zostaw-moja');
+  await zapisana(druga);
+  warunek((await wPliku()).sl.typ === 'atr', '„Zostaw wersję z tej karty” zapisuje ją');
+  await strona.click('#przetestuj');
+  await wybierz('#wez-z-dysku');
+  warunek(strona.url().includes('/strategie/') && await strona.inputValue('#sl-typ') === 'atr', '„Przetestuj” w starszej karcie pokazuje najpierw zasady z pliku');
+  await strona.click('#przetestuj');
+  await strona.locator('#start').waitFor();
+  warunek(true, 'a drugie kliknięcie idzie do testu');
+  await druga.close();
+  await api('strategie', { id, definicja: przed });
+}
+
+/** Hours in which the program never enters: said in the editor and before the trials are used up. */
+async function godzinyBezWejsc(strona, { adres, api }) {
+  await strona.goto(`${adres}/#/strategie/${S54}`);
+  await strona.reload();
+  await strona.locator('#g-dodaj').waitFor();
+  const przed = (await api('strategie')).find((s) => s.id === S54).definicja;
+  await strona.click('#g-doba');
+  await strona.click('#g-dodaj');
+  const godziny = async (od, do_) => { await strona.fill('#g-od-0', od); await strona.fill('#g-do-0', do_); await strona.keyboard.press('Tab'); };
+  await godziny('03:00', '03:00');
+  warunek(/są takie same/.test(await strona.textContent('#g-do-0-blad')) && await strona.getAttribute('#g-od-0', 'aria-invalid') !== 'true', 'równe godziny: powód stoi przy drugiej z nich');
+  await strona.click('#zapisz');
+  warunek(await fokusNa(strona) === 'g-do-0' && /Nie zapisano/.test(await strona.textContent('.opis-calosci')), 'zapis się zatrzymuje i prowadzi do tego pola');
+  await strona.fill('#g-od-0', '02:00');
+  warunek(await strona.getAttribute('#g-do-0', 'aria-invalid') !== 'true', 'zmiana pierwszej godziny zdejmuje powód');
+  warunek(await strona.locator('.opis-calosci [data-uwaga]').count() === 0, 'zwykłe godziny nie mają uwagi');
+  await godziny('16:45', '18:00');
+  await strona.locator('.opis-calosci [data-uwaga]', { hasText: 'ani jednej transakcji' }).waitFor();
+  await zrzut(strona, 'godziny-bez-wejsc');
+  await strona.click('#przetestuj');
+  await strona.locator('#podsumowanie [data-uwaga]', { hasText: 'ani jednej transakcji' }).waitFor();
+  warunek(await strona.isEnabled('#start'), 'uwaga o godzinach stoi w edytorze i przed startem testu, ale niczego nie blokuje');
+  warunek(/północy UTC/.test(await strona.textContent('#polnoc-utc')), 'ekran „Test” mówi, od której godziny liczy się dzień');
+  await strona.goto(`${adres}/#${await policz({ api }, S54)}`);
+  await strona.locator('#bez-transakcji', { hasText: '16:45' }).waitFor();
+  warunek(!/poluzuj/.test(await strona.textContent('#bez-transakcji')), 'wynik bez transakcji mówi, że winne są godziny');
+  await api('strategie', { id: S54, definicja: przed });
+}
+
+/** A new name or a new reason does not make another strategy, and the file of a result has its variants. */
+async function zasadyPoZmianieNazwy(strona, { adres, api, folder }, wynik) {
+  const przed = (await api('strategie')).find((s) => s.id === S54).definicja;
+  const powtorka = async () => { await strona.goto('about:blank'); await strona.goto(`${adres}/#${wynik}`); await strona.locator('#powtorz').waitFor(); return strona.isEnabled('#powtorz'); };
+  await api('strategie', { id: S54, definicja: { ...przed, nazwa: 'Po nowemu', uzasadnienie: 'Inne zdanie.' } });
+  warunek(await powtorka() && await strona.locator('#powod-powtorki').count() === 0, 'po zmianie nazwy i uzasadnienia wynik da się powtórzyć');
+  await strona.click('#powtorz');
+  await strona.locator(`[id="strategia-${S54}"]:checked`).waitFor();
+  warunek(!/Pominięto/.test(await strona.textContent('#z-wyniku')), 'i zaznacza strategię z nową nazwą');
+  await api('strategie', { id: S54, definicja: { ...przed, sl: { typ: 'atr', razy: 7 } } });
+  warunek(!await powtorka(), 'inne zasady to nadal inna strategia');
+  const [pobrany] = await Promise.all([strona.waitForEvent('download'), strona.click('a:has-text("Plik ustawień strategii")')]);
+  const plik = path.join(folder, 'z-wyniku.json');
+  await pobrany.saveAs(plik);
+  await strona.click('#do-edytora');
+  await gotowe(strona, '**/#/strategie/nowa');
+  const zWyniku = (x) => JSON.stringify([x.sygnal, x.sl, x.warianty]);
+  const zPliku = JSON.parse(fs.readFileSync(plik, 'utf8'));
+  await strona.click('#zapisz');
+  await zapisana(strona);
+  const kopia = decodeURIComponent(strona.url().split('/').at(-1));
+  const wEdytorze = (await api('strategie')).find((s) => s.id === kopia).definicja;
+  warunek(zWyniku(zPliku) === zWyniku(wEdytorze), '„Plik ustawień strategii” i „Otwórz w edytorze” dają to samo');
+  await strona.click('#usun');
+  await strona.locator('#po-usunieciu').waitFor();
+  warunek(!(await api('strategie')).some((s) => s.id === kopia), 'kopię z wyniku da się usunąć');
+  await api('strategie', { id: S54, definicja: przed });
 }
 
 /** Every control reached with Tab has to be visible, not hidden under the bars at the top and the bottom. */
@@ -345,7 +456,26 @@ async function ekranWyniku(strona, { adres }, wynik) {
     warunek(widac === n && await slupki.first().getAttribute('aria-pressed') === 'true', `kliknięty słupek (${k}) zostawia na liście dokładnie jego transakcje`);
     if (n < wszystkich) await strona.click('#wszystkie-transakcje'); else await slupki.first().click();
   }
-  await strona.selectOption('#filtr-wynik', 'strata');
+  const rozlozenie = () => strona.locator('.miary div', { hasText: 'Rozłożenie w czasie' }).textContent();
+  warunek(/różnych dat wejścia w Nowym Jorku/.test(await rozlozenie()) && /od pierwszej do ostatniej transakcji/.test(await strona.textContent('#jak-polowy')), 'przy dniach i połowach stoi, co dokładnie liczą');
+  // a result of an earlier version of the program, which counted days of the market
+  const stary = await zaklocaj(strona, 'GET', `/api/wyniki/${wynik.split('/')[2]}`, async (droga) => {
+    const o = await droga.fetch();
+    const w = await o.json();
+    for (const x of w.strategie) { delete x.odpornosc.dni_ny; x.odpornosc.dni = 77; }
+    await droga.fulfill({ response: o, json: w });
+  });
+  await strona.reload();
+  await strona.locator('#filtr-wynik').waitFor();
+  warunek(/77 dni.*dni rynku z wejściem, liczonych od 17:00/.test(await rozlozenie()), 'starszy wynik mówi, że liczył dni rynku od 17:00');
+  await stary();
+  const wyniki = await strona.evaluate(async (x) => (await (await fetch(x)).json()).r, `/api/wyniki/${wynik.split('/')[2]}/0/transakcje`);
+  for (const [co, pasuje] of [['zysk', (r) => r > 0], ['zero', (r) => r === 0], ['strata', (r) => r < 0]]) {
+    await strona.selectOption('#filtr-wynik', co);
+    const ma = wyniki.filter(pasuje).length;
+    const tekst = await strona.textContent('#ile-transakcji');
+    warunek(ma ? Number(tekst.match(/^[\d\s]+/)[0].replace(/\s/g, '')) === ma : /Żadna transakcja nie pasuje/.test(tekst), `filtr „${co}” zostawia dokładnie swoje transakcje (${ma})`);
+  }
   await strona.reload();
   await strona.locator('#filtr-wynik').waitFor();
   warunek(await strona.inputValue('#filtr-wynik') === 'strata' && await strona.locator('#wyczysc-filtry').isVisible(), 'filtry transakcji są zapamiętane');
@@ -544,14 +674,14 @@ async function wyglad(strona, { adres }) {
 module.exports = async ({ przegladarka, serwer, wspolny }) => {
   const strona = await nowaStrona(przegladarka);
   const wybrany = argument('--przypadek');
-  const zWynikiem = [juzLiczone, ekranWyniku, listaWynikow, naruszonaHistoria].map((f) => f.name);
+  const zWynikiem = [juzLiczone, ekranWyniku, zasadyPoZmianieNazwy, listaWynikow, naruszonaHistoria].map((f) => f.name);
   if (!wspolny.wynik && (!wybrany || zWynikiem.includes(wybrany))) {
     wspolny.wynik = await policz(serwer, S54);
     await policz(serwer, '6.1-donchian-w-trendzie'); // so that the lists have what to choose from
   }
   const pary = [
     [juzLiczone, wspolny.wynik], [ekranWyniku, wspolny.wynik], [godzinyWejscia], [innaWersjaWTescie], [listaWynikow, wspolny.wynik], [zapisZOpoznieniem], [bladZapisu], [zapiszJakoNowa], [cofanie], [wersje],
-    [plikiStrategii], [tabPodPanelem], [ustawieniaTestu], [przerwanyTest], [naruszonaHistoria], [bladStrony], [wyglad],
+    [zasadyPoZmianieNazwy, wspolny.wynik], [godzinyBezWejsc], [dwieKarty], [plikiStrategii], [tabPodPanelem], [ustawieniaTestu], [przerwanyTest], [naruszonaHistoria], [bladStrony], [wyglad],
   ];
   for (const [f, ...reszta] of pary) {
     if (wybrany && wybrany !== f.name) continue;

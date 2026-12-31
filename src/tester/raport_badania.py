@@ -82,7 +82,7 @@ def _na_losowych_poziomach(s: dict, x: dict) -> str:
     )  # fmt: skip
     if x["lepsza_od"] is None:
         return (
-            f"Losowe poziomy zamiast prawdziwych ({nazwy}): wersje losowe miały średnio {_u(x['n'], 0)}, a strategia {x['n_prawdziwych']} transakcji. "
+            f"Losowe poziomy zamiast prawdziwych ({nazwy}): wersje losowe miały średnio {_u(x['n'], 0)}, a strategia {_transakcji(x['n_prawdziwych'])}. "
             f"Z tylu transakcji nie da się ich porównać.{dopisek}"
         )
     if max(abs(x["do"] - x["od"]), abs(x["srednia"] - x["srednia_prawdziwych"])) < 1e-9:
@@ -97,8 +97,12 @@ def _na_losowych_poziomach(s: dict, x: dict) -> str:
     )
 
 
+def _transakcji(n: int) -> str:
+    return f"{n} {odmien(n, 'transakcja', 'transakcje', 'transakcji')}"
+
+
 def _ile(x: dict) -> str:
-    n = f"{x['n']} {odmien(x['n'], 'transakcja', 'transakcje', 'transakcji')}"
+    n = _transakcji(x["n"])
     if x["od"] is None:
         return f"{n}, za mało na przedział" if x["n"] else n
     return f"{n}, przedział {_przedzial(x)}"
@@ -138,7 +142,7 @@ def _las(strategie: list[dict]) -> str:
             pas += f'<b style="left:{x(p["od"])};width:{100 * (p["do"] - p["od"]) / (hi - lo):.2f}%"></b>'
         if m is not None:
             pas += f'<u style="left:{x(m)}"></u>'
-        opis = escape(f"{s['nazwa']}: {r(m)}, przedział {_przedzial(p)}, {s['n']} transakcji")
+        opis = escape(f"{s['nazwa']}: {r(m)}, przedział {_przedzial(p)}, {_transakcji(s['n'])}")
         wiersze.append(
             f'<div class="wiersz" title="{opis}"><span>{escape(s["nazwa"])}</span><div class="pas">{pas}</div>'
             f'<span class="liczba">{r(m)}</span></div>'
@@ -266,7 +270,7 @@ def _strategia(s: dict) -> str:
     if "sejf" in s:
         j = s["sejf"]
         cz.append(
-            f"<p><strong>Sejf:</strong> {j['n']} transakcji, średnio {r(j['srednia'])}, obsunięcie {_u(j['obsuniecie'])}R.</p>"
+            f"<p><strong>Sejf:</strong> {_transakcji(j['n'])}, średnio {r(j['srednia'])}, obsunięcie {_u(j['obsuniecie'])}R.</p>"
         )
     cz.append(_krzywa(s))
     zdania = [

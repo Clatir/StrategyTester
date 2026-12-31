@@ -567,7 +567,41 @@ def test_skad_pochodzi_wynik():
     assert w["polowy"] == [{"n": 5, "srednia": 4.2}, {"n": 4, "srednia": -0.5}]
     assert w["bez_roku"] == {"grupa": 2016, "srednia": pytest.approx(1 / 6)}
     assert w["bez_tygodnia"]["srednia"] == pytest.approx(1 / 7)
-    assert w["bez_pieciu"] == pytest.approx(-0.5) and w["dni"] == 9 and w["tygodnie"] == 6
+    assert w["bez_pieciu"] == pytest.approx(-0.5) and w["dni_ny"] == 9 and w["tygodnie"] == 6
+    assert "dni" not in w  # results of older versions keep market days there, counted from 17:00
+
+
+@pytest.mark.parametrize(
+    ("n", "slowo"),
+    [(0, "transakcji"), (1, "transakcja"), (2, "transakcje"), (5, "transakcji"), (22, "transakcje")],
+)
+def test_powody_werdyktu_odmieniaja_liczbe_transakcji(n, slowo):
+    pelny = st.Niepewnosc(0.1, 0.05, 0.15, 0.001)
+    assert ocena.werdykt(n, pelny, 0.001, 99.0, 0.1)[1] == [f"{n} {slowo}, a potrzeba co najmniej 100"]
+    assert ocena.werdykt_z_sejfu(n, -0.1, pelny)[1] == [f"w sejfie nie zarobiła ({n} {slowo})"]
+    duzo = 30 + n
+    tekst = ocena.werdykt_z_sejfu(duzo, 0.5, pelny)[1][0]
+    assert tekst.endswith(
+        {
+            30: "(30 transakcji)",
+            31: "(31 transakcji)",
+            32: "(32 transakcje)",
+            35: "(35 transakcji)",
+            52: "(52 transakcje)",
+        }[duzo]
+    )
+
+
+def test_dni_z_wejsciem_to_daty_z_listy_transakcji():
+    wejscia = [
+        "2015-02-03 00:00",
+        "2015-02-03 22:00",
+        "2015-02-04 16:30",
+        "2015-02-04 18:00",
+        "2015-02-05 01:00",
+    ]
+    t = {"wejscie_t": np.array([z_ny(x) for x in wejscia]), "r": np.array([1.0, -1, 1, -1, 1])}
+    assert ocena.odpornosc(t)["dni_ny"] == 3
 
 
 def test_wykrywalna_przewaga_rosnie_z_liczba_strategii():

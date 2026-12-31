@@ -14,15 +14,23 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-from .. import pliki, sciezki
+import numpy as np
+
+from .. import czas, pliki, sciezki
 from ..badanie import Badana, rozwin
 from ..historia import skrot
 from ..klocki import REJESTR
 from ..sejf import skrot_definicji
-from ..strategia import FORMAT, ZlaStrategia, opisz, wczytaj
+from ..silnik import Tasma
+from ..strategia import FORMAT, ZlaStrategia, klocki, opisz, wczytaj
+from ..swiece import DaneM1
 
 NOWSZA = "Ten plik zrobiła nowsza wersja programu. Zaktualizuj program, żeby go otworzyć."
 _LISTA = "wbudowane.lista"
+
+
+class ZmienionaObok(ZlaStrategia):
+    """The file has changed since the page read it, so saving would take away what someone else has done."""
 
 
 class ZlePole(ZlaStrategia):
@@ -86,7 +94,69 @@ def _sprawdz_warianty(d: dict, zmiany: object) -> None:
         raise ZlePole("Warianty mają zły zapis. Ułóż je jeszcze raz w edytorze.", "definicja.warianty")
 
 
+def z_wyniku(s: dict) -> dict:
+    """The rules of a result as a strategy file, with its variants in the short form that the editor uses."""
+    baza, *inne = [w["definicja"] for w in s["warianty"]]
+    return {**baza, "warianty": [_zmiany(baza, w) for w in inne]}
+
+
+def _zmiany(baza: dict, w: dict) -> dict:
+    z = {}
+    for rola, nr in klocki(baza):  # a variant never changes the set of blocks
+        droga, a, b = (rola, baza[rola], w[rola]) if rola == "sygnal" else (f"{rola}.{nr}", baza[rola][nr], w[rola][nr])  # fmt: skip
+        pelne = REJESTR[a["klocek"]].ustawienia(a["ustawienia"])
+        for p, v in REJESTR[b["klocek"]].ustawienia(b["ustawienia"]).items():
+            if v != pelne[p]:
+                z[f"{droga}.ustawienia.{p}"] = v
+        if a["interwal"] != b["interwal"]:
+            z[f"{droga}.interwal"] = b["interwal"]
+    z |= {f"waznosc.{k}": v for k, v in w["waznosc"].items() if v != baza["waznosc"][k]}
+    z |= {k: w[k] for k in ("godziny", "sl", "tp") if w[k] != baza[k]}
+    # These are not written down when they are not used, so taking them away needs a value of its own.
+    puste: dict = {"dni": [], "trzymanie": None, "zarzadzanie": None}
+    return z | {k: w.get(k, brak) for k, brak in puste.items() if w.get(k) != baza.get(k)}
+
+
+@lru_cache(512)
+def _kiedys_wejdzie(okna: tuple[tuple[int, int], ...], dni: tuple[int, ...]) -> bool:
+    """Asks the engine about a whole week of an open market, so the two never differ."""
+    od = czas.z_ny("2024-01-07 17:00")
+    t = np.arange(od, od + 5 * czas.DOBA, 60)
+    x = np.ones(len(t))
+    tydzien = DaneM1("EURUSD", t, x, x, x, x, int(t[-1]) + 60, False, np.zeros(len(t), bool))
+    return bool(Tasma.z(tydzien).dozwolone(list(okna), dni).any())
+
+
+def bez_wejsc(d: dict) -> str:
+    """Why hours and days of these rules let nothing in, whatever the prices are. Empty when they do."""
+    s = wczytaj(d)
+    if _kiedys_wejdzie(tuple(s.okna), s.numery_dni):
+        return ""
+    return (
+        "W tych godzinach i dniach nie będzie ani jednej transakcji. Program nigdy nie wchodzi między 16:45 a 18:00 w Nowym Jorku, "
+        "bo spread jest wtedy najszerszy, ani w piątek od 16:00. Zmień godziny albo dni wejścia, zanim test zużyje próby."
+    )
+
+
+def wynik_bez_wejsc(s: dict) -> str:
+    """For a result without trades: the reason, when it is in the hours of every version."""
+    try:
+        powody = [] if s["n"] else [bez_wejsc(w["definicja"]) for w in s["warianty"]]
+    except ZlaStrategia:
+        return ""  # a result of an older version, with rules that this one does not read
+    return powody[0] if all(powody) and powody else ""
+
+
+def uwagi(b: Badana) -> list[str]:
+    """Warnings that stop nothing."""
+    w = [(i, bez_wejsc(d)) for i, d in enumerate(b.warianty)]
+    if w[0][1]:
+        return [w[0][1]]  # the variants mostly have the same hours, and one warning is enough
+    return [f"Wariant {i}: {tekst}" for i, tekst in w if tekst]
+
+
 _SCIEZKA = r"(sygnal|(kontekst|potwierdzenie)\.\d{1,3})\.(ustawienia\.\w+|interwal|klocek)|waznosc\.(swiece|interwal)|godziny|dni|trzymanie|zarzadzanie|sl|tp|kontekst|sygnal|potwierdzenie"
+_GODZINA = r"([01]\d|2[0-3]):[0-5]\d"
 _POCZATKI = (
     ("Podaj nazwę", "nazwa"), ("Kontekst", "kontekst"), ("Sygnał", "sygnal"), ("Potwierdzenie", "potwierdzenie"),
     ("To potwierdzenie", "potwierdzenie"), ("SL", "sl"), ("TP", "tp"), ("Podaj ważność", "waznosc"), ("Ważność", "waznosc"),
@@ -113,6 +183,12 @@ def _pole(d: dict, tekst: str) -> str | None:
             k.ustawienia(podane)
         except (ValueError, TypeError):
             return f"definicja.{gdzie}"
+    if tekst.startswith("Godzin") and isinstance(d.get("godziny"), list):
+        for i, g in enumerate(d["godziny"]):
+            if isinstance(g, list | tuple) and len(g) == 2:
+                zle = [j for j in (0, 1) if not re.fullmatch(_GODZINA, str(g[j]))]
+                if zle or g[0] == g[1]:
+                    return f"definicja.godziny.{i}.{zle[0] if zle else 1}"
     return next((f"definicja.{pole}" for poczatek, pole in _POCZATKI if tekst.startswith(poczatek)), None)
 
 
@@ -222,7 +298,7 @@ def _opis(plik: Path, ostatnie: dict[str, dict]) -> dict:
         "id": plik.stem, "definicja": d, "opis": opisz(wczytaj(d)), "warianty": list(b.opisy),
         "ostatni": ostatnie.get(skrot_definicji(b.warianty[0])), "wbudowana": oryginal is not None,
         "zmieniona": oryginal is not None and _odczytaj(oryginal)[0] != d,
-        "ma_poprzednia": (plik.parent / "poprzednie" / plik.name).exists(),
+        "ma_poprzednia": (plik.parent / "poprzednie" / plik.name).exists(), "slad": skrot(d),
     }  # fmt: skip
 
 
@@ -266,14 +342,26 @@ def _wolne(id_: str, f: Path) -> str:
     return w
 
 
-def zapisz(d: object, id_: str | None = None) -> str:
+def zapisz(d: object, id_: str | None = None, slad: str | None = None) -> str:
+    """`slad`: the version that the page started from; when another one is in the file, nothing is written."""
     calosc, _ = pelna(d)
     f = folder()
+    if id_ and slad and (stara := _na_dysku(_gdzie(id_, f))) and slad != skrot(stara) and stara != calosc:
+        raise ZmienionaObok(
+            "Ta strategia zmieniła się w innej karcie albo na dysku, odkąd ją tu otwarto. Wybierz, która wersja ma zostać."
+        )
     if calosc["nazwa"] in _nazwy(f, id_):
         raise ZlePole(f"Strategia „{calosc['nazwa']}” już istnieje. Zmień nazwę.", "definicja.nazwa")
     plik = _gdzie(id_, f) if id_ else f / f"{_wolne(id_z_nazwy(calosc['nazwa']), f)}.json"
     _podmien(plik, calosc)
     return plik.stem
+
+
+def _na_dysku(plik: Path) -> dict | None:
+    try:
+        return _odczytaj(plik)[0]
+    except (ZlaStrategia, pliki.ZlyPlik, OSError):
+        return None  # deleted or damaged: what the user has on the page is all there is
 
 
 def _podmien(plik: Path, d: dict) -> None:

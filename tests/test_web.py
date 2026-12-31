@@ -239,7 +239,9 @@ def test_strategia_ze_stopami_bez_danych_mowi_gdzie_je_pobrac(k):
         ({"do": None}, "pusta", "do"),
         ({"do": "2015-02-30"}, "kalendarzu", "do"),
         ({"do": 20150101}, "pusta", "do"),
-        ({"od": "2015-01-01", "do": "2017-01-01", "warianty": True}, "lat", "do"),
+        ({"od": "2015-01-01", "do": "2017-01-01", "warianty": True}, "od 01.01.2018", "do"),
+        ({"od": "2012-01-02", "do": "2015-01-01", "warianty": True}, "od 01.01.2015", "do"),
+        ({"od": "2012-02-01", "do": "2015-06-01", "warianty": True}, "od 01.01.2016", "do"),
         ({"koszty": {"spread": {"EURUSD": -1}}}, "Spread EURUSD", "koszty.spread.EURUSD"),
         ({"koszty": {"spread": {"EURUSD": 0}}}, "od 0,1 do 50", "koszty.spread.EURUSD"),
         ({"koszty": {"spread": {"EURUSD": "1,2"}}}, "liczbę", "koszty.spread.EURUSD"),
@@ -409,6 +411,7 @@ def test_podglad_mowi_dokladnie_ile_przybedzie_prob(policzone):
         "juz_liczony": None,
         "sekund": x["sekund"],
         "pierwszy_szacunek": True,
+        "uwagi": [],
     }
     assert x["sekund"] > 0
     po = k.post("/api/test/podglad", json=ZLECENIE).json()
@@ -419,6 +422,9 @@ def test_podglad_mowi_dokladnie_ile_przybedzie_prob(policzone):
     )
     inne = k.post("/api/test/podglad", json={**ZLECENIE, "pary": ["EURUSD"]}).json()
     assert inne["nowe_proby"] == x["nowe_proby"]
+    zle = {**PROSTA, "nazwa": "Po zamknięciu", "godziny": [["16:45", "18:00"]]}
+    inne = k.post("/api/test/podglad", json={**ZLECENIE, "strategie": [PROSTA, zle]}).json()
+    assert len(inne["uwagi"]) == 1 and inne["uwagi"][0].startswith("Po zamknięciu: W tych godzinach")
 
 
 def test_czesciowe_wyniki_znikaja_po_zapisaniu_wyniku(policzone):

@@ -3,6 +3,7 @@ export class BladApi extends Error {
     super(tekst);
     this.status = status; // 0: nobody answered
     this.pole = dane?.pole ?? null;
+    this.strategia = dane?.strategia ?? null; // what is in the file, when it changed since the page read it
     this.osie = dane?.osie ?? null; // only „Automat”: what can be changed, when a value chosen there is wrong
   }
 }

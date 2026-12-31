@@ -13,9 +13,12 @@ const ROLE = [
 ];
 export const GODZINY = [['Londyn 02:00–04:40', ['02:00', '04:40']], ['Nowy Jork 07:00–10:00', ['07:00', '10:00']]];
 const ZLA_GODZINA = 'Wpisz godzinę w postaci 07:00.';
+const ROWNE_GODZINY = 'Początek i koniec są takie same. Zmień jedną godzinę albo usuń ten przedział.';
 // enough to recognise the block by; the rest is seen after choosing it
 const ustawieniaKlocka = ({ parametry: p }) => `Ustawienia: ${p.slice(0, 5).map((x) => x.nazwa).join(', ')}${p.length > 5 ? ` i jeszcze ${p.length - 5}` : ''}`;
 const dobraGodzina = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+/** What is wrong with one end of a range of hours; equal ends are the fault of the second one. */
+const bladGodziny = (g, j) => (!dobraGodzina(g[j]) ? ZLA_GODZINA : j && g[0] === g[1] ? ROWNE_GODZINY : '');
 
 let usunieta = null; // the strategy deleted last, for „Cofnij”
 let zInnegoEkranu = null; // a definition sent here from a result
@@ -61,6 +64,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   const nazwaKlocka = (id) => klocki.get(id)?.nazwa || id;
 
   let id = null;
+  let slad = null; // which version of the file is here; another card may have saved a newer one
   let d = nowa();
   let zapisane = JSON.stringify(d); // what is on the disk
   let ostatnie = zapisane; // what the last step of the history led to
@@ -84,8 +88,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   const zapiszG = el('button', { type: 'button', class: 'glowny', id: 'zapisz', title: 'Ctrl+S', onclick: () => zapisz() }, 'Zapisz');
   // the second half of a double click would make one more copy
   const nowaG = el('button', { type: 'button', id: 'zapisz-nowa', onclick: (e) => { if (e.detail < 2) zapisz(true); } }, 'Zapisz jako nową');
-  const testG = el('button', { type: 'button', id: 'przetestuj', onclick: () => przetestuj() }, 'Przetestuj');
-  const szukajG = el('button', { type: 'button', id: 'przeszukaj', onclick: () => przetestuj('automat/nowe') }, 'Przeszukaj ustawienia');
+  const testG = el('button', { type: 'button', id: 'przetestuj', onclick: raz(() => przetestuj()) }, 'Przetestuj');
+  const szukajG = el('button', { type: 'button', id: 'przeszukaj', onclick: raz(() => przetestuj('automat/nowe')) }, 'Przeszukaj ustawienia');
   const plikG = el('button', { type: 'button', id: 'pobierz-plik', onclick: () => { location.href = `/api/strategie/${id}/plik`; } }, 'Pobierz plik');
   const usunG = el('button', { type: 'button', id: 'usun', class: 'grozny', onclick: () => kasuj() }, 'Usuń strategię');
   const przyciski = [zapiszG, nowaG, testG, szukajG, usunG];
@@ -145,6 +149,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     if (moje !== pytanie || !ctx.zywy()) return;
     if (o.warianty) opisy = o.warianty;
     wymien(opisMiejsce,
+      (o.uwagi || []).map((x) => el('p', { class: 'uwaga', 'data-uwaga': '' }, x)), // first: a long description scrolls
       o.blad ? el('p', {}, el('strong', {}, 'Do poprawienia: '), o.blad) : el('p', {}, o.opis),
       bezNazwy ? el('p', { class: 'cichy' }, 'Brakuje jeszcze nazwy strategii.') : null);
     for (const x of edytor.querySelectorAll('[data-opis-wariantu]')) x.textContent = opisy[Number(x.dataset.opisWariantu) + 1] || '';
@@ -306,6 +311,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
 
   function godziny() {
     const ma = (g) => d.godziny.findIndex((x) => x[0] === g[0] && x[1] === g[1]);
+    const konce = (i) => ['od', 'do'].map((co, j) => [j, document.getElementById(`g-${co}-${i}`)]);
     return el('fieldset', { 'data-droga': 'godziny' }, el('legend', {}, 'Godziny wejścia (czas nowojorski)'),
       el('div', { class: 'przyciski' },
         el('button', { type: 'button', id: 'g-doba', 'aria-pressed': String(!d.godziny.length), onclick: () => { d.godziny = []; rysuj('g-doba', { opis: 'usunięto godziny wejścia, zostaje cała doba' }); } }, 'Cała doba'),
@@ -323,8 +329,8 @@ export async function pokaz(miejsce, [wybrana], ctx) {
           el('label', { for: `g-${co}-${i}` }, co),
           el('input', {
             id: `g-${co}-${i}`, class: 'godzina', value: g[j], placeholder: '07:00', maxlength: 5, 'data-droga': `godziny.${i}.${j}`,
-            oninput: (e) => { g[j] = e.target.value.trim(); if (dobraGodzina(g[j])) bladPola(e.target, ''); zmiana({ opis: 'zmieniono godziny wejścia', klucz: `godziny.${i}` }); },
-            onchange: (e) => bladPola(e.target, dobraGodzina(g[j]) ? '' : ZLA_GODZINA),
+            oninput: (e) => { g[j] = e.target.value.trim(); for (const [k, x] of konce(i)) if (!bladGodziny(g, k)) bladPola(x, ''); zmiana({ opis: 'zmieniono godziny wejścia', klucz: `godziny.${i}` }); },
+            onchange: () => { for (const [k, x] of konce(i)) bladPola(x, bladGodziny(g, k)); },
           }),
         ]),
         el('button', { type: 'button', class: 'maly', 'aria-label': `Usuń przedział ${g[0]}–${g[1]}`, onclick: () => { d.godziny.splice(i, 1); rysuj('g-dodaj', { opis: `usunięto godziny ${g[0]}–${g[1]}` }); } }, 'Usuń'))));
@@ -479,7 +485,9 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       await wyslij(`/api/strategie/${moje}/${adres}`);
       await odswiezListe();
       if (!ctx.zywy() || id !== moje) return false;
-      d = pelna(strategie.find((s) => s.id === moje).definicja);
+      const s = strategie.find((x) => x.id === moje);
+      d = pelna(s.definicja);
+      slad = s.slad;
       zapisane = JSON.stringify(d);
       return true;
     };
@@ -516,7 +524,11 @@ export async function pokaz(miejsce, [wybrana], ctx) {
 
   function poprawne() {
     const zle = [...edytor.querySelectorAll('input.liczba')].filter((i) => i.sprawdz && !i.sprawdz());
-    for (const i of edytor.querySelectorAll('input.godzina')) if (!dobraGodzina(i.value.trim())) { bladPola(i, ZLA_GODZINA); zle.push(i); }
+    d.godziny.forEach((g, i) => ['od', 'do'].forEach((co, j) => {
+      const x = document.getElementById(`g-${co}-${i}`);
+      const powod = bladGodziny(g, j);
+      if (powod) { bladPola(x, powod); zle.push(x); }
+    }));
     const nazwa = document.getElementById('nazwa');
     if (!d.nazwa.trim()) { bladPola(nazwa, 'Podaj nazwę strategii.'); zle.unshift(nazwa); }
     if (!zle.length) return true;
@@ -526,6 +538,48 @@ export async function pokaz(miejsce, [wybrana], ctx) {
   }
 
   const zajete = (tak) => { for (const g of przyciski) if (tak) g.setAttribute('aria-disabled', 'true'); else g.removeAttribute('aria-disabled'); };
+
+  /**
+   * Another card has saved this strategy in the meantime: which of the two stays is the user's choice.
+   * `s`: the strategy as it is in the file. Gives true when the version of this card is to be written over it.
+   */
+  async function mojaZostaje(s) {
+    const { opis: moj } = await wyslij('/api/opis', d).catch(() => ({}));
+    if (!ctx.zywy()) return false;
+    const odp = await new Promise((gotowe) => {
+      let co = null;
+      const wybierz = (x) => () => { co = x; okno.close(); };
+      const okno = dialog({
+        tytul: 'Ta strategia zmieniła się poza tą kartą', klasa: 'dwie-wersje',
+        tresc: [
+          el('p', {}, 'Od otwarcia tej karty ktoś zapisał inną wersję, na przykład Ty w drugiej karcie. Wybierz, która ma zostać. Drugą odzyskasz potem przyciskiem „Poprzednia wersja” albo „Cofnij”.'),
+          !moj ? null : moj === s.opis ? el('p', { id: 'te-same-zasady' }, 'Zasady obu wersji są takie same. Różni je nazwa, uzasadnienie albo warianty.')
+            : el('div', { class: 'dwie obie-wersje' },
+              el('div', {}, el('h3', {}, 'W tej karcie'), el('p', { class: 'opis-tekst', tabindex: 0 }, moj)),
+              el('div', {}, el('h3', {}, 'Na dysku'), el('p', { class: 'opis-tekst', tabindex: 0 }, s.opis))),
+        ],
+        przyciski: () => [
+          el('button', { type: 'button', id: 'zostaw-moja', onclick: wybierz('moja') }, 'Zostaw wersję z tej karty'),
+          el('button', { type: 'button', id: 'wez-z-dysku', onclick: wybierz('dysk') }, 'Weź wersję z dysku'),
+          el('button', { type: 'button', autofocus: true, onclick: wybierz(null) }, 'Anuluj'),
+        ],
+      });
+      okno.addEventListener('close', () => gotowe(co));
+    });
+    if (!ctx.zywy()) return false;
+    if (odp === 'dysk') {
+      const przed = JSON.stringify(d);
+      slad = s.slad;
+      zapisane = JSON.stringify(pelna(s.definicja));
+      wroc(zapisane);
+      historia.push({ d: przed, opis: 'wczytano wersję z dysku' });
+      rysuj('cofnij');
+      ogloś('Wczytano wersję z dysku. Ctrl+Z przywraca wersję z tej karty.');
+      await odswiezListe();
+    } else if (odp === 'moja') slad = s.slad;
+    else bladZapisu.textContent = 'Nie zapisano. Na dysku jest inna wersja tej strategii.';
+    return odp === 'moja';
+  }
 
   function zapisz(jakoNowa = false) {
     trwaZapis ??= zapisuj(jakoNowa).finally(() => { trwaZapis = null; zajete(false); stanPanelu(); });
@@ -546,10 +600,11 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     const wyslane = JSON.stringify(d);
     const szkic = kluczSzkicu();
     try {
-      const o = await wyslij('/api/strategie', { id: stare, definicja: JSON.parse(wyslane) });
+      const o = await wyslij('/api/strategie', { id: stare, slad: stare && slad, definicja: JSON.parse(wyslane) });
       zapamietaj(szkic, null);
       if (!ctx.zywy()) return false;
       id = o.id;
+      slad = o.slad;
       zapisane = wyslane;
       wrociloZeSzkicu = false;
       ctx.zastap(`#/strategie/${id}`);
@@ -566,13 +621,21 @@ export async function pokaz(miejsce, [wybrana], ctx) {
       ogloś(`Zapisano strategię ${d.nazwa}.`);
       return true;
     } catch (e) {
-      if (ctx.zywy()) pokazPowod(e);
+      if (!ctx.zywy()) return false;
+      if (e.strategia) return await mojaZostaje(e.strategia) && zapisuj(false);
+      pokazPowod(e);
       return false;
     }
   }
 
   async function przetestuj(ekran = 'test') {
-    if ((brudny() || !id) && !await zapisz()) return;
+    if (id && !brudny()) { // the test takes the rules from the file, so they have to be the ones seen here
+      try { await odswiezListe(); } catch (e) { bladZapisu.textContent = e.message; return; }
+      if (!ctx.zywy()) return;
+      const s = strategie.find((x) => x.id === id);
+      if (!s) { bladZapisu.textContent = 'Tej strategii nie ma już na dysku. Zapisz ją, jeśli ma wrócić na listę.'; return; }
+      if (s.slad !== slad && !(await mojaZostaje(s) && await zapisz())) return;
+    } else if (!await zapisz()) return;
     if (brudny()) return; // something was typed during the save: it has to be seen before the test
     ctx.idz(`#/${ekran}/${id}`);
   }
@@ -659,6 +722,7 @@ export async function pokaz(miejsce, [wybrana], ctx) {
     const s = strategie.find((x) => x.id === ktora);
     otwarta = true;
     id = s?.id ?? null;
+    slad = s?.slad ?? null;
     d = s ? pelna(s.definicja) : nowa();
     zapisane = JSON.stringify(d);
     const szkic = wspomnij(kluczSzkicu());

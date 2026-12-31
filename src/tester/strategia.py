@@ -395,9 +395,12 @@ def wczytaj(d: dict, *, ablacja: bool = False) -> Strategia:
         raise ZlaStrategia("Ważność sygnału: od 1 do 500 świec.")
     godziny = []
     for g in lista("godziny"):
-        if not isinstance(g, list | tuple) or len(g) != 2 or _minuty(str(g[0])) == _minuty(str(g[1])):
+        if not isinstance(g, list | tuple) or len(g) != 2:
             raise ZlaStrategia("Godziny wejścia podaj jako pary „od” i „do”.")
-        godziny.append((_minuty(str(g[0])), _minuty(str(g[1]))))
+        od, do = _minuty(str(g[0])), _minuty(str(g[1]))
+        if od == do:
+            raise ZlaStrategia(f"Godziny wejścia: początek i koniec to {g[0]}. Zmień jedną z nich albo usuń ten przedział.")  # fmt: skip
+        godziny.append((od, do))
     tp = _poziom(d.get("tp", {"typ": "sygnal"}), {"sygnal": False, "r": True, "kontekst": False}, "TP")
     if tp["typ"] == "kontekst" and not kontekst and not ablacja:
         raise ZlaStrategia("TP: żeby wychodzić z końcem kontekstu, strategia musi mieć kontekst.")
@@ -536,7 +539,9 @@ def opisz(s: Strategia) -> str:
     else:
         zdania.append("W piątek o 16:00 czasu nowojorskiego zamykam pozycję.")
         if s.trzymanie != DO_PIATKU:
-            zdania.append(f"Zamykam ją też po {dni}.")
+            zdania.append(
+                f"Zamykam ją też po {s.trzymanie.dni} {odmien(s.trzymanie.dni, 'dniu', 'dniach', 'dniach')}."
+            )
     if not (k.zegar and k.zegar(p)):  # a strategy that is only an hour has one direction, chosen in advance
         zdania.append("Dla short wszystko działa odwrotnie.")
     return po_polsku(" ".join(zdania))

@@ -49,7 +49,7 @@ export function poZmianieKlocka(d, rola, nr) {
 const godzinyNaTekst = (g) => (g || []).map((x) => x.join('-')).join(', ');
 const tekstNaGodziny = (t) => t.split(',').map((x) => x.trim()).filter(Boolean).map((x) => x.split(/[-–]/).map((y) => y.trim()));
 
-const dobreGodziny = (t) => tekstNaGodziny(t).every((x) => x.length === 2 && x.every((y) => /^([01]\d|2[0-3]):[0-5]\d$/.test(y)));
+const dobreGodziny = (t) => tekstNaGodziny(t).every((x) => x.length === 2 && x[0] !== x[1] && x.every((y) => /^([01]\d|2[0-3]):[0-5]\d$/.test(y)));
 
 const GRANICE = ['min', 'max'];
 
@@ -140,7 +140,7 @@ export function edytorWariantow({ d, klocki, rysuj, zmiana, liczbaPole, opisy, m
     if (klucz === 'godziny') {
       return el('input', { id: idp, value: godzinyNaTekst(v), size: 30, 'data-droga': droga, 'aria-label': 'Godziny w wariancie, puste pole to cała doba', placeholder: 'puste = cała doba, np. 07:00-10:00',
         oninput: (e) => { ustaw(tekstNaGodziny(e.target.value)); if (dobreGodziny(e.target.value)) bladPola(e.target, ''); zmiana(krok); },
-        onchange: (e) => bladPola(e.target, dobreGodziny(e.target.value) ? '' : 'Wpisz godziny w postaci 07:00-10:00, kolejne po przecinku.') });
+        onchange: (e) => bladPola(e.target, dobreGodziny(e.target.value) ? '' : 'Wpisz godziny w postaci 07:00-10:00, kolejne po przecinku. Początek i koniec muszą być różne.') });
     }
     if (klucz === 'dni') {
       return el('span', { class: 'formacje', role: 'group', 'aria-label': 'Dni w wariancie' }, DNI_WEJSCIA.map(([kod, n]) => wybor(n, { checked: (v || []).includes(kod), onchange: (e) => {
