@@ -42,9 +42,10 @@ Kolumny `konfiguracje`: `nr`, `podstawa` (numer w `podstawy`), `opis`, `pary`, `
 - Najpierw podstawy, potem pojedyncze zmiany, potem losowe połączenia 2–4 zmian z ziarna. Strategie idą na przemian. Pełna siatka zmieniałaby prawie wszystko naraz i nie byłoby z czym jej porównać. Mała siatka wychodzi w całości.
 - Jedna oś to jeden klucz w `zmiany`. Klucze `sl.granice`, `tp.granice`, `kontekst.0.klocek`, `kontekst.dodaj` i `potwierdzenie.dodaj` rozumie tylko `zakresy.zmien`, a `badanie.rozwin` nie.
 - Najwyżej jeden nowy albo podmieniony klocek na konfigurację. Dodane potwierdzenie wydłuża ważność sygnału do co najmniej 3 świec, bo inaczej nie zdążyłoby przyjść.
-- Osie zegara (godziny, minuty) i wyjścia bez skutku przy danym TP są wyłączone domyślnie. Podgląd podaje je z `domyslnie: false` (`zakresy.reczne`), a włącza je tylko użytkownik.
+- Osie zegara (godziny, minuty) są wyłączone domyślnie. Podgląd podaje je z `domyslnie: false` (`zakresy.reczne`), a włącza je tylko użytkownik.
+- Konfiguracje, które dają te same zlecenia, wchodzą do planu raz (`bez_skutku.skutek`), bo powtórka na stałe podnosi licznik prób. Przykład: odległość SL z sygnału nic nie robi, gdy strategia ma własny SL, ale działa, gdy ta sama konfiguracja zmienia SL na „według sygnału”. Dlatego oś zostaje, a odpada tylko połączenie bez skutku. Reguły sprawdza na zleceniach `tests/test_bez_skutku.py`: nowy klocek z ustawieniem samego SL albo TP musi być na liście. W razie wątpliwości reguły nie ma.
 - Godziny i dni wpisane w strategii też są wtedy wyłączone domyślnie, w każdym szablonie oprócz „pora” (T102). Przy wielu strategiach osi nie da się włączyć, więc zostają. Zlecenia w kolejce mają gotowy `plan.json`, dlatego zmiana domyślnych osi nie podnosi `WERSJA_SZUKANIA`.
-- `mozliwych` to górna granica: część połączeń odrzuca `wczytaj`.
+- `mozliwych` to górna granica: część połączeń odrzuca `wczytaj` albo `skutek`.
 
 **Przesiew (`prowadz`, `pracownik`)**
 - Cały wsad trafia do licznika, zanim powstanie pierwsza liczba (T90). Zgodność co do bitu z `badanie` jest liczona na parę; łączna suma dodaje pary alfabetycznie i może różnić się na ostatnich bitach.

@@ -23,6 +23,11 @@ Serwer FastAPI na `127.0.0.1` i strona bez zależności z sieci. `web/api.py` to
 - Wynik wczytany z pliku ma `z_pliku` i nie otwiera sejfu.
 - Wynik nie wymienia godziny, w której strategia nie mogła wejść. Nazwy sesji i godzin przycina `static/js/pora.js`, a w raporcie `raport_badania._sesja`, do godzin wersji, które grały w oknach testu. Grupa w wyniku (`Azja (17–3)`) zostaje, bo jest kluczem filtra i starszych wyników.
 - Zasady obok wyniku (panel „Założenia”, pora wejścia na wykresie transakcji) biorą się z wersji, które grały w oknach testu, a nie z podstawowej. Transakcja ma `wariant`.
+- Zapis strategii podaje `slad` wersji, od której zaczęła karta. Gdy plik różni się i od niej, i od wysłanej treści, odpowiedzią jest 409 z wersją z dysku, a ekran pyta, która zostaje (T104). Zapis bez `slad` nadpisuje jak dawniej, więc nowe miejsce, które zapisuje istniejącą strategię, musi go podać.
+- `strategia.json` wyniku układa `strategie.z_wyniku`: zasady wersji podstawowej i warianty jako różnice od niej, tak jak w edytorze. „Otwórz w edytorze” bierze ten sam plik. Nie składaj go drugi raz w JS.
+- Czy strategia z wyniku nadal jest na liście, decydują zasady bez `nazwa` i `uzasadnienie`, bo te dwa pola nie zmieniają zleceń.
+- `uwagi` ostrzegają i niczego nie blokują (T106). Czy w tych godzinach i dniach jest jakaś minuta wejścia, mówi `Tasma` silnika na jednym tygodniu, a nie druga lista zamkniętych godzin.
+- Strata to wynik poniżej zera, a dokładne zero ma własną pozycję filtra. Trafność się nie zmienia: to zyski ze wszystkich transakcji.
 - Folder wyniku i przeszukiwania zajmuje `wyniki.nowe_id`. Nazwa ma sekundę i cztery losowe znaki, więc bez zajęcia folderu dwa zapisy z jednej sekundy mogłyby się nadpisać. Zdarzyło się to raz na CI.
 - `web/aktualizacja.py` pyta GitHuba tylko w zbudowanym programie, 15 s po starcie i co 6 godzin. Bez zgodnej sumy SHA-256 plik jest odrzucany, a suma jest liczona drugi raz tuż przed uruchomieniem. Instalator rusza po zatrzymaniu serwera, sam najwyżej raz na wersję (`proba` w `dane/aktualizacja/stan.json`). Gdy program zamyka instalator albo druga kopia (`gdy_bezczynny`), niczego nie instaluje.
 - Plik, który dwa razy zniknął z dysku (`znikal`), nie jest pobierany trzeci raz. Wydanie wycofane z GitHuba kasuje pobrany plik.
