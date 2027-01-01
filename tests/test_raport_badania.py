@@ -270,3 +270,15 @@ def test_sesja_zna_godziny_wariantu_ktory_gral():
         assert f"<td>Londyn ({nazwa})</td>" in raport_badania.html(w)
     s["okna"][1]["n"] = 0
     assert "<td>Londyn (03:00–04:00)</td>" in raport_badania.html(w), "okno bez transakcji nie dodaje godzin"
+
+
+def test_raport_odmienia_jedna_transakcje():
+    w = maly_wynik((20, 0.4))
+    s = w["strategie"][0]
+    s |= {
+        "n": 1,
+        "sejf": {"n": 1, "srednia": 0.1, "obsuniecie": 0.0, "od": None, "do": None, "p": 1.0, "suma": 0.1},
+    }
+    s["poziomy"] = {"klocki": ["poziom"], "ile": 100, "n": 0.4, "srednia": None, "od": None, "do": None, "n_prawdziwych": 1, "srednia_prawdziwych": 0.02, "lepsza_od": None}  # fmt: skip
+    h = raport_badania.html(w)
+    assert "1 transakcji" not in h and h.count("1 transakcja") >= 3

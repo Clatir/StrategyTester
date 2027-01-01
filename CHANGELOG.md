@@ -1,5 +1,17 @@
 # Zmiany
 
+## 1.8.0 (2026-12-31)
+- **Automat nie liczy dwa razy tego samego.** Gdy strategia ma własny stop loss, ustawienia stop lossu z sygnału niczego nie zmieniają. Automat mimo to je sprawdzał, a każda taka powtórka zajmowała miejsce w limicie i na stałe podnosiła licznik prób. Teraz ją pomija.
+- **Ta sama strategia w dwóch kartach:** gdy druga karta zapisała zmiany, program pokazuje obie wersje i pyta, która ma zostać. Dotąd późniejszy zapis kasował wcześniejszy bez ostrzeżenia, a test mógł policzyć inne zasady niż te na ekranie.
+- „Plik ustawień strategii” z ekranu „Wynik” ma też warianty, tak jak plik z edytora.
+- Wynik da się powtórzyć i otworzyć w edytorze także po zmianie samej nazwy albo uzasadnienia strategii.
+- Filtr „strata” pokazuje tylko wyniki poniżej zera. Transakcje zamknięte dokładnie na zero mają własną pozycję na liście.
+- „Rozłożenie w czasie” liczy te same daty co lista transakcji, według Nowego Jorku. Wcześniejsze wyniki zostają przy dawnym liczeniu i mówią o tym.
+- Program ostrzega, gdy w wybranych godzinach i dniach nie wejdzie ani razu, na przykład 16:45–18:00 w Nowym Jorku. Widać to, zanim test zużyje próby.
+- Jaśniejsze komunikaty: przy pliku, który nie jest strategią, przy godzinach „od” i „do” takich samych oraz przy zbyt krótkim okresie dla wariantów.
+- Ekran mówi, od której godziny liczy się dzień testu i jak dzielone są połowy wyniku. Zniknęły błędy w rodzaju „1 transakcji” i „po 1 dni”.
+- Wejścia, koszty i warunki werdyktu się nie zmieniły. Kod oceny jest jednak inny, więc powtórzony test to nowa próba, a przed otwarciem sejfu trzeba go powtórzyć.
+
 ## 1.7.1 (2026-12-29)
 - Wynik Automatu podaje najlepszą, środkową i najsłabszą konfigurację tylko spośród tych, które mają dość transakcji do oceny. Dotąd za najlepszą uchodziła czasem taka z jedną szczęśliwą transakcją.
 - W tabeli konfiguracji te ze zbyt małą liczbą transakcji stoją na końcu, gdy sortujesz według średniego wyniku, przedziału albo trafności. Nadal widać je wszystkie.

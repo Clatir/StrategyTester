@@ -7,7 +7,7 @@ import { wspomnij, zapamietaj } from '../pamiec.js';
 import { nieczytelne, ramkaBledu } from '../bledy.js';
 import { poraWejscia } from '../pora.js';
 import { pasuje } from '../szukaj.js';
-import { listaTransakcji, nazwaGrupy, PODZIALY } from './transakcje.js';
+import { listaTransakcji, nazwaGrupy, NAZWY_WYNIKU, PODZIALY } from './transakcje.js';
 import { otworzWEdytorze } from './strategie.js';
 import { powtorz } from './test.js';
 import { symulator, dobreRyzyko } from './konto.js';
@@ -304,14 +304,17 @@ function odpornosc(s) {
   const obok = reszta.length ? el('div', { class: 'trzy z-gory' }, reszta) : null;
   if (!o || !Object.keys(o).length) return obok;
   const polowa = (x, nazwa) => miara(nazwa, r(x.srednia), `${transakcji(x.n)}.`, 'mniejsza');
+  // Older results counted days of the market, from 17:00 to 17:00.
+  const [dni, jakie] = Number.isFinite(o.dni_ny) ? [o.dni_ny, 'różnych dat wejścia w Nowym Jorku, jak na liście transakcji'] : [o.dni, 'różnych dni rynku z wejściem, liczonych od 17:00 w Nowym Jorku'];
   return [
     el('p', { class: 'maly cichy' }, 'Te liczby nie zmieniają werdyktu. Pokazują, czy wynik zbierał się równo, czy zrobiło go kilka szczęśliwych chwil.'),
     el('dl', { class: 'miary bez-linii' },
-      o.polowy ? [polowa(o.polowy[0], 'Pierwsza połowa okresu'), polowa(o.polowy[1], 'Druga połowa okresu')] : null,
+      o.polowy ? [polowa(o.polowy[0], 'Pierwsza połowa czasu'), polowa(o.polowy[1], 'Druga połowa czasu')] : null,
       o.bez_roku ? miara('Bez najlepszego roku', r(o.bez_roku.srednia), `Średnio, po odjęciu roku ${o.bez_roku.grupa}.`, 'mniejsza') : null,
       o.bez_tygodnia ? miara('Bez najlepszego tygodnia', r(o.bez_tygodnia.srednia), 'Średnio, po odjęciu jednego tygodnia.', 'mniejsza') : null,
       'bez_pieciu' in o ? miara('Bez pięciu najlepszych transakcji', r(o.bez_pieciu), 'Średnio z pozostałych.', 'mniejsza') : null,
-      Number.isFinite(o.dni) ? miara('Rozłożenie w czasie', `${liczba(o.dni)} ${odmien(o.dni, 'dzień', 'dni', 'dni')}`, `Tyle różnych dni z wejściem, w ${liczba(o.tygodnie)} ${odmien(o.tygodnie, 'tygodniu', 'tygodniach', 'tygodniach')}. Wejścia z jednego dnia zwykle wygrywają albo przegrywają razem.`, 'mniejsza') : null),
+      Number.isFinite(dni) ? miara('Rozłożenie w czasie', `${liczba(dni)} ${odmien(dni, 'dzień', 'dni', 'dni')}`, `Tyle ${jakie}, w ${liczba(o.tygodnie)} ${odmien(o.tygodnie, 'tygodniu', 'tygodniach', 'tygodniach')}. Wejścia z jednego dnia zwykle wygrywają albo przegrywają razem.`, 'mniejsza') : null),
+    o.polowy ? el('p', { class: 'maly cichy', id: 'jak-polowy' }, 'Połowy dzielą czas od pierwszej do ostatniej transakcji, a nie cały okres testu.') : null,
     obok,
   ];
 }
@@ -456,7 +459,7 @@ function zalozenia(w, s) {
     el('h2', {}, 'Założenia'),
     el('dl', {},
       poz('Dane', opisDanych(w.dane)),
-      poz('Zakres danych', okres(w.zakres.od, w.zakres.do)),
+      poz('Zakres danych', `${okres(w.zakres.od, w.zakres.do)}, dni od północy UTC`),
       poz('Okres testu', okres(w.okna[0][0], w.okna.at(-1)[1])),
       poz('Pary', w.zakres.pary.join(', ')),
       poz('Spread, pipsy', w.zakres.pary.map((p) => `${p} ${liczba(k.spread[p], 0, 2)}`).join(', ')),
@@ -476,26 +479,8 @@ function zalozenia(w, s) {
 
 /** The same content whatever the order of keys. */
 const slad = (x) => JSON.stringify(x, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
-const zasady = ({ warianty, ...d }) => slad(d);
-
-/** The short form that the editor uses: only what a variant changes. */
-function zmianyWariantu(baza, w) {
-  const z = {};
-  for (const rola of ['kontekst', 'sygnal', 'potwierdzenie']) {
-    [w[rola]].flat().forEach((x, i) => {
-      const droga = rola === 'sygnal' ? rola : `${rola}.${i}`;
-      const b = rola === 'sygnal' ? baza.sygnal : baza[rola][i];
-      for (const [k, v] of Object.entries(x.ustawienia)) if (slad(v) !== slad(b.ustawienia[k])) z[`${droga}.ustawienia.${k}`] = v;
-      if (x.interwal !== b.interwal) z[`${droga}.interwal`] = x.interwal;
-    });
-  }
-  for (const k of ['swiece', 'interwal']) if (w.waznosc[k] !== baza.waznosc[k]) z[`waznosc.${k}`] = w.waznosc[k];
-  for (const k of ['godziny', 'sl', 'tp']) if (slad(w[k]) !== slad(baza[k])) z[k] = w[k];
-  if (slad(w.dni) !== slad(baza.dni)) z.dni = w.dni || [];
-  if (slad(w.trzymanie) !== slad(baza.trzymanie)) z.trzymanie = w.trzymanie || null;
-  if (slad(w.zarzadzanie) !== slad(baza.zarzadzanie)) z.zarzadzanie = w.zarzadzanie || null;
-  return z;
-}
+/** The rules alone: a strategy with another name or another reason is still the same one. */
+const zasady = ({ warianty, nazwa, uzasadnienie, ...d }) => slad(d);
 
 async function jeden(miejsce, id, nr, ctx) {
   const [w, katalog, strategie] = await Promise.all([pobierz(`/api/wyniki/${encodeURIComponent(id)}`), pobierz('/api/klocki'), pobierz('/api/strategie')]);
@@ -511,7 +496,10 @@ async function jeden(miejsce, id, nr, ctx) {
   const bladSejfu = el('p', { class: 'blad', role: 'alert' });
   let sejfOd = null;
 
-  const naLiscieStrategii = (x) => strategie.find((y) => y.definicja && zasady(y.definicja) === zasady(x.definicja));
+  const naLiscieStrategii = (x) => {
+    const takie = strategie.filter((y) => y.definicja && zasady(y.definicja) === zasady(x.definicja));
+    return takie.find((y) => y.definicja.nazwa === x.nazwa) || takie[0];
+  };
 
   const sejf = () => {
     if (s.sejf) {
@@ -540,10 +528,13 @@ async function jeden(miejsce, id, nr, ctx) {
       guzik, bladSejfu);
   };
 
-  function doEdytora() {
+  const bladEdytora = el('p', { class: 'blad', role: 'alert' });
+  async function doEdytora() {
     const jest = naLiscieStrategii(s);
     if (jest) { ctx.idz(`#/strategie/${jest.id}`); return; }
-    otworzWEdytorze({ ...s.definicja, warianty: s.warianty.slice(1).map((v) => zmianyWariantu(s.warianty[0].definicja, v.definicja)) }, `wczytano zasady z wyniku z ${chwila(w.kiedy)}`);
+    bladEdytora.textContent = '';
+    try { otworzWEdytorze(await pobierz(`${adres}/strategia.json`), `wczytano zasady z wyniku z ${chwila(w.kiedy)}`); }
+    catch (e) { bladEdytora.textContent = e.message; }
   }
   function jeszczeRaz() {
     const znane = w.strategie.map((x) => [x, naLiscieStrategii(x)]);
@@ -580,9 +571,9 @@ async function jeden(miejsce, id, nr, ctx) {
         miary(s, w, procenty?.wezel),
         el('details', {}, el('summary', {}, 'Zasady tej strategii'), el('p', {}, s.opis), grajace(s))),
       el('div', { class: 'przyciski dalej' },
-        el('button', { type: 'button', id: 'do-edytora', onclick: doEdytora }, 'Otwórz w edytorze'),
+        el('button', { type: 'button', id: 'do-edytora', onclick: raz(doEdytora) }, 'Otwórz w edytorze'),
         el('button', { type: 'button', id: 'powtorz', disabled: !powtorka, 'aria-describedby': powtorka ? null : 'powod-powtorki', onclick: jeszczeRaz }, 'Powtórz z tymi ustawieniami'),
-        powtorka ? null : el('span', { class: 'maly cichy', id: 'powod-powtorki' }, 'Tych zasad nie ma już na liście strategii. Otwórz je w edytorze i zapisz.')),
+        powtorka ? null : el('span', { class: 'maly cichy', id: 'powod-powtorki' }, 'Tych zasad nie ma już na liście strategii. Otwórz je w edytorze i zapisz.')), bladEdytora,
       sejf(),
       el('div', { class: 'skoki' }, skocz('Krzywa', 'krzywa'), skocz('Konto', 'konto'), odp ? skocz('Skąd pochodzi wynik', 'odpornosc') : null, skocz('Klocki', 'klocki'), skocz('Podział', 'podzial'), skocz('Koszty', 'koszty'), skocz('Okna i warianty', 'okna'), skocz('Transakcje', 'transakcje')),
       sekcja('krzywa', 'Krzywa wyniku i obsunięcie', krzywaMiejsce),
@@ -618,12 +609,12 @@ async function jeden(miejsce, id, nr, ctx) {
       el('p', { class: 'maly cichy' }, 'Oś pozioma to czas zamknięcia transakcji. Pod spodem, ile brakowało do poprzedniego szczytu.'));
     let podzielone = null;
     const opisFiltra = (f) => {
-      const co = Object.entries(f).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => (k === 'wynik' ? v : `${(PODZIALY[k] || k).replace(/^.(?=[a-ząćęłńóśźż])/, (x) => x.toLowerCase())}: ${nazwaGrupy(k, v, poraWejscia(s))}`));
+      const co = Object.entries(f).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => (k === 'wynik' ? NAZWY_WYNIKU[v] : `${(PODZIALY[k] || k).replace(/^.(?=[a-ząćęłńóśźż])/, (x) => x.toLowerCase())}: ${nazwaGrupy(k, v, poraWejscia(s))}`));
       wymien(filtrLinia, co.length ? [el('span', {}, `Lista transakcji pokazuje teraz tylko: ${co.join(', ')}.`),
         el('button', { type: 'button', class: 'maly', id: 'do-listy', onclick: () => { const x = document.getElementById('transakcje'); x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); } }, 'Pokaż listę'),
         el('button', { type: 'button', class: 'maly', id: 'wszystkie-transakcje', onclick: () => { lista.wyczysc(); ogloś('Lista pokazuje znowu wszystkie transakcje.'); } }, 'Pokaż wszystkie transakcje')] : null);
     };
-    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, pora: poraWejscia(s), zasady: (i) => s.warianty[t.wariant[i]].definicja, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
+    const lista = listaTransakcji(t, { adres, klucz: `${id}/${nr}`, podzial: s.podzial, pora: poraWejscia(s), bezWejsc: s.bez_wejsc, zasady: (i) => s.warianty[t.wariant[i]].definicja, naFiltr: (f) => { opisFiltra(f); podzielone?.odNowa(); } });
     wymien(transakcjeMiejsce, lista.wezel);
     if (!lista.filtr) return;
     podzielone = podzial(s, lista);

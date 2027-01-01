@@ -91,6 +91,14 @@ def test_zle_trzymanie_ma_komunikat(zle):
         wczytaj({**definicja("6.1"), "trzymanie": zle})
 
 
+@pytest.mark.parametrize(("n", "slowo"), [(1, "dniu"), (2, "dniach"), (4, "dniach")])
+def test_opis_odmienia_dni_trzymania(n, slowo):
+    d = {**definicja("9.4"), "trzymanie": {"dni": n, "weekend": False}}
+    assert f"Zamykam ją też po {n} {slowo}." in opisz(wczytaj(d))
+    d["trzymanie"]["weekend"] = True
+    assert f"najdłużej {n} {'dzień' if n == 1 else 'dni'}." in opisz(wczytaj(d))
+
+
 def test_opis_mowi_jak_dlugo_trwa_pozycja():
     assert "także przez weekend, najdłużej 60 dni" in opisz(wczytaj(definicja("9.1")))
     assert "W piątek o 16:00" in opisz(wczytaj(definicja("9.4")))

@@ -172,9 +172,13 @@ def przygotuj(z: dict, *, probny: bool) -> Zlecony:
     okna: tuple[tuple[int, int], ...] = ((t_od, t_do),)
     if any(len(b.warianty) > 1 for b in badane):
         # The first years only teach which variant to choose; the result comes from the rest.
-        okna = okna_lat(t_od, t_do, int(od[:4]) + LATA_NAUKI + (od[5:] > "01-05"))
+        rok = int(od[:4]) + LATA_NAUKI + (od[5:] > "01-05")
+        okna = okna_lat(t_od, t_do, rok)
         if not okna or okna[0][0] >= t_do:
-            raise ZlyTest(f"Wybór wariantów potrzebuje co najmniej {LATA_NAUKI + 1} lat danych.", "do")
+            raise ZlyTest(
+                f"Przy wyborze wariantów pierwsze lata ({LATA_NAUKI} albo więcej) służą tylko do nauki, a wynik liczy się tu od 01.01.{rok}. "
+                "Ustaw „Do” na późniejszy dzień, najlepiej co najmniej rok później.", "do",
+            )  # fmt: skip
     return Zlecony(badane, Ustawienia(Zakres(pary, t_od, t_do), okna, koszty))
 
 
@@ -207,6 +211,7 @@ def podglad(z: dict, *, probny: bool, procesy: int | None = None) -> dict:
     return {
         "nowe_proby": najwiecej, "najmniej": najmniej, "warianty": sum(len(b.warianty) for b in x.badane),
         "strategie": len(x.badane), "juz_liczony": juz, "sekund": round(ile), "pierwszy_szacunek": razy is None,
+        "uwagi": [f"{b.nazwa}: {u}" for b in x.badane for u in strategie.uwagi(b)],
     }  # fmt: skip
 
 

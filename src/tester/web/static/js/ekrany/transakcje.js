@@ -71,14 +71,17 @@ export function przypisz(t, podzial) {
 }
 
 const BEZ_FILTRA = () => ({ wynik: '' });
+// „Strata” means the same as in the longest losing streak: below zero, not without a profit.
+export const NAZWY_WYNIKU = { zysk: 'zysk', strata: 'strata', zero: 'zero (0 R)' };
+const WYNIKI = { zysk: (r) => r > 0, strata: (r) => r < 0, zero: (r) => r === 0 };
 
 /**
  * The list of trades. `naFiltr(filtr)` is called after each change; `ustaw(podzial, grupa)` of the returned
  * object shows only the trades of one group.
  */
-export function listaTransakcji(t, { adres, klucz, podzial, pora, zasady, naFiltr }) {
+export function listaTransakcji(t, { adres, klucz, podzial, pora, zasady, naFiltr, bezWejsc }) {
   const n = t.r?.length || 0;
-  if (!n) return { wezel: el('p', { class: 'pusto', id: 'bez-transakcji' }, 'Strategia nie zawarła żadnej transakcji w tym zakresie. Sprawdź w „Okna testu i warianty”, na którym etapie odpadły sygnały, albo poluzuj warunki i przetestuj ponownie.') };
+  if (!n) return { wezel: el('p', { class: 'pusto', id: 'bez-transakcji' }, bezWejsc || 'Strategia nie zawarła żadnej transakcji w tym zakresie. Sprawdź w „Okna testu i warianty”, na którym etapie odpadły sygnały, albo poluzuj warunki i przetestuj ponownie.') };
   const grupy = przypisz(t, podzial);
   const pamietany = wspomnij('filtr_transakcji');
   let filtr = pamietany?.klucz === klucz ? { ...BEZ_FILTRA(), ...pamietany.filtr } : BEZ_FILTRA();
@@ -96,7 +99,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, pora, zasady, naFilt
   const wyczysc = el('button', { type: 'button', class: 'maly', id: 'wyczysc-filtry', onclick: () => { ustawFiltr(BEZ_FILTRA()); wybory.values().next().value?.focus(); } }, 'Wyczyść filtry');
 
   const aktywne = () => Object.entries(filtr).filter(([, v]) => v !== '' && v !== null && v !== undefined);
-  const pasuje = (i) => aktywne().every(([k, v]) => (k === 'wynik' ? (v === 'zysk' ? t.r[i] > 0 : t.r[i] <= 0) : grupy[k][i] === v));
+  const pasuje = (i) => aktywne().every(([k, v]) => (k === 'wynik' ? WYNIKI[v](t.r[i]) : grupy[k][i] === v));
 
   function przelicz() {
     const [, , wartosc] = KOLUMNY.find((k) => k[0] === sortuj.po);
@@ -310,7 +313,7 @@ export function listaTransakcji(t, { adres, klucz, podzial, pora, zasady, naFilt
   };
   const pola = [
     ...Object.entries(PODZIALY).filter(([k]) => grupy[k]).map(([k, nazwa]) => filtrPole(k, nazwa, podzial[k].map((g) => [g.grupa, nazwaGrupy(k, g.grupa, pora)]), k === 'kierunek' ? 'oba' : k === 'para' || k === 'godzina' || k === 'sesja' ? 'wszystkie' : 'każdy')),
-    filtrPole('wynik', 'Wynik', [['zysk', 'zysk'], ['strata', 'strata']], 'każdy'),
+    filtrPole('wynik', 'Wynik', Object.entries(NAZWY_WYNIKU), 'każdy'),
   ];
   const wezel = el('div', {},
     el('div', { class: 'rzad filtry' }, pola),

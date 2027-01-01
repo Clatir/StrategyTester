@@ -291,21 +291,17 @@ async function zarzadzaniePozycja(strona, { adres, api }) {
   await strona.keyboard.press('Control+s');
   await zapisane();
   // which variant trades depends on the prices, so the result gets one here instead of a longer test
-  const adresWyniku = (u) => u.pathname === `/api/wyniki/${wynik.split('/')[2]}`;
-  await strona.route(adresWyniku, async (x) => {
+  const plikWyniku = (u) => u.pathname === `/api/wyniki/${wynik.split('/')[2]}/0/strategia.json`;
+  await strona.route(plikWyniku, async (x) => {
     const odpowiedz = await x.fetch();
-    const w = await odpowiedz.json();
-    const [podstawa] = w.strategie[0].warianty;
-    const { zarzadzanie, ...bez } = podstawa.definicja;
-    w.strategie[0].warianty.push({ ...podstawa, opis: 'bez zarządzania pozycją', definicja: bez });
-    await x.fulfill({ response: odpowiedz, json: w });
+    await x.fulfill({ response: odpowiedz, json: { ...await odpowiedz.json(), warianty: [{ zarzadzanie: null }] } });
   });
   await strona.goto(`${adres}/#${wynik}`);
   await strona.click('#do-edytora');
   await gotowe(strona, '**/#/strategie/nowa');
   warunek(await strona.isChecked(`${Z}-czesc`) && await strona.inputValue(`${Z}-kroczacy-razy`) === '1,5', 'zasady z wyniku wracają do edytora razem z zarządzaniem');
   warunek(await strona.inputValue('#war-0-0-co') === 'zarzadzanie' && !await strona.isChecked('#war-0-0-na_zero'), 'wariant z wyniku też');
-  await strona.unroute(adresWyniku);
+  await strona.unroute(plikWyniku);
   await strona.click('#odrzuc');
 }
 

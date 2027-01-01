@@ -44,7 +44,7 @@ def test_od_swiec_do_raportu(dane, tmp_path):
         "EURUSD 1, USDCHF 1,6 pipsa",
         "poślizg 0,5",
         "Próba nr 1",
-        "1 różnych prób",
+        "1 przebieg, 1 różna próba",
         "piątek",
     ):
         assert x in tekst
@@ -165,6 +165,8 @@ def test_te_same_godziny_zapisane_inaczej_to_ta_sama_strategia():
         ("02:00", "03:00"), ("03:00", "04:40"), ("07:00", "10:00")
     )
     assert okna(("22:00", "02:00")) == (("22:00", "02:00"),) == okna(("00:00", "02:00"), ("22:00", "00:00"))
+    with pytest.raises(ZlaStrategia, match="Godziny wejścia: początek i koniec to 03:00"):
+        okna(("02:00", "04:40"), ("03:00", "03:00"))
 
 
 def test_dni_wejscia_w_definicji():

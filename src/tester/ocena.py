@@ -9,8 +9,8 @@ from statistics import NormalDist
 import numpy as np
 
 from . import statystyka as st
-from .czas import dzien_tygodnia, lokalny, minuta_doby, numer_doby_fx, numer_tygodnia_fx
-from .klocki.narzedzia import MIEJSCA, atr
+from .czas import DOBA, dzien_tygodnia, lokalny, minuta_doby, numer_tygodnia_fx
+from .klocki.narzedzia import MIEJSCA, atr, odmien
 from .silnik.realizacja import POWODY
 from .swiece import Swiece
 
@@ -28,6 +28,10 @@ def _w_dol(x: float) -> str:
     return f"{math.floor(round(x * 10, 6)) / 10:g}".replace(".", ",")
 
 
+def _transakcji(n: int) -> str:
+    return f"{n} {odmien(n, 'transakcja', 'transakcje', 'transakcji')}"
+
+
 PRZEZ_HOLMA = "wynik nie przechodzi poprawki Holma na liczbę strategii"
 
 
@@ -36,7 +40,7 @@ def werdykt(
 ) -> tuple[str, list[str]]:
     """The verdict and every condition that was not met."""
     if n < PROG_TRANSAKCJI:
-        return ZA_MALO, [f"{n} transakcji, a potrzeba co najmniej {PROG_TRANSAKCJI}"]
+        return ZA_MALO, [f"{_transakcji(n)}, a potrzeba co najmniej {PROG_TRANSAKCJI}"]
     powody = []
     if niep.od is None or niep.od <= 0:
         powody.append("dolna granica przedziału nie przekracza 0R")
@@ -58,7 +62,7 @@ def na_granicy(werdykt: str, powody: list[str], p_holm: float, rodzina: int) -> 
 def werdykt_z_sejfu(n: int, srednia: float | None, niep_z_testu: st.Niepewnosc) -> tuple[str, list[str]]:
     """Only for strategies that were promising. The vault is never used to improve anything."""
     if srednia is None or srednia <= 0:
-        return OBIECUJACA, [f"w sejfie nie zarobiła ({n} transakcji)"]
+        return OBIECUJACA, [f"w sejfie nie zarobiła ({_transakcji(n)})"]
     if n < PROG_SEJFU:
         return OBIECUJACA, [f"w sejfie było za mało transakcji: {n}, a potrzeba co najmniej {PROG_SEJFU}"]
     if (
@@ -66,7 +70,7 @@ def werdykt_z_sejfu(n: int, srednia: float | None, niep_z_testu: st.Niepewnosc) 
         or niep_z_testu.do is None
         or not niep_z_testu.od <= srednia <= niep_z_testu.do
     ):
-        return OBIECUJACA, [f"wynik w sejfie leży poza przedziałem z testu ({n} transakcji)"]
+        return OBIECUJACA, [f"wynik w sejfie leży poza przedziałem z testu ({_transakcji(n)})"]
     return POTWIERDZONA, []
 
 
@@ -225,7 +229,8 @@ def odpornosc(t: dict[str, np.ndarray]) -> dict:
         "polowy": [czesc(t["wejscie_t"] < pol), czesc(t["wejscie_t"] >= pol)],
         "bez_roku": bez(rok), "bez_tygodnia": {"srednia": bez(tygodnie(t["wejscie_t"]))["srednia"]},
         "bez_pieciu": float(najlepsze.mean()) if len(najlepsze) else None,
-        "dni": len(np.unique(numer_doby_fx(t["wejscie_t"]))), "tygodnie": len(np.unique(tygodnie(t["wejscie_t"]))),
+        # Dates from the list of trades (T69). Results of older versions have `dni`: market days from 17:00.
+        "dni_ny": len(np.unique(lokalny(t["wejscie_t"]) // DOBA)), "tygodnie": len(np.unique(tygodnie(t["wejscie_t"]))),
     }  # fmt: skip
 
 

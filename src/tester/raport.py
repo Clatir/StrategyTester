@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .czas import tekst_ny
+from .klocki.narzedzia import odmien
 from .licznik import Licznik
 from .przebieg import Wynik
 from .strategia import opisz
@@ -18,6 +19,7 @@ def _r(x: float | None) -> str:
 
 def raport(w: Wynik, licznik: Licznik, *, syntetyczne: bool = False) -> str:
     s, t = w.skrot(), w.tabela()
+    ile, prob = licznik.przebiegi(), licznik.proby()
     k = w.koszty
     wiersze = [
         f"# {w.strategia.nazwa}",
@@ -42,12 +44,12 @@ def raport(w: Wynik, licznik: Licznik, *, syntetyczne: bool = False) -> str:
         ]
     wiersze += [
         "",
-        f"Razem: {s['transakcje']} transakcji, średnio {_r(s['sredni_r'])}, suma {_r(s['suma_r'])}, "
+        f"Razem: {s['transakcje']} {odmien(s['transakcje'], 'transakcja', 'transakcje', 'transakcji')}, średnio {_r(s['sredni_r'])}, suma {_r(s['suma_r'])}, "
         f"największe obsunięcie {_r(-s['obsuniecie_r'])}. Transakcje przez lukę: {int(t['przez_luke'].sum())}.",
         "",
         f"Zakres: {tekst_ny(w.zakres.od)} – {tekst_ny(w.zakres.do)} (NY). "
         f"Koszty: spread {', '.join(f'{p} {_l(k.spread[p])}' for p in w.zakres.pary)} pipsa, poślizg {_l(k.poslizg)}, "
         f"swap {_l(k.swap)} za noc, spread × {_l(k.mnoznik_1700)} wokół 17:00 NY.",
-        f"Próba nr {w.nr}. Licznik: {licznik.przebiegi()} przebiegów, {licznik.proby()} różnych prób.",
+        f"Próba nr {w.nr}. Licznik: {ile} {odmien(ile, 'przebieg', 'przebiegi', 'przebiegów')}, {prob} {odmien(prob, 'różna próba', 'różne próby', 'różnych prób')}.",
     ]
     return "\n".join(wiersze) + "\n"
